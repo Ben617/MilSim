@@ -494,7 +494,9 @@ zusammengefasst. Build grün, 506/506 Tests grün. Als Nächstes: Gefechtsschnit
   Marine Corps als eigene Teilstreitkraft (`MilSim.Service.MarineCorps`), Ersetzung durch alle Ebenen mit 36 neuen
   Soldatentypen, also keine allgemeinen Soldaten mehr in USA- und RUS-Gliederungen. NU-M2: Aufklärung mit M3A3,
   M1127, BRM-3K und BRDM-2 (Werte mit Quellen, Modelle `build_vehicles5.py`) vom Spähtrupp bis zum Bataillon
-  (Squadron). Als Nächstes NU-M3 Heer USA.
+  (Squadron). NU-M3: Heer USA mit allen Gattungen der Rollentabelle (33 Gliederungen) und acht Fahrzeugen
+  (M-SHORAD, M903 Patriot, M1064, M1167, M977, M978, M997, M88A2; Modelle `build_vehicles6.py`). Als Nächstes NU-M4
+  Heer Russland.
 
 **Fahrzeuge auf Brücken (Spieltest 2026-11-20, „ineinander stecken geblieben, bewegen sich nicht mehr“):**
 - Ursache:

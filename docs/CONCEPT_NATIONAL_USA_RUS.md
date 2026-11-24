@@ -162,3 +162,35 @@ Schiffe und Flugzeuge.
   - Maße aus `models.csv`, Prüfung bestanden; im Lizenzregister eingetragen.
 - **Test:** `MilSim.Game.Recon.NationalScouts` (Staat, Wärmebild, Gattung, mindestens 6 Spähfahrzeuge je Bataillon).
 
+### NU-M3 Heer USA (2026-11-24)
+- **Acht Fahrzeuge** (`vehicles.csv`, Quellen in der Zeile) und **Staatsersatz** in allen USA-Gliederungen:
+
+  | Vorlage | Muster | Kennwerte |
+  |---|---|---|
+  | Flakpanzer | M-SHORAD SGT Stout (Stryker) | Masse je Quelle 19 bis 29 t, hier 21 t geschätzt; Waffen der Vorlage (real XM914 30 mm und Stinger) |
+  | Startgerät | M903 Patriot | Maße wie das deutsche Patriot-Modell (Schätzung) |
+  | Mörserträger | M1064A3 | 12,8 t, 275 PS, 64 km/h |
+  | Panzerabwehr | M1167 HMMWV TOW | 5,9 t |
+  | Versorgung | M977 HEMTT | 10,2 x 2,44 x 2,84 m, 91 km/h |
+  | Kraftstoff | M978 HEMTT | 2500 gal Kraftstoff |
+  | Sanität | M997A3 HMMWV | 3,9 t |
+  | Bergung | M88A2 HERCULES | 63,5 t, 1050 PS (nur eine Quelle) |
+
+- **Gliederungen** (33, alle im Katalog), aus den allgemeinen Vorlagen:
+  - Airborne Squad, Platoon und Company;
+  - M-SHORAD Section, Platoon und Battery; Patriot Launching Station und Battery (Gattung Flugabwehr des Heeres);
+  - Signal Platoon und Company; HQ Platoon und HHC;
+  - Distribution Team, Platoon und Company; Brigade Support Battalion;
+  - Maintenance Team und Platoon; Field Maintenance Company;
+  - Medical Team, Platoon und Company;
+  - Special Forces Team (M1151), ODA und SF Company;
+  - CBRN Team, Platoon und Company (Fahrzeug PLATZHALTER: M1126 statt M1135 NBCRV);
+  - Tactical PSYOP Team und Detachment; EW Team und Platoon;
+  - Infantry Brigade Combat Team (vereinfacht).
+- **Modelle:** `Scripts/Blender/build_vehicles6.py` mit den Bauabläufen der vorhandenen Familien, gattungstypisch.
+  Die Prüfung besteht für 139 von 139 Modellen.
+- **Noch allgemein bei den USA:** Führungs-, Fernmelde- und Satellitenfahrzeuge, Werkstatt, Pionierfahrzeuge
+  (Räum-, Brücken- und Pionierpanzer, Pionier-Lkw), Radar, EloKa-Fahrzeug, Kleindrohne. Sie haben noch keine
+  nationalen Muster.
+- **Test:** `ForceSelectPurity` prüft je Gattung des US-Heeres eine Gliederung der verlangten Größe.
+

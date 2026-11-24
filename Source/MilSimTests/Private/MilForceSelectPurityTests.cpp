@@ -135,6 +135,28 @@ bool FMilForceSelectPurityTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("DEU ABC-Abwehrkompanie"), HasDeu(TEXT("MilSim.Branch.CBRN"), TEXT("MilSim.Echelon.Company")));
 	TestTrue(TEXT("DEU PsyOps-Zug"), HasDeu(TEXT("MilSim.Branch.PsyOps"), TEXT("MilSim.Echelon.Platoon")));
 	TestTrue(TEXT("DEU EloKa-Zug"), HasDeu(TEXT("MilSim.Branch.ElectronicWarfare"), TEXT("MilSim.Echelon.Platoon")));
+	// NU-M3: Heer USA nach der Rollentabelle (CONCEPT_NATIONAL_USA_RUS.md §2)
+	auto HasUsa = [Catalog](const TCHAR* Branch, const TCHAR* Echelon)
+	{
+		return Catalog->RealEntries.ContainsByPredicate([&](const UMilOrgTemplate* T)
+		{
+			return T && T->Real.Nation == FGameplayTag::RequestGameplayTag(TEXT("MilSim.Nation.USA"))
+				&& T->Branch == FGameplayTag::RequestGameplayTag(Branch) && T->Echelon == FGameplayTag::RequestGameplayTag(Echelon);
+		});
+	};
+	const TCHAR* UsaExpected[][2] = {
+		{ TEXT("MilSim.Branch.Airborne"), TEXT("MilSim.Echelon.Company") }, { TEXT("MilSim.Branch.AirDefense"), TEXT("MilSim.Echelon.Company") },
+		{ TEXT("MilSim.Branch.Signals"), TEXT("MilSim.Echelon.Company") }, { TEXT("MilSim.Branch.Command"), TEXT("MilSim.Echelon.Company") },
+		{ TEXT("MilSim.Branch.Logistics"), TEXT("MilSim.Echelon.Battalion") }, { TEXT("MilSim.Branch.Maintenance"), TEXT("MilSim.Echelon.Company") },
+		{ TEXT("MilSim.Branch.Medical"), TEXT("MilSim.Echelon.Company") }, { TEXT("MilSim.Branch.SpecialForces"), TEXT("MilSim.Echelon.Company") },
+		{ TEXT("MilSim.Branch.CBRN"), TEXT("MilSim.Echelon.Company") }, { TEXT("MilSim.Branch.PsyOps"), TEXT("MilSim.Echelon.Platoon") },
+		{ TEXT("MilSim.Branch.ElectronicWarfare"), TEXT("MilSim.Echelon.Platoon") }, { TEXT("MilSim.Branch.Infantry"), TEXT("MilSim.Echelon.Brigade") },
+		{ TEXT("MilSim.Branch.Recon"), TEXT("MilSim.Echelon.Battalion") },
+	};
+	for (const auto& Expected : UsaExpected)
+	{
+		TestTrue(FString::Printf(TEXT("USA %s / %s"), Expected[0], Expected[1]), HasUsa(Expected[0], Expected[1]));
+	}
 	Lines.Sort();
 	Lines.Insert(TEXT("| Staat | Gattung | Groesse | Eintrag | allg. Soldaten | allg. Fahrzeuge | fremd |\n|---|---|---|---|---|---|---|"), 0);
 	Lines.Insert(TEXT("# Kraeftekatalog je Staat (MilSim.Game.ForceSelectPurity)\n"), 0);

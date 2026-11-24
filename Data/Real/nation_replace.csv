@@ -102,3 +102,12 @@ MilSim.Nation.Russia,DA_Vehicle_AAGun,DA_Vehicle_RUS_2S6M1,
 # NU-M2: allgemeiner Spaehwagen in allen Gliederungen (Bataillonsaufklaerung usw.)
 MilSim.Nation.USA,DA_Vehicle_Recon,DA_Vehicle_USA_M1127,
 MilSim.Nation.Russia,DA_Vehicle_Recon,DA_Vehicle_RUS_BRDM2,
+# NU-M3: Heer USA - Flugabwehr, Moerser, Panzerabwehr, Versorgung, Sanitaet, Bergung
+MilSim.Nation.USA,DA_Vehicle_AAGun,DA_Vehicle_USA_MSHORAD,
+MilSim.Nation.USA,DA_Vehicle_SAMLauncher,DA_Vehicle_USA_M903,
+MilSim.Nation.USA,DA_Vehicle_MortarCarrier,DA_Vehicle_USA_M1064,
+MilSim.Nation.USA,DA_Vehicle_ATGMCarrier,DA_Vehicle_USA_M1167,
+MilSim.Nation.USA,DA_Vehicle_SupplyTruck,DA_Vehicle_USA_M977,
+MilSim.Nation.USA,DA_Vehicle_FuelTruck,DA_Vehicle_USA_M978,
+MilSim.Nation.USA,DA_Vehicle_Ambulance,DA_Vehicle_USA_M997,
+MilSim.Nation.USA,DA_Vehicle_Recovery,DA_Vehicle_USA_M88A2,
