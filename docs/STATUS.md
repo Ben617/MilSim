@@ -498,7 +498,8 @@ zusammengefasst. Build grün, 506/506 Tests grün. Als Nächstes: Gefechtsschnit
   (M-SHORAD, M903 Patriot, M1064, M1167, M977, M978, M997, M88A2; Modelle `build_vehicles6.py`). NU-M4: Heer Russland
   ebenso (32 Gliederungen; Tor-M2K, 2S34, 9P148, Ural-4320, ATZ-5, UAZ-452A, BREM-1; `build_vehicles7.py`). NU-M5:
   Marine (Arleigh Burke, Constellation, Admiral Grigorowitsch, Steregushchiy; Marine Corps mit ACV;
-  `build_vehicles8.py`). Als Nächstes NU-M6 Luftwaffe.
+  `build_vehicles8.py`). NU-M6: Luftwaffe (F-35A, F-16C, B-1B, A-10C, Su-35S, Su-34, Su-25SM als Rotte/Schwarm/Staffel,
+  Security Forces; `build_vehicles9.py`; einige US-Werte ungeprüft, S-400 offen). Als Nächstes NU-M7 Abschluss.
 
 **Fahrzeuge auf Brücken (Spieltest 2026-11-20, „ineinander stecken geblieben, bewegen sich nicht mehr“):**
 - Ursache:

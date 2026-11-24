@@ -187,6 +187,13 @@ bool FMilForceSelectPurityTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("RUS Korvette"), HasRus(TEXT("MilSim.Branch.Corvette"), TEXT("MilSim.Echelon.Fireteam")));
 	TestTrue(TEXT("RUS Flottille"), HasRus(TEXT("MilSim.Branch.Flotilla"), TEXT("MilSim.Echelon.Regiment")));
 	TestTrue(TEXT("RUS Marineinfanteriebataillon"), HasRus(TEXT("MilSim.Branch.NavalInfantry"), TEXT("MilSim.Echelon.Battalion")));
+	// NU-M6: Luftwaffe beider Staaten (Staffeln mit Luftvorrat), Security Forces
+	for (const TCHAR* Branch : { TEXT("MilSim.Branch.Fighter"), TEXT("MilSim.Branch.Bomber"), TEXT("MilSim.Branch.GroundAttack") })
+	{
+		TestTrue(FString::Printf(TEXT("USA Staffel %s"), Branch), HasUsa(Branch, TEXT("MilSim.Echelon.Company")));
+		TestTrue(FString::Printf(TEXT("RUS Staffel %s"), Branch), HasRus(Branch, TEXT("MilSim.Echelon.Company")));
+	}
+	TestTrue(TEXT("USA Security Forces"), HasUsa(TEXT("MilSim.Branch.AirBaseDefense"), TEXT("MilSim.Echelon.Company")));
 	for (const UMilOrgTemplate* T : Catalog->RealEntries)
 	{
 		if (T && T->Branch == FGameplayTag::RequestGameplayTag(TEXT("MilSim.Branch.MarineInfantry")))

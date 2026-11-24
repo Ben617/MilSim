@@ -248,3 +248,26 @@ Schiffe und Flugzeuge.
 - **Tests:** `ForceSelectPurity` prüft Schiffe, Flottillen und Marineinfanterie beider Staaten. Jeder
   Marine-Corps-Eintrag muss im Reiter Marine Corps stehen.
 
+### NU-M6 Luftwaffe beider Staaten (2026-11-24)
+- **Sieben Kampfflugzeuge** (`Data/Real/aircraft.csv`):
+  - **USA:**
+    - F-35A und F-16C (Jagd);
+    - B-1B (Bomber, im Spiel in der Jagdbomber-Gliederung);
+    - A-10C (Erdkampf).
+  - **Russland:**
+    - Su-35S (Jagd);
+    - Su-34 (Jagdbomber);
+    - Su-25SM (Erdkampf; Werte des Grundmusters Su-25).
+- **Ungeprüfte Werte:** Für F-16C (Abmessungen), B-1B und A-10C hat die Websuche nur die af.mil-Datenblätter
+  gefunden, aber keine Zahlen gezeigt. Diese Werte stammen aus der Erinnerung und sind in der Zeile als UNGEPRÜFT
+  gekennzeichnet. Die Su-34 hat nur eine Quelle.
+- **Gliederungen:**
+  - je Flugzeug Rotte, Schwarm und Staffel (21), jeweils mit dem Luftvorrat der allgemeinen Vorlage;
+  - Security Forces Squad, Flight und Squadron (Objektschutz der US Air Force).
+- **Modelle:** `Scripts/Blender/build_vehicles9.py` (Flugzeugfamilie, gattungstypisch). Schwenkflügel, Hecktriebwerke
+  und Entenflügel sind nicht nachgebildet. Die Prüfung besteht für 158 von 158 Modellen.
+- **Offen:**
+  - S-400: Für das Startgerät 5P85SM2 hat die Suche keine Fahrzeugdaten gefunden. Die Gattung „Flugabwehrraketen
+    (S-400)“ hat deshalb noch keine Einträge.
+  - Die Hubschrauber der VKS haben nur den Ka-52-Trupp (Mi-8 in der Luftsturmgruppe).
+
