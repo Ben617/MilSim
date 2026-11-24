@@ -445,6 +445,11 @@ public:
 	UPROPERTY(Config, EditAnywhere, Category = "Graphics|Vehicles")
 	bool bUseVehicleModels = true;
 
+	// TA-Rest: Gegnerische Soldaten und Fahrzeuge erst ab "erkannt" als 3D-Modell zeigen (Nebel des Krieges in der
+	// Darstellung). Aus = alle Modelle wie frueher (Vergleich, Fehlersuche). Nur Darstellung, keine Simulation.
+	UPROPERTY(Config, EditAnywhere, Category = "Graphics|Units")
+	bool bHideUnknownEnemyModels = true;
+
 	FLinearColor GetFactionColor(const FGameplayTag& Faction) const;
 
 	// Belastungstest (P3-M1): Verbandsvorlage, aus der die Szenarien aufgebaut werden

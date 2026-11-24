@@ -19,6 +19,7 @@
 #include "Engine/Texture2D.h"
 #include "Engine/StaticMeshSocket.h"
 #include "MilVehicleModel.h"
+#include "MilPerceptionSubsystem.h"
 
 namespace
 {
@@ -475,10 +476,23 @@ void UMilVehicleRepresentationSubsystem::HandleVehicleRemoved(FMilVehicleId Vehi
 void UMilVehicleRepresentationSubsystem::UpdateRepresentations(float Alpha)
 {
 	const FMilVehicleStore& Store = VehicleSubsystem->GetStore();
+	// TA-Rest: Gegner erst ab "erkannt" darstellen; Wracks bleiben sichtbar (sie bewegen sich nicht mehr)
+	const UMilPerceptionSubsystem* Perception = GetWorld() ? GetWorld()->GetSubsystem<UMilPerceptionSubsystem>() : nullptr;
+	const FGameplayTag Viewer = Perception ? Perception->GetViewerFaction() : FGameplayTag();
 	for (int32 i = 0; i < Store.Num(); ++i)
 	{
 		const TObjectPtr<AMilVehicleRepresentationActor>* Found = Actors.Find(Store.GetIdentities()[i].Id);
 		if (!Found || !*Found)
+		{
+			continue;
+		}
+		const bool bShow = !Viewer.IsValid() || Store.GetStates()[i].bDestroyed
+			|| Perception->ShowVehicleModel(Viewer, Store.GetIdentities()[i].Faction, Store.GetIdentities()[i].Id);
+		if ((*Found)->IsHidden() == bShow)
+		{
+			(*Found)->SetActorHiddenInGame(!bShow);
+		}
+		if (!bShow)
 		{
 			continue;
 		}

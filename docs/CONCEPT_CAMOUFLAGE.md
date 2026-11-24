@@ -223,3 +223,19 @@ Erkennungsreichweite = Sichtweite des Beobachters × Umwelt × **Signatur des Zi
   - 3D-Modell nur entdeckter Gegner verbergen (heute nur das Zeichen);
   - Tarnnetz-Ausstattung je Fahrzeug in den Daten;
   - Attrappen und Täuschung (Entscheidung: später).
+
+### TA-Rest Spielstand und Gegnermodelle (2026-11-24)
+- **Tarnzustand im Spielstand:** `FMilSavedVehicle::CamoSeconds` und `bCamouflaging` (additiv, ohne neue
+  Formatversion; ältere Stände laden ungetarnt). Test: `MilSim.Game.Integration.SaveLoadCore`.
+- **Gegnermodelle ab „erkannt“** (Entscheidung 2026-11-24):
+  - Gegnerische Soldaten und Fahrzeuge erscheinen als 3D-Modell erst ab der Stufe „erkannt“ und bleiben bis
+    `MilSim::Perception::ModelHoldSeconds` (10 s) nach dem letzten Sichtkontakt.
+  - Ohne Kontakt, nur entdeckt oder nur gehört: kein Modell, nur das Zeichen „?“.
+  - Wracks bleiben sichtbar.
+  - Gilt nur für die Seite des Spielers (`UMilPerceptionSubsystem::GetViewerFaction`). Ohne Spieler (Tests, Lastfälle
+    ohne Spieler) zeigt die Darstellung alles.
+  - Nur Darstellung, keine Simulation. Einstellung `bHideUnknownEnemyModels` (Standard an).
+  - Test: `MilSim.Core.Camouflage.EnemyModel`. **Sichttest offen.**
+- **Volle Testreihe:** 524 von 524 grün.
+- **Weiter offen:** Tarnnetz-Ausstattung je Fahrzeug in den Daten; Attrappen und Täuschung (später).
+

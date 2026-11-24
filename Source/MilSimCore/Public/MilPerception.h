@@ -145,6 +145,14 @@ namespace MilSim::Perception
 	// TA-M5: Entdeckt, erkannt, identifiziert. Massgeblich ist das Verhaeltnis Entfernung / Erkennungsreichweite (mit
 	// Optikfaktor des Beobachters); ununterbrochenes Beobachten ab WatchBonusSeconds verlaengert die Stufen. PLATZHALTER.
 	enum class EMilContactLevel : uint8 { Detected = 0, Recognized = 1, Identified = 2 };
+	// TA-Rest (Entscheidung 2026-11-24): Das 3D-Modell eines Gegners zeigt der Spieler erst ab "erkannt" und nur,
+	// solange der Kontakt frisch gesehen ist (ModelHoldSeconds, etwas laenger als die Zielzuweisung, damit Modelle
+	// bei kurz unterbrochener Sicht nicht flackern). Ohne Kontakt oder nur entdeckt: kein Modell, nur das "?".
+	inline constexpr double ModelHoldSeconds = 10.0;
+	inline bool ShowEnemyModel(const FMilContact* Contact, double Now)
+	{
+		return Contact && Contact->Level >= static_cast<uint8>(EMilContactLevel::Recognized) && Contact->IsSeen(Now, ModelHoldSeconds);
+	}
 	inline constexpr float RecognizeShare = 0.5f;
 	inline constexpr float IdentifyShare = 0.25f;
 	inline constexpr float WatchBonusSeconds = 15.f;

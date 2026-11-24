@@ -98,4 +98,24 @@ bool FMilCamouflageContactLevelTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMilCamouflageEnemyModelTest, "MilSim.Core.Camouflage.EnemyModel",
+	EAutomationTestFlags_ApplicationContextMask | EAutomationTestFlags::ProductFilter)
+
+bool FMilCamouflageEnemyModelTest::RunTest(const FString& Parameters)
+{
+	using namespace MilSim::Perception;
+	FMilContactList List;
+	const FMilVehicleId V(7);
+	TestFalse(TEXT("ohne Kontakt kein Modell"), ShowEnemyModel(List.FindVehicle(V), 1.0));
+	List.ReportVehicleSeen(V, FVector::ZeroVector, 1.0, 0.9f);
+	TestFalse(TEXT("nur entdeckt: kein Modell"), ShowEnemyModel(List.FindVehicle(V), 1.0));
+	List.ReportVehicleSeen(V, FVector::ZeroVector, 2.0, 0.45f);
+	TestTrue(TEXT("erkannt: Modell"), ShowEnemyModel(List.FindVehicle(V), 2.0));
+	TestTrue(TEXT("kurz aus der Sicht: Modell bleibt"), ShowEnemyModel(List.FindVehicle(V), 2.0 + ModelHoldSeconds - 1.0));
+	TestFalse(TEXT("laenger nicht gesehen: Modell weg"), ShowEnemyModel(List.FindVehicle(V), 2.0 + ModelHoldSeconds + 1.0));
+	List.ReportHeard(FMilUnitId(4), FVector::ZeroVector, 500.f, 3.0, 5.0);
+	TestFalse(TEXT("nur gehoert: kein Modell"), ShowEnemyModel(List.Find(FMilUnitId(4)), 3.0));
+	return true;
+}
+
 #endif

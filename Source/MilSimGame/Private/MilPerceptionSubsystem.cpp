@@ -86,6 +86,37 @@ int32 UMilPerceptionSubsystem::GetVehicleSeenLevel(const FGameplayTag& Faction, 
 	return Contact && Contact->IsSeen(Now, SeenMemorySeconds) ? Contact->Level : -1;
 }
 
+FGameplayTag UMilPerceptionSubsystem::GetViewerFaction() const
+{
+	if (!GetDefault<UMilSimSettings>()->bHideUnknownEnemyModels)
+	{
+		return FGameplayTag();
+	}
+	const AMilPlayerController* PC = GetWorld() ? Cast<AMilPlayerController>(GetWorld()->GetFirstPlayerController()) : nullptr;
+	const UMilSelectionComponent* Selection = PC ? PC->GetSelectionComponent() : nullptr;
+	return Selection ? Selection->GetPlayerFaction() : FGameplayTag();
+}
+
+bool UMilPerceptionSubsystem::ShowUnitModel(const FGameplayTag& Viewer, const FGameplayTag& Target, FMilUnitId Unit) const
+{
+	if (!Viewer.IsValid() || Target == Viewer)
+	{
+		return true;
+	}
+	const FMilContactList* List = Contacts.Find(Viewer);
+	return MilSim::Perception::ShowEnemyModel(List ? List->Find(Unit) : nullptr, Now);
+}
+
+bool UMilPerceptionSubsystem::ShowVehicleModel(const FGameplayTag& Viewer, const FGameplayTag& Target, FMilVehicleId Vehicle) const
+{
+	if (!Viewer.IsValid() || Target == Viewer)
+	{
+		return true;
+	}
+	const FMilContactList* List = Contacts.Find(Viewer);
+	return MilSim::Perception::ShowEnemyModel(List ? List->FindVehicle(Vehicle) : nullptr, Now);
+}
+
 bool UMilPerceptionSubsystem::IsBlockedByForest(const FVector& From, const FVector& To) const
 {
 	const UMilWorldSubsystem* WorldSub = GetWorld() ? GetWorld()->GetSubsystem<UMilWorldSubsystem>() : nullptr;

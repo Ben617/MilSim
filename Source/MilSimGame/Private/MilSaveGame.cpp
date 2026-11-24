@@ -229,6 +229,8 @@ UMilSaveGame* UMilSaveSubsystem::CreateSnapshot(const FString& DisplayName) cons
 		Entry.Seats = TArray<FMilUnitId>(Runtime.Seats);
 		Entry.Countermeasures = Runtime.Countermeasures;
 		Entry.SmokeSalvosUsed = Runtime.SmokeSalvosUsed;
+		Entry.CamoSeconds = State.CamoSeconds;
+		Entry.bCamouflaging = State.bCamouflaging;
 	}
 	Save->VehicleCount = Save->Vehicles.Num();
 
@@ -422,6 +424,8 @@ bool UMilSaveSubsystem::ApplySnapshot(const UMilSaveGame& Save, FString* OutReas
 		State.bDestroyed = Entry.bDestroyed;
 		State.RandomSeed = Entry.RandomSeed;
 		State.Carrier = Entry.Carrier;
+		State.CamoSeconds = Entry.CamoSeconds;
+		State.bCamouflaging = Entry.bCamouflaging;
 		FMilVehicleRuntime Runtime;
 		Runtime.ZoneHealth.Append(Entry.ZoneHealth);
 		Runtime.Seats.Append(Entry.Seats);

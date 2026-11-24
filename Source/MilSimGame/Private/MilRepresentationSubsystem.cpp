@@ -20,6 +20,7 @@
 #include "MilMedicalSubsystem.h"
 #include "MilCombatSubsystem.h"
 #include "MilSimulationSubsystem.h"
+#include "MilPerceptionSubsystem.h"
 #include "Animation/AnimSequence.h"
 
 namespace
@@ -278,6 +279,22 @@ void UMilRepresentationSubsystem::UpdateRepresentations(float Alpha, float AnimD
 		LevelScratch[i] = Visual ? Visual->Level : EMilRepresentationLevel::Hidden;
 	}
 	MilSim::RepresentationLOD::ComputeLevels(DistanceScratch, LODParams, LevelScratch);
+	// TA-Rest: Gegner erst ab "erkannt" darstellen (nur fuer den Spieler, siehe GetViewerFaction)
+	if (const UMilPerceptionSubsystem* Perception = GetWorld()->GetSubsystem<UMilPerceptionSubsystem>())
+	{
+		const FGameplayTag Viewer = Perception->GetViewerFaction();
+		if (Viewer.IsValid())
+		{
+			for (int32 i = 0; i < Num; ++i)
+			{
+				if (LevelScratch[i] != EMilRepresentationLevel::Hidden
+					&& !Perception->ShowUnitModel(Viewer, Identities[i].Faction, Identities[i].Id))
+				{
+					LevelScratch[i] = EMilRepresentationLevel::Hidden;
+				}
+			}
+		}
+	}
 	// Verdeckt im Fahrzeug (P5-M3): nicht darstellen
 	if (const UMilCrewSubsystem* Crew = GetWorld()->GetSubsystem<UMilCrewSubsystem>())
 	{

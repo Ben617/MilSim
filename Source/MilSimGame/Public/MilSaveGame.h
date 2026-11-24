@@ -254,6 +254,9 @@ struct FMilSavedVehicle
 	UPROPERTY(SaveGame) TArray<FMilUnitId> Seats;
 	UPROPERTY(SaveGame) int32 Countermeasures = 0;
 	UPROPERTY(SaveGame) int32 SmokeSalvosUsed = 0;
+	// TA-Rest: Tarnarbeit (additiv, aeltere Staende laden mit 0 = ungetarnt)
+	UPROPERTY(SaveGame) float CamoSeconds = 0.f;
+	UPROPERTY(SaveGame) bool bCamouflaging = false;
 };
 
 UCLASS()

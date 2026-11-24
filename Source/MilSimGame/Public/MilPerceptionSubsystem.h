@@ -39,6 +39,12 @@ public:
 	// TA-M5/M6: Stufe eines gesehenen Ziels fuer eine Fraktion (-1 = nicht gesehen)
 	int32 GetSeenLevel(const FGameplayTag& Faction, FMilUnitId Unit) const;
 	int32 GetVehicleSeenLevel(const FGameplayTag& Faction, FMilVehicleId Vehicle) const;
+	// TA-Rest: Seite, fuer die die Darstellung Gegner verbirgt - die des Spielers. Leer (alles zeigen), wenn die
+	// Einstellung aus ist oder es keinen Spieler gibt (Tests, Lastfaelle ohne Spieler).
+	FGameplayTag GetViewerFaction() const;
+	// TA-Rest: Modell fuer den Betrachter zeigen? Eigene Seite und leerer Betrachter immer; Gegner ab "erkannt".
+	bool ShowUnitModel(const FGameplayTag& Viewer, const FGameplayTag& Target, FMilUnitId Unit) const;
+	bool ShowVehicleModel(const FGameplayTag& Viewer, const FGameplayTag& Target, FMilVehicleId Vehicle) const;
 	// TA-M6: Sichtbarkeit eines Fahrzeugs als Ziel (Silhouette, Staub, Wald, Tarnung) - auch fuer die Zielwahl im Kampf
 	float GetVehicleVisibility(int32 VehicleIndex) const { return VehicleVisibility.IsValidIndex(VehicleIndex) ? VehicleVisibility[VehicleIndex] : 1.f; }
 	// TA-M6: Wald verdeckt die Sicht zwischen zwei Punkten (Bodenkarte der Weltbeschreibung)

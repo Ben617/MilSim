@@ -75,6 +75,9 @@ bool FMilSaveLoadCoreTest::RunTest(const FString& Parameters)
 		const FMilVehicleId SampleVehicle = VStore.GetIdentities()[0].Id;
 		const FVector VehicleLocation = VStore.GetTransforms()[0].Location;
 		const float FuelBefore = VStore.GetStates()[0].Fuel;
+		// TA-Rest: Tarnarbeit halb fertig (behelfsmaessig, Netz in Arbeit)
+		Vehicles->GetStoreMutable().GetStatesMutable()[0].CamoSeconds = 200.f;
+		Vehicles->GetStoreMutable().GetStatesMutable()[0].bCamouflaging = true;
 		// Eine Einheit verwunden, damit der Zustand nicht trivial ist
 		Units->ApplyDamage(SampleUnit, 25.f);
 		const float HealthBefore = Store.FindHealth(SampleUnit)->Health;
@@ -90,6 +93,8 @@ bool FMilSaveLoadCoreTest::RunTest(const FString& Parameters)
 		Units->ApplyDamage(SampleUnit, 40.f);
 		Vehicles->GetStoreMutable().GetTransformsMutable()[0].Location += FVector(5000.f, 0.f, 0.f);
 		Vehicles->GetStoreMutable().GetStatesMutable()[0].Fuel = 0.f;
+		Vehicles->GetStoreMutable().GetStatesMutable()[0].CamoSeconds = 0.f;
+		Vehicles->GetStoreMutable().GetStatesMutable()[0].bCamouflaging = false;
 		Simulation->RunStepsImmediately(5);
 		TestTrue(TEXT("Lage hat sich geaendert"), Store.FindHealth(SampleUnit)->Health < HealthBefore);
 
@@ -126,6 +131,8 @@ bool FMilSaveLoadCoreTest::RunTest(const FString& Parameters)
 			TestTrue(TEXT("Fahrzeug steht wieder am selben Ort"),
 				VAfter.GetTransforms()[VehicleIndex].Location.Equals(VehicleLocation, 1.f));
 			TestEqual(TEXT("Treibstoff wiederhergestellt"), VAfter.GetStates()[VehicleIndex].Fuel, FuelBefore);
+			TestEqual(TEXT("Tarnarbeit wiederhergestellt"), VAfter.GetStates()[VehicleIndex].CamoSeconds, 200.f);
+			TestTrue(TEXT("Tarnarbeit laeuft weiter"), VAfter.GetStates()[VehicleIndex].bCamouflaging);
 			TestNotNull(TEXT("Fahrzeugdefinition wieder da"), VAfter.GetDefinitions()[VehicleIndex]);
 			TestTrue(TEXT("Besatzung wieder eingetragen"), VAfter.GetRuntimes()[VehicleIndex].Seats.Num() > 0);
 		}

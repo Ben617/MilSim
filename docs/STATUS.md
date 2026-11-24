@@ -501,6 +501,8 @@ zusammengefasst. Build grün, 506/506 Tests grün. Als Nächstes: Gefechtsschnit
   `build_vehicles8.py`). NU-M6: Luftwaffe (F-35A, F-16C, B-1B, A-10C, Su-35S, Su-34, Su-25SM als Rotte/Schwarm/Staffel,
   Security Forces; `build_vehicles9.py`; einige US-Werte ungeprüft, S-400 offen). NU-M7: Abgleich mit der Tabelle,
   Lastfälle unverändert, 523/523 grün. **Kapitel NU abgeschlossen.**
+- **TA-Rest (2026-11-24):** Tarnzustand im Spielstand; gegnerische 3D-Modelle erst ab „erkannt“ (Einstellung
+  `bHideUnknownEnemyModels`, nur Darstellung, Sichttest offen). 524/524 grün.
 
 **Fahrzeuge auf Brücken (Spieltest 2026-11-20, „ineinander stecken geblieben, bewegen sich nicht mehr“):**
 - Ursache:
