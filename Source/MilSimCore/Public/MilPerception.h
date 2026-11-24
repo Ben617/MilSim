@@ -137,6 +137,16 @@ namespace MilSim::Perception
 	MILSIMCORE_API EMilCamoLevel CamoLevel(float CamoSeconds);
 	MILSIMCORE_API float CamoFactor(EMilCamoLevel Level, bool bMoving);
 
+	// TA-M3: Wald verdeckt. Ein Ziel im Wald ist schlechter zu sehen; liegt zwischen Beobachter und Ziel mehr als
+	// ForestBlockCm Wald, ist die Sicht verdeckt. Abgetastet wird die Bodenkarte der Weltbeschreibung entlang der
+	// Sichtlinie (keine zusaetzlichen Strahlabfragen). PLATZHALTER-Werte.
+	inline constexpr float ForestTargetFactor = 0.35f;
+	inline constexpr float ForestBlockCm = 4000.f;
+	inline constexpr float ForestSampleCm = 500.f;
+	// Laenge des Waldes zwischen From und To (ohne die letzten ForestSampleCm am Ziel - der Wald am Ziel zaehlt
+	// ueber ForestTargetFactor)
+	MILSIMCORE_API float ForestBetweenCm(TFunctionRef<bool(const FVector&)> IsForest, const FVector& From, const FVector& To);
+
 	// Ungefaehrer Ort eines gehoerten Gerauschs: Quelle + deterministischer Versatz bis Accuracy (Seed z. B. aus IDs/Schritt)
 	MILSIMCORE_API FVector HeardLocation(const FVector& Source, float Accuracy, uint32 Seed);
 

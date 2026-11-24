@@ -19,6 +19,8 @@
 #include "MilSpatialGrid.h"
 #include "MilUnitSubsystem.h"
 #include "MilWeaponCycle.h"
+#include "MilWorldSubsystem.h"
+#include "MilWorldDescription.h"
 #include "MilVehicleMovementSubsystem.h"
 
 static TAutoConsoleVariable<int32> CVarMilShowPerception(
@@ -154,6 +156,15 @@ void UMilPerceptionSubsystem::UpdateSpotting(const FMilSpatialGrid& /*Grid*/, TC
 		SightConditionFactor = MilSim::Perception::ConditionFactor(Options.HourOfDay, Options.Precipitation, Options.Fog, false);
 		ThermalConditionFactor = MilSim::Perception::ConditionFactor(Options.HourOfDay, Options.Precipitation, Options.Fog, true);
 	}
+	// TA-M3: Wald aus der Bodenkarte der Weltbeschreibung (ohne Weltbeschreibung - Testkarten - kein Wald)
+	const UMilWorldSubsystem* WorldSub = GetWorld()->GetSubsystem<UMilWorldSubsystem>();
+	const UMilWorldDescription* WorldDesc = WorldSub ? WorldSub->GetDescription() : nullptr;
+	static const FGameplayTag ForestTag = FGameplayTag::RequestGameplayTag(TEXT("MilSim.Surface.Forest"), false);
+	auto IsForest = [WorldDesc](const FVector& P) { return WorldDesc && ForestTag.IsValid() && WorldDesc->SurfaceAt(P) == ForestTag; };
+	auto ForestBlocks = [&IsForest, WorldDesc](const FVector& From, const FVector& To)
+	{
+		return WorldDesc && MilSim::Perception::ForestBetweenCm(IsForest, From, To) > MilSim::Perception::ForestBlockCm;
+	};
 	// TA-M1: Sichtbarkeit der Fahrzeuge als Ziel (Silhouette x Staub), einmal je Durchlauf fuer alle
 	{
 		const FMilVehicleStore& VS = VehicleSubsystem->GetStore();
@@ -173,6 +184,11 @@ void UMilPerceptionSubsystem::UpdateSpotting(const FMilSpatialGrid& /*Grid*/, TC
 				const FGameplayTag Surface = Movement->GetSurface(v);	// die Bewegung kennt den Boden schon (keine neue Abfrage)
 				const bool bNoDust = Surface == Road || Surface == Water || Surface == Snow || Surface == Mud;
 				Visibility *= MilSim::Perception::DustFactor(Speed, bNoDust, Precipitation);
+			}
+			// TA-M3: Fahrzeug im Wald
+			if (IsForest(VS.GetTransforms()[v].Location))
+			{
+				Visibility *= MilSim::Perception::ForestTargetFactor;
 			}
 			// TA-M2: Tarnung (im Stand voll, in Fahrt nur noch Zweige)
 			Visibility *= MilSim::Perception::CamoFactor(MilSim::Perception::CamoLevel(VS.GetStates()[v].CamoSeconds), FMath::Abs(Speed) > 50.f);
@@ -261,7 +277,8 @@ void UMilPerceptionSubsystem::UpdateSpotting(const FMilSpatialGrid& /*Grid*/, TC
 				const FMilUnitStats& TargetStats = Store.GetStats()[j];
 				const UMilEngineeringSubsystem* Engineering = GetWorld()->GetSubsystem<UMilEngineeringSubsystem>();
 				const float Visibility = MilSim::Posture::FindModifiers(TargetStats, Store.GetPostures()[j].Current).VisibilityFactor
-					* (Engineering ? Engineering->ConcealmentFactor(j) : 1.f); // Tarnung (H-M5)
+					* (Engineering ? Engineering->ConcealmentFactor(j) : 1.f) // Tarnung (H-M5)
+					* (IsForest(Store.GetTransforms()[j].Location) ? MilSim::Perception::ForestTargetFactor : 1.f); // TA-M3: im Wald
 				const bool bMoving = Store.GetMovements()[j].Velocity.SizeSquared2D() > FMath::Square(30.f);
 				float Detection = MilSim::Perception::DetectionRange(SightRange, Visibility, bMoving, HasFiredRecently(j), TargetStats.Perception);
 				// Blickfeld (UT-M5): Wer marschiert und zur Seite oder nach hinten schaut, erkennt spaeter.
@@ -310,7 +327,8 @@ void UMilPerceptionSubsystem::UpdateSpotting(const FMilSpatialGrid& /*Grid*/, TC
 			++SpotTracesLastStep;
 			++VehicleTraces;
 			const FVector VehicleCenter = VehicleLocation + FVector(0.f, 0.f, VStore.GetDefinitions()[v]->Dimensions.Z * 0.6f);
-			if (!SmokeSubsystem->BlocksSight(Eye, VehicleCenter) && !GetWorld()->LineTraceSingleByChannel(VehicleHit, Eye, VehicleCenter, ECC_WorldStatic, Params))
+			if (!SmokeSubsystem->BlocksSight(Eye, VehicleCenter) && !ForestBlocks(Eye, VehicleCenter)
+				&& !GetWorld()->LineTraceSingleByChannel(VehicleHit, Eye, VehicleCenter, ECC_WorldStatic, Params))
 			{
 				Contacts.FindOrAdd(Faction).ReportVehicleSeen(VehicleIdentity.Id, VehicleLocation, Now);
 			}
@@ -321,7 +339,8 @@ void UMilPerceptionSubsystem::UpdateSpotting(const FMilSpatialGrid& /*Grid*/, TC
 			const FVector Target = Store.GetTransforms()[j].Location + FVector(0.f, 0.f, 80.f);
 			FHitResult Hit;
 			++SpotTracesLastStep;
-			if (!SmokeSubsystem->BlocksSight(Eye, Target) && !GetWorld()->LineTraceSingleByChannel(Hit, Eye, Target, ECC_WorldStatic, Params))
+			if (!SmokeSubsystem->BlocksSight(Eye, Target) && !ForestBlocks(Eye, Target)
+				&& !GetWorld()->LineTraceSingleByChannel(Hit, Eye, Target, ECC_WorldStatic, Params))
 			{
 				ReportSeen(Faction, Store.GetIdentities()[j].Id, Store.GetTransforms()[j].Location);
 			}

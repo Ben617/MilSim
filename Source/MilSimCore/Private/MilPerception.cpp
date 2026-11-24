@@ -141,6 +141,21 @@ namespace MilSim::Perception
 		return FMath::Clamp(FMath::Sqrt(Area / ReferenceSilhouetteCm2), MinSilhouetteFactor, MaxSilhouetteFactor);
 	}
 
+	float ForestBetweenCm(TFunctionRef<bool(const FVector&)> IsForest, const FVector& From, const FVector& To)
+	{
+		const float Length = static_cast<float>(FVector::Dist2D(From, To));
+		const int32 Samples = FMath::FloorToInt(FMath::Max(0.f, Length - ForestSampleCm) / ForestSampleCm);
+		float Forest = 0.f;
+		for (int32 k = 1; k <= Samples; ++k)
+		{
+			if (IsForest(FMath::Lerp(From, To, (k * ForestSampleCm) / Length)))
+			{
+				Forest += ForestSampleCm;
+			}
+		}
+		return Forest;
+	}
+
 	EMilCamoLevel CamoLevel(float CamoSeconds)
 	{
 		return CamoSeconds >= NetCamoSeconds ? EMilCamoLevel::Net : CamoSeconds >= MakeshiftCamoSeconds ? EMilCamoLevel::Makeshift : EMilCamoLevel::None;

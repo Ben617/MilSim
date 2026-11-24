@@ -46,4 +46,26 @@ bool FMilCamouflageLevelTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+// TA-M3: Wald zwischen Beobachter und Ziel (Bodenkarte entlang der Sichtlinie)
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMilCamouflageForestTest, "MilSim.Core.Camouflage.Forest",
+	EAutomationTestFlags_ApplicationContextMask | EAutomationTestFlags::ProductFilter)
+
+bool FMilCamouflageForestTest::RunTest(const FString& Parameters)
+{
+	using namespace MilSim::Perception;
+	// Waldstreifen von X = 100 m bis 200 m
+	auto Strip = [](const FVector& P) { return P.X >= 10000.f && P.X <= 20000.f; };
+	const float Through = ForestBetweenCm(Strip, FVector(0.f), FVector(30000.f, 0.f, 0.f));
+	const float Edge = ForestBetweenCm(Strip, FVector(0.f), FVector(10200.f, 0.f, 0.f));
+	const float Inside = ForestBetweenCm(Strip, FVector(0.f), FVector(13000.f, 0.f, 0.f));
+	AddInfo(FString::Printf(TEXT("Wald dazwischen: durch den Streifen %.0f m, Ziel am Waldrand %.0f m, Ziel 30 m im Wald %.0f m"),
+		Through / 100.f, Edge / 100.f, Inside / 100.f));
+	TestTrue(TEXT("durch 100 m Wald verdeckt"), Through > ForestBlockCm);
+	TestTrue(TEXT("Ziel am Waldrand sichtbar"), Edge < ForestBlockCm);
+	TestTrue(TEXT("Ziel 30 m im Wald noch sichtbar (nur schlechter)"), Inside < ForestBlockCm);
+	TestTrue(TEXT("Ziel 80 m im Wald verdeckt"), ForestBetweenCm(Strip, FVector(0.f), FVector(18000.f, 0.f, 0.f)) > ForestBlockCm);
+	TestTrue(TEXT("Ziel im Wald schlechter zu sehen"), ForestTargetFactor < 0.5f);
+	return true;
+}
+
 #endif

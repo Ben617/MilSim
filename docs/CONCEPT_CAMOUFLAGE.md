@@ -150,3 +150,18 @@ Erkennungsreichweite = Sichtweite des Beobachters × Umwelt × **Signatur des Zi
   - `MilSim.Game.Integration.Camouflage`: Kampfpanzer auf 450 m ungetarnt gesehen, mit Tarnnetz nicht mehr.
 - **Offen:** Der Tarnzustand wird noch nicht im Spielstand gespeichert. Soldaten tarnen sich weiter über Stellungen
   und Haltung.
+
+### TA-M3 Wald verdeckt (2026-11-24)
+- **Grundlage:** die Bodenkarte der Weltbeschreibung (`MilSim.Surface.Forest`). Es braucht kein eigenes Raster,
+  denn die Karte gibt es schon je Zelle.
+- **Ziel im Wald:** Sichtbarkeit ×0,35 (Soldaten und Fahrzeuge).
+- **Sicht durch Wald:** Entlang der Sichtlinie wird die Bodenkarte alle 5 m abgetastet
+  (`MilSim::Perception::ForestBetweenCm`). Mehr als 40 m Wald dazwischen verdecken die Sicht. Der Wald am Ziel selbst
+  zählt nur über den Zielfaktor. Ein Ziel 30 m im Wald ist also noch (schlecht) zu sehen, eines 80 m im Wald nicht.
+- **Kosten:** keine zusätzlichen Strahlabfragen, nur Zellabfragen vor der vorhandenen Sichtlinie. Auf Karten ohne
+  Weltbeschreibung (Testkarten) ändert sich nichts.
+- **Hecken:** bleiben Bauwerke mit eigener Kollision und verdecken weiter über die Sichtlinie (unverändert).
+- **Test:** `MilSim.Core.Camouflage.Forest`; volle Reihe 521 von 521 grün.
+- **Messung `MilSimPerf.World.Mech_5000`** (große Karte mit Wald): Wahrnehmung 0,77 ms je Schritt, gegenüber
+  0,83–0,86 ms auf der Lastkarte ohne Wald, also ohne Mehrkosten. Der ganze Schritt liegt bei 11,2 ms; das ist die
+  bekannte Grundlast wie bei Mech.
