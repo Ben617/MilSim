@@ -1,4 +1,5 @@
 #include "MilBenchmarkSubsystem.h"
+#include "MilStackSampler.h"
 #include "MilPerception.h"
 #include "MilOrgAISubsystem.h"
 #include "MilReportSubsystem.h"
@@ -45,6 +46,11 @@
 #include "MilSurfaceSubsystem.h"
 #include "Components/BoxComponent.h"
 #include "MilLogisticsSubsystem.h"
+
+// Grundlast (2026-11-24): Stichproben waehrend der Messschritte (0 aus, sonst Abstand in ms); Bericht
+// Saved/Benchmarks/Samples_<Fall>_<Soldaten>_<Zeit>.md. Siehe FMilStackSampler.
+static TAutoConsoleVariable<float> CVarMilPerfSample(TEXT("MilSim.Perf.Sample"), 0.f,
+	TEXT("Lastfaelle: Stichproben-Profiler im Spiel-Thread waehrend der Messschritte (0 = aus, sonst Abstand in ms)"));
 
 namespace
 {
@@ -770,9 +776,26 @@ FMilBenchmarkResult UMilBenchmarkSubsystem::Run(const FMilBenchmarkConfig& Confi
 	const int32 OrdersBefore = Orders ? Orders->GetCreatedOrderCount() : 0;
 	IssueScenarioOrders(Config.Scenario);
 
+	TUniquePtr<FMilStackSampler> Sampler;
+	if (CVarMilPerfSample.GetValueOnGameThread() > 0.f)
+	{
+		Sampler = MakeUnique<FMilStackSampler>(FPlatformTLS::GetCurrentThreadId(), CVarMilPerfSample.GetValueOnGameThread());
+		Sampler->Begin();
+	}
 	const double RunStart = FPlatformTime::Seconds();
 	Simulation->RunStepsImmediately(FMath::Max(1, Config.MeasureSteps));
 	Result.WallSeconds = FPlatformTime::Seconds() - RunStart;
+	if (Sampler)
+	{
+		Sampler->Finish();
+		const FString Title = FString::Printf(TEXT("%s %d"), ScenarioName(Config.Scenario), Config.Soldiers);
+		const FString SamplePath = FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir() / TEXT("Benchmarks")
+			/ FString::Printf(TEXT("Samples_%s_%d_%s.md"), ScenarioName(Config.Scenario), Config.Soldiers,
+				*FDateTime::Now().ToString(TEXT("%Y%m%d_%H%M%S"))));
+		FFileHelper::SaveStringToFile(Sampler->BuildReport(Title, Profiler.GetSeries(EMilSimSegment::Step).Mean()), *SamplePath,
+			FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM);
+		UE_LOG(LogMilSim, Display, TEXT("Benchmark: %d Stichproben -> %s"), Sampler->NumSamples(), *SamplePath);
+	}
 
 	double DistanceSum = 0.0;
 	for (const TPair<FMilUnitId, FVector>& Pair : StartLocations)

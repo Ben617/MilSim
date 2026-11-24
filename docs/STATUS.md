@@ -503,6 +503,10 @@ zusammengefasst. Build grün, 506/506 Tests grün. Als Nächstes: Gefechtsschnit
   Lastfälle unverändert, 523/523 grün. **Kapitel NU abgeschlossen.**
 - **TA-Rest (2026-11-24):** Tarnzustand im Spielstand; gegnerische 3D-Modelle erst ab „erkannt“ (Einstellung
   `bHideUnknownEnemyModels`, nur Darstellung, Sichttest offen). 524/524 grün.
+- **Grundlast (2026-11-24):** Die Schwankung seit 15.11. ist Rechnerzustand, nicht Code. Neues Messwerkzeug
+  Stichproben-Profiler (`FMilStackSampler`, `-dpcvars=MilSim.Perf.Sample=1`, Bericht `Saved/Benchmarks/Samples_*.md`).
+  Raumraster mit dichter Zelltabelle und neuem `QuerySegment` (bitgleich): Fight ~6,0 ms, Mech ~8,1 ms (im Budget); 525/525 grün.
+  Details `docs/PERFORMANCE.md`.
 
 **Fahrzeuge auf Brücken (Spieltest 2026-11-20, „ineinander stecken geblieben, bewegen sich nicht mehr“):**
 - Ursache:

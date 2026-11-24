@@ -192,4 +192,71 @@ bool FMilSimClockTimeScaleTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMilSpatialGridBruteForceTest, "MilSim.Core.Simulation.SpatialGridBruteForce",
+	EAutomationTestFlags_ApplicationContextMask | EAutomationTestFlags::ProductFilter)
+
+// Grundlast (2026-11-24): dichte Zelltabelle und Hash-Rueckfall liefern dasselbe wie eine Suche ueber alle Punkte
+bool FMilSpatialGridBruteForceTest::RunTest(const FString& Parameters)
+{
+	for (const float Spread : { 300000.f, 50000000.f })	// 3 km (dicht) und 500 km (Hash-Rueckfall)
+	{
+		FRandomStream Random(17);
+		TArray<FVector> Positions;
+		TArray<uint8> Groups;
+		for (int32 i = 0; i < 3000; ++i)
+		{
+			// Haelfte gehaeuft, Rest verstreut; auch negative Koordinaten
+			const float R = i % 2 ? Spread : 20000.f;
+			Positions.Add(FVector(Random.FRandRange(-R, R), Random.FRandRange(-R, R), 0.f));
+			Groups.Add(static_cast<uint8>(i % 3));
+		}
+		FMilSpatialGrid Grid(2000.f);
+		Grid.SetCoarseCellSize(10000.f);
+		// Zweimal aufbauen (zweiter Aufbau mit Nachsortieren und Wiederverwendung der Tabelle)
+		Grid.Rebuild(Positions, Groups);
+		for (FVector& P : Positions)
+		{
+			P += FVector(Random.FRandRange(-500.f, 500.f), Random.FRandRange(-500.f, 500.f), 0.f);
+		}
+		Grid.Rebuild(Positions, Groups);
+		int32 Mismatches = 0;
+		TArray<int32> Got, Want;
+		for (int32 q = 0; q < 200; ++q)
+		{
+			const FVector C = Positions[Random.RandRange(0, Positions.Num() - 1)] + FVector(Random.FRandRange(-3000.f, 3000.f), Random.FRandRange(-3000.f, 3000.f), 0.f);
+			const float Radius = Random.FRandRange(0.f, 30000.f);
+			Grid.QueryRadius(C, Radius, Got);
+			Want.Reset();
+			for (int32 i = 0; i < Positions.Num(); ++i)
+			{
+				if (FVector::DistSquared2D(Positions[i], C) <= FMath::Square(static_cast<double>(Radius))) { Want.Add(i); }
+			}
+			Mismatches += Got == Want ? 0 : 1;
+			const int32 Exclude = q % 3;
+			Grid.QueryRadiusInGroups(C, Radius, Exclude, Got);
+			Want.Reset();
+			for (int32 i = 0; i < Positions.Num(); ++i)
+			{
+				if (Groups[i] != Exclude && FVector::DistSquared2D(Positions[i], C) <= FMath::Square(static_cast<double>(Radius))) { Want.Add(i); }
+			}
+			Mismatches += Got == Want ? 0 : 1;
+			const FVector B = C + FVector(Random.FRandRange(-40000.f, 40000.f), Random.FRandRange(-40000.f, 40000.f), 0.f);
+			const float Margin = Random.FRandRange(0.f, 3000.f);
+			Grid.QuerySegment(C, B, Margin, Got);
+			Want.Reset();
+			const FVector2D A2(C), B2(B), D = B2 - A2;
+			const double Length = D.Size();
+			for (int32 i = 0; i < Positions.Num(); ++i)
+			{
+				const FVector2D Q(Positions[i]);
+				const double T = Length > UE_KINDA_SMALL_NUMBER ? FMath::Clamp(FVector2D::DotProduct(Q - A2, D) / (Length * Length), 0.0, 1.0) : 0.0;
+				if (FVector2D::DistSquared(Q, A2 + D * T) <= FMath::Square(static_cast<double>(Margin))) { Want.Add(i); }
+			}
+			Mismatches += Got == Want ? 0 : 1;
+		}
+		TestEqual(FString::Printf(TEXT("Abfragen wie Brute Force (Streuung %.0f m)"), Spread / 100.f), Mismatches, 0);
+	}
+	return true;
+}
+
 #endif // WITH_DEV_AUTOMATION_TESTS

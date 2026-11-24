@@ -152,6 +152,7 @@ Kein Multiplayer implementieren, aber nichts verbauen:
   `docs/CONCEPT_BATTLE_INTERFACE.md` – Vertragstypen nur im Modul `MilSimContract`, neue Felder nur additiv,
   Bedeutungsänderung = neue Schemaversion mit Migration; Referenzdateien `Data/Battle/Examples/`.
 - Performance-Budgets und Messwerte: `docs/PERFORMANCE.md`
+  (Stichproben-Profiler für Lastfälle: `-dpcvars=MilSim.Perf.Sample=1`, Bericht `Saved/Benchmarks/Samples_*.md`)
 - Architektur: `docs/ARCHITECTURE.md`
 - Editor-Einrichtung: `docs/EDITOR_SETUP.md`
 - Multiplayer-Notizen: `docs/MULTIPLAYER.md`

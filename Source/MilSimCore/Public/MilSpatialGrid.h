@@ -33,8 +33,10 @@ public:
 	// Kreis um die Mitte, P3-M6)
 	void QuerySegment(const FVector& A, const FVector& B, float Margin, TArray<int32>& OutIndices) const;
 
-	int32 NumCells() const { return Cells.Num(); }
-	int32 Num() const { return CachedPositions.Num(); }	// Zahl der eingetragenen Punkte (P6-M7)
+	int32 NumCells() const { return FineDense.bActive ? FineDense.Used.Num() : Cells.Num(); }
+	int32 Num() const { return CachedPositions.Num(); }
+	// Positionen des letzten Aufbaus (z. B. fuer ein feineres Raster aus denselben Punkten)
+	TConstArrayView<FVector> GetPositions() const { return CachedPositions; }	// Zahl der eingetragenen Punkte (P6-M7)
 
 private:
 	FIntPoint CellOf(const FVector& Position) const;
@@ -57,11 +59,45 @@ private:
 	{
 		return (static_cast<int64>(Group) << 52) | ((static_cast<int64>(Cell.X) & 0x3FFFFFF) << 26) | (static_cast<int64>(Cell.Y) & 0x3FFFFFF);
 	}
-	// Eintraege mit neuen Schluesseln versehen und (fast sortiert) nachsortieren; Bereiche je Zelle in die Map
-	template <typename MapType>
-	static void SortAndIndex(TArray<FEntry>& Entries, TArray<int32>& OutIndices, MapType& OutRanges, bool bFullSort);
-	const FRange* FindCell(const FIntPoint& Cell) const { return Cells.Find(PackCell(Cell)); }
-	const FRange* FindCoarse(const FIntPoint& Cell, int32 Group) const { return CoarseCells.Find(PackCell(Cell, Group)); }
+	static int32 UnpackX(int64 Key) { return static_cast<int32>(((Key >> 26) & 0x3FFFFFF) ^ 0x2000000) - 0x2000000; }
+	static int32 UnpackY(int64 Key) { return static_cast<int32>((Key & 0x3FFFFFF) ^ 0x2000000) - 0x2000000; }
+	static int32 UnpackGroup(int64 Key) { return static_cast<int32>(Key >> 52); }
+
+	// Grundlast (2026-11-24): dichte Zelltabelle ueber das Rechteck der belegten Zellen (je Gruppe), statt je Abfrage
+	// und Zelle eine Hash-Suche. Nur, solange das Rechteck hoechstens MaxDenseSlots Zellen hat (weit verstreute
+	// Einheiten auf grossen Karten) - sonst bleibt die Hash-Tabelle. Leere Zellen haben Count 0.
+	struct FDense
+	{
+		FIntPoint Min = FIntPoint::ZeroValue;
+		int32 W = 0;
+		int32 H = 0;
+		int32 Groups = 0;
+		bool bActive = false;
+		TArray<FRange> Slots;
+		TArray<int32> Used;		// belegte Plaetze, damit der naechste Aufbau nur diese leert
+		const FRange* Find(const FIntPoint& Cell, int32 Group) const
+		{
+			const int32 X = Cell.X - Min.X, Y = Cell.Y - Min.Y;
+			if (X < 0 || Y < 0 || X >= W || Y >= H || Group < 0 || Group >= Groups)
+			{
+				return nullptr;
+			}
+			const FRange& Range = Slots[(Group * W + X) * H + Y];
+			return Range.Count > 0 ? &Range : nullptr;
+		}
+	};
+	static constexpr int64 MaxDenseSlots = 1 << 18;
+
+	// Eintraege mit neuen Schluesseln versehen und (fast sortiert) nachsortieren; Bereiche je Zelle in die dichte
+	// Tabelle oder die Map
+	struct FCellKeyFuncs;
+	using FCellMap = TMap<int64, FRange, FDefaultSetAllocator, FCellKeyFuncs>;
+	static void SortAndIndex(TArray<FEntry>& Entries, TArray<int32>& OutIndices, FCellMap& OutRanges, FDense& OutDense, bool bFullSort);
+	const FRange* FindCell(const FIntPoint& Cell) const { return FineDense.bActive ? FineDense.Find(Cell, 0) : Cells.Find(PackCell(Cell)); }
+	const FRange* FindCoarse(const FIntPoint& Cell, int32 Group) const
+	{
+		return CoarseDense.bActive ? CoarseDense.Find(Cell, Group) : CoarseCells.Find(PackCell(Cell, Group));
+	}
 
 	// Gut gemischter Hash fuer die gepackten Zellschluessel (der Standard-Hash fuer int64 verteilt benachbarte Zellen schlecht)
 	struct FCellKeyFuncs : TDefaultMapHashableKeyFuncs<int64, FRange, false>
@@ -85,4 +121,6 @@ private:
 	TArray<FEntry> CoarseEntries;
 	int32 NumGroups = 0;
 	TArray<FVector> CachedPositions;
+	FDense FineDense;
+	FDense CoarseDense;
 };

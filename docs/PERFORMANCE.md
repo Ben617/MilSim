@@ -186,6 +186,71 @@ liegt am selben Tag bei 7,59 ms.
 - TA-M1 (Sichtbarkeit der Fahrzeuge) rechnet einmal je Durchlauf ohne zusätzliche Abfragen.
 - Offen, wie die Grundlast insgesamt.
 
+## Grundlast: Stichproben-Profiler und Raumraster (2026-11-24)
+
+**Ausgangslage:** Fight schwankte in den letzten Tagen zwischen 6,4 und 8,1 ms, Mech zwischen 10,8 und 11,3 ms.
+
+**1. Rechnerzustand gegen Code.** Vergleich aller Fight-Berichte mit identischem Gefecht (11 984 Schüsse / 2 313
+Treffer seit 2026-11-15), jeweils bester Lauf des Tages:
+
+| Tag | Schritt | Wahrnehmung | Bewegung | Folgen | Zielsuche |
+|---|---|---|---|---|---|
+| 2026-10-19 (anderes Gefecht, 12 562 Schüsse) | 4,99 | 0,22 | 0,14 | 1,28 | 1,33 |
+| 2026-11-15 | 6,66 | 0,53 | 0,41 | 1,56 | 1,41 |
+| 2026-11-19 | 7,65 | 0,73 | 0,49 | 1,74 | 1,57 |
+| 2026-11-24 | 6,42 | 0,53 | 0,38 | 1,49 | 1,39 |
+
+- Seit dem 15.11. ist der Code **nicht** langsamer geworden. Die 7,6–8,1 ms waren Rechnerzustand: Alle Abschnitte
+  sind dann gleichmäßig 15–25 % langsamer.
+- Seit Oktober sind rund 1,4 ms dazugekommen, verteilt auf viele Kapitel: Wahrnehmung +0,31, Bewegung +0,24, Folgen
+  +0,21, Befehle +0,13, KI +0,10 ms. Einen einzelnen Schuldigen gibt es nicht.
+
+**2. Neues Messwerkzeug: Stichproben-Profiler** (`FMilStackSampler`, `MilStackSampler.h/.cpp`).
+- Ein eigener Thread hält den Spiel-Thread jede Millisekunde kurz an, liest seinen Aufrufstapel
+  (`FPlatformStackWalk::CaptureThreadStackBackTrace`) und lässt ihn weiterlaufen. Das braucht keine Adminrechte.
+- **Einschalten:** `-dpcvars=MilSim.Perf.Sample=1` (Abstand in ms) beim Lastfall.
+- **Bericht** `Saved/Benchmarks/Samples_<Fall>_<Soldaten>_<Zeit>.md`, vier Tabellen:
+  - Eigenzeit je Projektfunktion (Engine-Hilfen werden dem Aufrufer im Spiel zugerechnet);
+  - Eigenzeit nach Aufrufer;
+  - Eigenzeit des obersten Rahmens;
+  - Gesamtzeit je Funktion.
+- Die Anteile sind verlässlich, die Absolutwerte etwas höher als ohne Stichproben.
+
+**3. Befund der Stichproben** (Fight 5 040, 3 850 Stichproben):
+- **Strahlabfragen** (`TraceThroughOpenings` mit den Chaos-Abfragen): 0,72 ms (11 %) für rund 375 Abfragen je
+  Schritt, also etwa 2 µs je Abfrage. Das ist günstig; weniger Abfragen hieße das Spielverhalten ändern.
+- **Raumraster:** `QueryRadius`, `QueryRadiusInGroups`, `QuerySegment` und die Hash-Suche der Zellen kosteten
+  zusammen etwa 1 ms.
+
+**4. Einsparung: dichte Zelltabelle im Raumraster** (`FMilSpatialGrid`). Die Ergebnisse sind bitgleich: dieselben
+sortierten Indexlisten, also dieselben Schüsse und Treffer.
+- **Zelltabelle:** Über das Rechteck der belegten Zellen liegt eine dichte Tabelle statt der Hash-Tabelle. Bei mehr
+  als 262 144 Zellen (weit verstreute Einheiten) springt das Raster auf die Hash-Tabelle zurück. Geleert werden nur
+  die belegten Plätze.
+- **Neuaufbau:** Die Bereiche je Zelle entstehen als Läufe in der sortierten Folge, ohne Nachschlagen je Eintrag.
+- **`QuerySegment`:** Die Funktion durchläuft das Rechteck um die Strecke. Je Zelle prüft sie konservativ den Abstand
+  der Zellmitte, statt die Strecke abzutasten und eine Besuchsmenge zu führen. Lange Strecken (Fahrzeugwaffen)
+  waren vorher teuer.
+- **Test:** `MilSim.Core.Simulation.SpatialGridBruteForce` vergleicht alle drei Abfragen mit einer Suche über alle
+  Punkte, sowohl mit dichter Tabelle (3 km) als auch mit Hash-Rückfall (500 km).
+
+| Lauf (5 040, gleicher Rechnerzustand) | Schritt | Feuer | Geschosse | Raster | Schüsse / Treffer |
+|---|---|---|---|---|---|
+| Fight vorher (21:41) | 6,41 | 0,31 | 0,44 | 0,25 | 11 984 / 2 313 |
+| Fight nachher (21:46 / 21:47) | **5,91 / 6,04** | 0,19 | 0,30 | 0,20 | 11 984 / 2 313 |
+| Mech vorher (06:16, Rechner unter Last) | 11,14 | 3,18 | 0,37 | 0,27 | 26 224 / 1 163 |
+| Mech nachher (21:46 / 21:47) | **7,92 / 8,37** | 1,87 / 1,94 | 0,18 / 0,20 | 0,20 | 26 224 / 1 163 |
+
+- Bei Mech kommt ein Teil des Gewinns vom ausgeruhten Rechner (alle unveränderten Abschnitte sind etwa 15 % schneller).
+- Der Abschnitt Feuer (−40 %) kommt aber vom Code: Die Fahrzeugwaffen fragen lange Strecken ab.
+- Mech liegt damit wieder im Budget (Mittel ≤ 10,5 ms).
+
+**5. Verworfen:** Ein eigenes feines Raster (2,5 m) für das Abstandhalten. Es lieferte dieselben Kandidaten, kostete
+aber mehr (Abstandhalten 0,45 → 0,67 ms): Ein zweiter Aufbau je Schritt und mehr Zellen je Abfrage fressen den Gewinn.
+
+**Weiter offen:** Abstandhalten (0,43 ms in `QueryRadius`), Wahrnehmung (0,34 ms `UpdateSpotting`),
+`GetClearRadius` (0,25 ms) und `Posture::FindModifiers` (0,24 ms; mehrfach je Soldat und Schritt).
+
 ## Kapitel TA abgeschlossen (TA-M7, 2026-11-24)
 
 Neuer Lastfall **Conceal**: Aufstellung wie Mech. Alle Fahrzeuge der Seite 1 stehen unter Tarnnetz und bleiben am
