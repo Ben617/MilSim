@@ -99,6 +99,7 @@ namespace MilSim::CommandBar
 			Add(MilSimTags::Command_Unhitch, TEXT("Abkoppeln"), G::Vehicles, A::Submit);
 			Add(MilSimTags::Command_ToggleRelocate, TEXT("Stellungswechsel an/aus"), G::Vehicles, A::Submit);
 			Add(MilSimTags::Command_Camouflage, TEXT("Tarnen"), G::Vehicles, A::Submit);	// TA-M2
+			Add(MilSimTags::Command_Lights, TEXT("Licht an/aus"), G::Vehicles, A::Submit);	// NA-M4
 			// ---- Speziell: Pioniere (Bauwerke kommen dynamisch dazu)
 			Add(MilSimTags::Command_Fortify, TEXT("Stellung ausbauen"), G::Engineering, A::Arm);
 			Add(MilSimTags::Command_LayMines, TEXT("Panzerminen"), G::Engineering, A::Arm, FGameplayTag::RequestGameplayTag(TEXT("MilSim.Supply.Mines.AntiTank")));

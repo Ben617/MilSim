@@ -1334,6 +1334,15 @@ void UMilVehicleMovementSubsystem::SimulateStep(float StepSeconds)
 		}
 		float SpeedFactor = SlopeFactor * Factors.SpeedFactor * ComputeMobilityFactor(i) * MediumFactor
 			* (Engineering && Definition->Category == EMilVehicleCategory::Land ? Engineering->VehicleSpeedFactorAt(Transform.Location, Definition->Movement.bTracked) : 1.f);
+		// NA-M4: nachts ohne Licht langsamer (Fahrer mit dem Geraet des Fahrzeugs)
+		if (Definition->Category == EMilVehicleCategory::Land && !Store.GetStates()[i].bLightsOn)
+		{
+			if (const UMilScenarioSubsystem* NightScenario = GetWorld()->GetSubsystem<UMilScenarioSubsystem>())
+			{
+				SpeedFactor *= MilSim::Perception::NightSpeedFactor(Definition->bThermalSight ? EMilNightDevice::Thermal : Definition->Perception.NightDevice,
+					NightScenario->GetSetup().Options.HourOfDay);
+			}
+		}
 		// Seegang (B-M1): bremst Wasserfahrzeuge, kleine Boote staerker
 		if (Definition->Category == EMilVehicleCategory::Water)
 		{
@@ -1508,6 +1517,8 @@ void UMilVehicleMovementSubsystem::SimulateStep(float StepSeconds)
 		// Tarnen (TA-M2): im Stand waechst die Tarnung, beim Fahren faellt das Netz weg (Zweige bleiben) und die Arbeit endet
 		if (Definition->Category == EMilVehicleCategory::Land)
 		{
+			// NA-M2: Waerme - steigt in Fahrt, faellt im Stand
+			State.Heat = MilSim::Perception::StepHeat(State.Heat, State.bEngineOn, FMath::Abs(Motion.Speed) > 50.f, StepSeconds);
 			if (FMath::Abs(Motion.Speed) > 50.f)
 			{
 				State.CamoSeconds = FMath::Min(State.CamoSeconds, MilSim::Perception::MakeshiftCamoSeconds);

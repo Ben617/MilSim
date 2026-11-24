@@ -1,4 +1,5 @@
 #include "Misc/AutomationTest.h"
+#include "MilScenarioSubsystem.h"
 #include "MilLogisticsSubsystem.h"
 #include "MilMedicalSubsystem.h"
 #include "MilStructure.h"
@@ -1319,6 +1320,131 @@ bool FMilCamouflageTest::RunTest(const FString& Parameters)
 		TestTrue(TEXT("Tarnnetz nach 5 min"), State && MilSim::Perception::CamoLevel(State->CamoSeconds) == MilSim::Perception::EMilCamoLevel::Net);
 		C.Simulation->RunStepsImmediately(200);
 		TestFalse(TEXT("getarnt auf 450 m nicht mehr gesehen"), Seen());
+		return true;
+	}));
+	ADD_LATENT_AUTOMATION_COMMAND(FEndPlayMapCommand());
+	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([]() { MilTest::SetCombatEnabled(true); MilTest::SetAIEnabled(true); return true; }));
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMilNightFiringTest, "MilSim.Game.Integration.NightFiring",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+// NA-M3: Nachts verraet das Muendungsfeuer den Schuetzen; wer schweigt, bleibt auf derselben Entfernung unentdeckt.
+bool FMilNightFiringTest::RunTest(const FString& Parameters)
+{
+	using namespace MilLandTest;
+	if (!OpenMap(*this, false))
+	{
+		return false;
+	}
+	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([this]()
+	{
+		FContext C;
+		if (!C.Init())
+		{
+			return false;
+		}
+		UMilPerceptionSubsystem* Perception = C.World->GetSubsystem<UMilPerceptionSubsystem>();
+		UMilScenarioSubsystem* Scenario = C.World->GetSubsystem<UMilScenarioSubsystem>();
+		if (!TestNotNull(TEXT("Szenario"), Scenario))
+		{
+			return true;
+		}
+		const FMilScenarioSetup Saved = Scenario->GetSetup();
+		FMilScenarioSetup Night = Saved;
+		Night.Options.HourOfDay = 2.f;
+		Night.Options.Precipitation = 0.f;
+		Night.Options.Fog = 0.f;
+		Scenario->SetSetupForTest(Night);
+		// 400 m: weiter als die Nachtsicht mit Restlichtverstaerker (240 m) und Waermebild (340 m), naeher als ein
+		// feuernder Schuetze bei Tageslicht erkannt wird (400 x 1,5 = 600 m)
+		C.Spawn(TEXT("DA_Org_Fireteam"), C.Blue, FVector(-20000.f, 500000.f, 0.f), 0.f);
+		const FMilOrgId Red = C.Spawn(TEXT("DA_Org_Fireteam"), C.Red, FVector(20000.f, 500000.f, 0.f), 180.f);
+		const TArray<FMilUnitId> RedUnits = C.UnitsOf(Red);
+		if (!TestTrue(TEXT("zwei Trupps"), RedUnits.Num() >= 2))
+		{
+			Scenario->SetSetupForTest(Saved);
+			return true;
+		}
+		const FMilUnitId Shooter = RedUnits[0];
+		const FMilUnitId Silent = RedUnits[1];
+		for (int32 s = 0; s < 200; ++s)
+		{
+			if (s % 10 == 0)
+			{
+				Perception->NotifyShot(C.Units->GetStore().IndexOf(Shooter));
+			}
+			C.Simulation->RunStepsImmediately(1);
+		}
+		const bool bShooterSeen = Perception->GetSeenLevel(C.Blue, Shooter) >= 0;
+		const bool bSilentSeen = Perception->GetSeenLevel(C.Blue, Silent) >= 0;
+		TestTrue(TEXT("nachts: der feuernde Schuetze wird auf 400 m entdeckt"), bShooterSeen);
+		TestFalse(TEXT("nachts: der schweigende Schuetze nicht"), bSilentSeen);
+		Scenario->SetSetupForTest(Saved);
+		return true;
+	}));
+	ADD_LATENT_AUTOMATION_COMMAND(FEndPlayMapCommand());
+	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([]() { MilTest::SetCombatEnabled(true); MilTest::SetAIEnabled(true); return true; }));
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMilNightMarchTest, "MilSim.Game.Integration.NightMarch",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+// NA-M4: Marsch bei Nacht - ohne Licht langsamer als mit Licht, am Tag gleich schnell
+bool FMilNightMarchTest::RunTest(const FString& Parameters)
+{
+	using namespace MilLandTest;
+	if (!OpenMap(*this, false))
+	{
+		return false;
+	}
+	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([this]()
+	{
+		FContext C;
+		if (!C.Init())
+		{
+			return false;
+		}
+		UMilScenarioSubsystem* Scenario = C.World->GetSubsystem<UMilScenarioSubsystem>();
+		if (!TestNotNull(TEXT("Szenario"), Scenario))
+		{
+			return true;
+		}
+		const FMilScenarioSetup Saved = Scenario->GetSetup();
+		FMilScenarioSetup Night = Saved;
+		Night.Options.HourOfDay = 2.f;
+		Scenario->SetSetupForTest(Night);
+		const FMilOrgId Dark = C.Spawn(TEXT("DA_Org_TankCrew"), C.Blue, FVector(-30000.f, 480000.f, 0.f), 0.f, true);
+		const FMilOrgId Lit = C.Spawn(TEXT("DA_Org_TankCrew"), C.Blue, FVector(-30000.f, 520000.f, 0.f), 0.f, true);
+		const TArray<FMilVehicleId> VDark = C.VehiclesOf(Dark), VLit = C.VehiclesOf(Lit);
+		if (!TestTrue(TEXT("zwei Panzer"), VDark.Num() == 1 && VLit.Num() == 1))
+		{
+			Scenario->SetSetupForTest(Saved);
+			return true;
+		}
+		FMilCommandRequest Lights;
+		Lights.IssuerFaction = C.Blue;
+		Lights.CommandType = MilSimTags::Command_Lights;
+		Lights.Vehicles = VLit;
+		Lights.bImmediate = true;
+		TestTrue(TEXT("Befehl Licht angenommen"), C.Commands->SubmitRequest(Lights).IsAccepted());
+		C.Simulation->RunStepsImmediately(2);
+		const FMilVehicleStore& VS = C.Vehicles->GetStore();
+		TestTrue(TEXT("Licht an"), VS.GetStates()[VS.IndexOf(VLit[0])].bLightsOn);
+		TestFalse(TEXT("anderer ohne Licht"), VS.GetStates()[VS.IndexOf(VDark[0])].bLightsOn);
+		const FVector StartDark = VS.GetTransforms()[VS.IndexOf(VDark[0])].Location;
+		const FVector StartLit = VS.GetTransforms()[VS.IndexOf(VLit[0])].Location;
+		C.Submit(C.Blue, MilSimTags::Command_MoveFast, C.UnitsOf(Dark), StartDark + FVector(60000.f, 0.f, 0.f));
+		C.Submit(C.Blue, MilSimTags::Command_MoveFast, C.UnitsOf(Lit), StartLit + FVector(60000.f, 0.f, 0.f));
+		C.Simulation->RunStepsImmediately(20 * 30);
+		const float DistDark = static_cast<float>(FVector::Dist2D(VS.GetTransforms()[VS.IndexOf(VDark[0])].Location, StartDark));
+		const float DistLit = static_cast<float>(FVector::Dist2D(VS.GetTransforms()[VS.IndexOf(VLit[0])].Location, StartLit));
+		AddInfo(FString::Printf(TEXT("30 s bei Nacht: ohne Licht %.0f m, mit Licht %.0f m"), DistDark / 100.f, DistLit / 100.f));
+		TestTrue(TEXT("mit Licht weiter gekommen"), DistLit > DistDark * 1.1f);
+		TestTrue(TEXT("ohne Licht kommt man voran"), DistDark > 2000.f);
+		Scenario->SetSetupForTest(Saved);
 		return true;
 	}));
 	ADD_LATENT_AUTOMATION_COMMAND(FEndPlayMapCommand());

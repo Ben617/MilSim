@@ -98,6 +98,10 @@ struct FMilVehicleState
 	// Kapitel TA (TA-M2): Tarnen - Sekunden Tarnarbeit im Stand und ob gerade getarnt wird (Befehl "Tarnen")
 	float CamoSeconds = 0.f;
 	bool bCamouflaging = false;
+	// Kapitel NA (NA-M2): Waermesignatur 0 kalt bis 1 heiss (MilSim::Perception::StepHeat)
+	float Heat = 0.f;
+	// NA-M4: mit Licht (Befehl "Licht an/aus") - nachts schneller, aber weithin sichtbar; Vorgabe ohne Licht
+	bool bLightsOn = false;
 };
 
 struct FMilWeaponStationState

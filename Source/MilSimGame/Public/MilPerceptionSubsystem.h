@@ -44,12 +44,22 @@ public:
 	FGameplayTag GetViewerFaction() const;
 	// NA-M1: Faktor auf die Sichtweite je Geraetestufe (Index = EMilNightDevice) nach Tageszeit und Wetter des
 	// Szenarios, dazu der Abschlag der Stufen am Kontakt (OutOptics) und der Niederschlag. Ohne Szenario alles 1.
-	void ComputeConditions(float OutCondition[3], float OutOptics[3] = nullptr, float* OutPrecipitation = nullptr) const;
+	// OutRevealed (NA-M3): Faktor fuer feuernde bzw. beleuchtete Ziele - nur Wetter, keine Dunkelheit.
+	void ComputeConditions(float OutCondition[3], float OutOptics[3] = nullptr, float* OutPrecipitation = nullptr, float* OutRevealed = nullptr) const;
+	// NA-M3: Liegt der Ort im Licht einer Leuchtkugel (beider Seiten)?
+	bool IsIlluminated(const FVector& Location) const;
 	// TA-Rest: Modell fuer den Betrachter zeigen? Eigene Seite und leerer Betrachter immer; Gegner ab "erkannt".
 	bool ShowUnitModel(const FGameplayTag& Viewer, const FGameplayTag& Target, FMilUnitId Unit) const;
 	bool ShowVehicleModel(const FGameplayTag& Viewer, const FGameplayTag& Target, FMilVehicleId Vehicle) const;
 	// TA-M6: Sichtbarkeit eines Fahrzeugs als Ziel (Silhouette, Staub, Wald, Tarnung) - auch fuer die Zielwahl im Kampf
 	float GetVehicleVisibility(int32 VehicleIndex) const { return VehicleVisibility.IsValidIndex(VehicleIndex) ? VehicleVisibility[VehicleIndex] : 1.f; }
+	// NA-M2: dasselbe fuer einen Beobachter mit Geraet - im Waermebild zaehlt die Waermesignatur
+	float GetVehicleVisibility(int32 VehicleIndex, EMilNightDevice Device) const
+	{
+		return Device == EMilNightDevice::Thermal
+			? (VehicleThermalVisibility.IsValidIndex(VehicleIndex) ? VehicleThermalVisibility[VehicleIndex] : 1.f)
+			: GetVehicleVisibility(VehicleIndex);
+	}
 	// TA-M6: Wald verdeckt die Sicht zwischen zwei Punkten (Bodenkarte der Weltbeschreibung)
 	bool IsBlockedByForest(const FVector& From, const FVector& To) const;
 	// Sensoren (A-M7): Fahrzeug als gesehen melden (Radar, Artillerieortung)
@@ -79,6 +89,7 @@ public:
 private:
 	// TA-M1: Sichtbarkeit je Fahrzeug als Ziel (Silhouette x Staub), je Durchlauf von UpdateSpotting gefuellt
 	TArray<float> VehicleVisibility;
+	TArray<float> VehicleThermalVisibility;	// NA-M2
 	void UpdateHearing();
 	void UpdateVehicleHearing();
 	void UpdateSpotting(const FMilSpatialGrid& Grid, TConstArrayView<uint8> GridGroups);

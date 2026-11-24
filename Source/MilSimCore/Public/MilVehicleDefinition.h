@@ -545,6 +545,10 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Vehicle")
 	bool bThermalSight = false;
 
+	// NA-M2: Mehrspektral-Tarnnetz (wirkt auch im Waermebild). PLATZHALTER: noch keine Ausstattung in den Realdaten.
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Vehicle")
+	bool bMultispectralCamo = false;
+
 	bool HasCapability(const FGameplayTag& Capability) const { return Capabilities.HasTag(Capability); }
 
 	// Abmessungen (Laenge X, Breite Y, Hoehe Z) - Trefferkoerper, Darstellung, Formation

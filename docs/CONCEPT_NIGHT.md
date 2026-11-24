@@ -128,3 +128,38 @@ verrät sich. Alles bleibt datengetrieben, ohne Sonderwerte je Nation im Kerncod
   - Gegen Fahrzeuge galt in der Wahrnehmung immer das bloße Auge. Jetzt zählt das Gerät des Beobachters.
 - **Test:** `MilSim.Core.Night.Devices`.
 
+### NA-M2 Wärme (2026-11-24, ehemals TA-M4)
+- **Wärmesignatur** `FMilVehicleState::Heat` (0 kalt bis 1 heiß, `StepHeat`; PLATZHALTER-Werte):
+  - In Fahrt steigt sie in etwa 1 Minute.
+  - Im Stand fällt sie in etwa 4 Minuten, mit laufendem Motor auf 0,25, sonst auf 0.
+  - Sie wird im Spielstand gespeichert.
+- **Wirkung nur gegen Wärmebild** (`GetVehicleVisibility(v, Device)`):
+  - Die Signatur reicht von ×0,5 (kalt) bis ×1,3 (heiß) und ersetzt dort Staub und gewöhnliches Tarnnetz.
+  - Netz und Zweige wirken nur ×0,85.
+  - Das Mehrspektral-Netz (`UMilVehicleDefinition::bMultispectralCamo`) wirkt ×0,5. PLATZHALTER: Noch kein Fahrzeug
+    hat es in den Daten.
+  - Luft- und Seefahrzeuge gelten als heiß.
+- **Test:** `MilSim.Core.Night.Heat`; volle Reihe 527 von 527 grün.
+
+### NA-M3 Feuer verrät (2026-11-24)
+- **Mündungsfeuer und Leuchtkugel heben die Dunkelheit auf, nicht das Wetter** (`RevealedCondition`).
+  - Für ein feuerndes oder beleuchtetes Ziel gilt der bessere von Beobachterfaktor und reinem Wetterfaktor.
+  - Das gilt in der Wahrnehmung und in der Zielwahl.
+  - Die Leuchtkugel wirkt für beide Seiten (`IsIlluminated`, Radius der Leuchtkugel).
+- **Test:** `MilSim.Game.Integration.NightFiring`. Nachts um 2 Uhr wird ein feuernder Schütze auf 400 m entdeckt,
+  der schweigende Nachbar nicht.
+
+### NA-M4 Licht und Bewegung (2026-11-24)
+- **Lichtdisziplin:**
+  - Fahrzeuge fahren ohne Licht (`FMilVehicleState::bLightsOn`, Vorgabe aus; wird gespeichert).
+  - Befehl **„Licht an/aus“** (`MilSim.Command.Lights`, Fahrzeugleiste) schaltet die Auswahl um. Ist eines der
+    Fahrzeuge dunkel, gehen bei allen die Lichter an.
+  - Mit Licht fährt das Fahrzeug wie am Tag, ist aber weithin zu sehen: Die Dunkelheit ist aufgehoben, dazu ×1,5.
+- **Bewegung bei Dunkelheit** (`NightSpeedFactor`, mit der Dämmerung gleitend; PLATZHALTER):
+  - Soldaten ohne Gerät ×0,6, mit Gerät ×0,85.
+  - Fahrzeuge ohne Licht nach dem Gerät des Fahrzeugs.
+- **Nicht umgesetzt:** engere Formation bei Nacht.
+- **Tests:**
+  - `MilSim.Core.Night.Movement`;
+  - `MilSim.Game.Integration.NightMarch`: In 30 s um 2 Uhr kommt ein Panzer ohne Licht 353 m weit, mit Licht 407 m.
+

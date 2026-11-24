@@ -361,7 +361,7 @@ void UMilCommandSubsystem::ProcessPendingCommands()
 				|| Type == MilSimTags::Command_FireMission || Type == MilSimTags::Command_Hold || Type == MilSimTags::Command_Observe
 				|| Type == MilSimTags::Command_Reload || Type == MilSimTags::Command_Stop || Type == MilSimTags::Command_Detonate
 				|| Type == MilSimTags::Command_Unhitch || Type == MilSimTags::Command_ToggleRelocate
-				|| Type == MilSimTags::Command_Camouflage
+				|| Type == MilSimTags::Command_Camouflage || Type == MilSimTags::Command_Lights
 				|| Type == MilSimTags::Command_TrenchCover || Type == MilSimTags::Command_TrenchReady
 				|| Type == MilSimTags::Command_TrenchReverse || Type == MilSimTags::Command_TrenchBlock;
 			if (!bStays)
@@ -635,6 +635,34 @@ void UMilCommandSubsystem::ProcessPendingCommands()
 				}
 			}
 			UE_LOG(LogMilSimCommand, Log, TEXT("Befehl %s: Tarnen - %d Fahrzeuge"), *Pending.Id.ToString(), Started);
+			continue;
+		}
+		// Licht an/aus (NA-M4): die Landfahrzeuge der Auswahl bzw. der Soldaten; an, wenn eines davon dunkel faehrt
+		if (Pending.Request.CommandType == MilSimTags::Command_Lights)
+		{
+			FMilVehicleStore& LightStore = VehicleSubsystem->GetStoreMutable();
+			TArray<FMilVehicleId> LightVehicles(Pending.Request.Vehicles);
+			for (const FMilUnitId Unit : Units)
+			{
+				LightVehicles.AddUnique(CrewSubsystem->GetVehicleOf(Unit));
+			}
+			TArray<int32> Indices;
+			bool bAnyDark = false;
+			for (const FMilVehicleId V : LightVehicles)
+			{
+				const int32 Index = LightStore.IndexOf(V);
+				const UMilVehicleDefinition* Def = Index != INDEX_NONE ? LightStore.GetDefinitions()[Index] : nullptr;
+				if (Def && Def->Category == EMilVehicleCategory::Land && !LightStore.GetStates()[Index].bDestroyed)
+				{
+					Indices.Add(Index);
+					bAnyDark |= !LightStore.GetStates()[Index].bLightsOn;
+				}
+			}
+			for (const int32 Index : Indices)
+			{
+				LightStore.GetStatesMutable()[Index].bLightsOn = bAnyDark;
+			}
+			UE_LOG(LogMilSimCommand, Log, TEXT("Befehl %s: Licht %s - %d Fahrzeuge"), *Pending.Id.ToString(), bAnyDark ? TEXT("an") : TEXT("aus"), Indices.Num());
 			continue;
 		}
 		// Loeschen (KA-M10): Pioniere gehen in das brennende Gebaeude
@@ -2849,6 +2877,7 @@ void UMilCommandSubsystem::GetAvailableCommands(const FGameplayTag& Faction, TCo
 			if (Def->Category == EMilVehicleCategory::Land)
 			{
 				OutCommands.AddTag(MilSimTags::Command_Camouflage);	// TA-M2
+				OutCommands.AddTag(MilSimTags::Command_Lights);	// NA-M4
 			}
 			if (Def->HasCapability(TowCap))
 			{

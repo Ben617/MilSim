@@ -33,4 +33,54 @@ bool FMilNightDeviceTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMilNightHeatTest, "MilSim.Core.Night.Heat",
+	EAutomationTestFlags_ApplicationContextMask | EAutomationTestFlags::ProductFilter)
+
+bool FMilNightHeatTest::RunTest(const FString& Parameters)
+{
+	using namespace MilSim::Perception;
+	// NA-M2: warm nach Fahrt, kuehlt im Stand
+	float Heat = 0.f;
+	for (int32 s = 0; s < 120 * 20; ++s)
+	{
+		Heat = StepHeat(Heat, true, true, 0.05f);
+	}
+	TestTrue(TEXT("nach 2 min Fahrt fast heiss"), Heat > 0.85f);
+	const float Hot = Heat;
+	for (int32 s = 0; s < 600 * 20; ++s)
+	{
+		Heat = StepHeat(Heat, false, false, 0.05f);
+	}
+	AddInfo(FString::Printf(TEXT("heiss %.2f, nach 10 min Stand ohne Motor %.2f"), Hot, Heat));
+	TestTrue(TEXT("nach 10 min Stand weitgehend kalt"), Heat < 0.15f);
+	TestEqual(TEXT("Schrittweite egal"), StepHeat(0.f, true, true, 1.f), StepHeat(StepHeat(0.f, true, true, 0.5f), true, true, 0.5f), 1e-4f);
+	// Wirkung im Waermebild: das warme Fahrzeug weiter als das kalte
+	TestTrue(TEXT("warm weiter als kalt"), ThermalSignatureFactor(1.f) > 2.f * ThermalSignatureFactor(0.f));
+	// Tarnnetz: gewoehnlich kaum, Mehrspektral halbiert, in Fahrt nichts
+	TestTrue(TEXT("gewoehnliches Netz hilft im Waermebild kaum"), ThermalCamoFactor(EMilCamoLevel::Net, false, false) > CamoFactor(EMilCamoLevel::Net, false));
+	TestEqual(TEXT("Mehrspektral-Netz"), ThermalCamoFactor(EMilCamoLevel::Net, false, true), MultispectralNetFactor);
+	TestEqual(TEXT("in Fahrt kein Netz"), ThermalCamoFactor(EMilCamoLevel::Net, true, true), 1.f);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMilNightMovementTest, "MilSim.Core.Night.Movement",
+	EAutomationTestFlags_ApplicationContextMask | EAutomationTestFlags::ProductFilter)
+
+bool FMilNightMovementTest::RunTest(const FString& Parameters)
+{
+	using namespace MilSim::Perception;
+	// NA-M4: am Tag keine Bremse, nachts ohne Geraet staerker als mit
+	TestEqual(TEXT("Tag"), NightSpeedFactor(EMilNightDevice::None, 12.f), 1.f);
+	TestEqual(TEXT("Nacht ohne Geraet"), NightSpeedFactor(EMilNightDevice::None, 2.f), NoDeviceNightSpeedFactor);
+	TestEqual(TEXT("Nacht mit Restlichtverstaerker"), NightSpeedFactor(EMilNightDevice::Intensifier, 2.f), DeviceNightSpeedFactor);
+	TestTrue(TEXT("Daemmerung dazwischen"), NightSpeedFactor(EMilNightDevice::None, 18.f) > NoDeviceNightSpeedFactor
+		&& NightSpeedFactor(EMilNightDevice::None, 18.f) < 1.f);
+	TestEqual(TEXT("Dunkelheit Tag 0"), Darkness(12.f), 0.f);
+	TestEqual(TEXT("Dunkelheit Nacht 1"), Darkness(2.f), 1.f);
+	// NA-M3: Muendungsfeuer hebt die Dunkelheit auf, nicht den Nebel
+	TestEqual(TEXT("feuernd nachts wie am Tag"), RevealedCondition(DeviceConditionFactor(EMilNightDevice::None, 2.f, 0.f, 0.f), WeatherFactor(0.f, 0.f)), 1.f);
+	TestTrue(TEXT("Nebel bleibt"), RevealedCondition(DeviceConditionFactor(EMilNightDevice::None, 2.f, 0.f, 1.f), WeatherFactor(0.f, 1.f)) < 0.5f);
+	return true;
+}
+
 #endif

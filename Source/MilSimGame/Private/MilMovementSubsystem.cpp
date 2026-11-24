@@ -1,4 +1,6 @@
 #include "MilMovementSubsystem.h"
+#include "MilPerception.h"
+#include "MilScenarioSubsystem.h"
 #include "MilCoverSubsystem.h"
 #include "MilFatigue.h"
 #include "MilGameplayTags.h"
@@ -91,6 +93,23 @@ void UMilMovementSubsystem::SimulateStep(float StepSeconds)
 		if (!CoverMask.IsValidIndex(i) || CoverMask[i] == 0)
 		{
 			SpeedCapScratch[i] *= MilSim::Fatigue::SpeedFactor(FatigueView[i], Stats[i].Fatigue);
+		}
+	}
+	// NA-M4: nachts langsamer, ohne Geraet deutlich
+	if (const UMilScenarioSubsystem* NightScenario = GetWorld()->GetSubsystem<UMilScenarioSubsystem>())
+	{
+		const float Hour = NightScenario->GetSetup().Options.HourOfDay;
+		if (MilSim::Perception::Darkness(Hour) > 0.f)
+		{
+			float NightFactor[3];
+			for (int32 d = 0; d < 3; ++d)
+			{
+				NightFactor[d] = MilSim::Perception::NightSpeedFactor(static_cast<EMilNightDevice>(d), Hour);
+			}
+			for (int32 i = 0; i < SpeedCapScratch.Num() && i < Stats.Num(); ++i)
+			{
+				SpeedCapScratch[i] *= NightFactor[FMath::Clamp(static_cast<int32>(Stats[i].Perception.NightDevice), 0, 2)];
+			}
 		}
 	}
 	// Schnee (A-M2) und Wasser (H2-M2: schwimmend, in der Furt; Bruecke nicht) bremsen die Infanterie; Pruefung nur bei vorhandenen

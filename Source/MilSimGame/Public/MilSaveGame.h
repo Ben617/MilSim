@@ -257,6 +257,8 @@ struct FMilSavedVehicle
 	// TA-Rest: Tarnarbeit (additiv, aeltere Staende laden mit 0 = ungetarnt)
 	UPROPERTY(SaveGame) float CamoSeconds = 0.f;
 	UPROPERTY(SaveGame) bool bCamouflaging = false;
+	UPROPERTY(SaveGame) float Heat = 0.f;	// NA-M2
+	UPROPERTY(SaveGame) bool bLightsOn = false;	// NA-M4
 };
 
 UCLASS()

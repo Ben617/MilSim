@@ -310,7 +310,8 @@ void UMilCombatSubsystem::UpdateTargets(float StepSeconds, const FMilSpatialGrid
 	TArray<MilSim::Ballistics::FTargetCandidate> Visible;
 	TArray<TPair<float, int32>> Candidates;
 	float NightCondition[3];
-	PerceptionSubsystem->ComputeConditions(NightCondition);	// NA-M1
+	float NightRevealed = 1.f;
+	PerceptionSubsystem->ComputeConditions(NightCondition, nullptr, nullptr, &NightRevealed);	// NA-M1/M3
 	for (int32 i = 0; i < Combat.Num(); ++i)
 	{
 		FMilUnitCombat& UnitCombat = Combat[i];
@@ -347,8 +348,9 @@ void UMilCombatSubsystem::UpdateTargets(float StepSeconds, const FMilSpatialGrid
 		// Kontakte jenseits der Wirkweite meldet die Aufklaerung des UMilPerceptionSubsystem (je Verband, gestaffelt).
 		const float SearchRadius = UnitCombat.OrderedTarget.IsValid() ? Weapon.MaxRange : Weapon.EffectiveRange;
 		// NA-M1: Tageszeit, Wetter und Nachtsichtgeraet auch in der Zielwahl (vorher schoss man nachts wie am Tag)
+		const float ShooterCondition = NightCondition[FMath::Clamp(static_cast<int32>(Store.GetStats()[i].Perception.NightDevice), 0, 2)];
 		const float SightRange = Store.GetStats()[i].Perception.SightRange * Store.GetExperience()[i].Factors.Detection // Erfahrung (N-M2)
-			* NightCondition[FMath::Clamp(static_cast<int32>(Store.GetStats()[i].Perception.NightDevice), 0, 2)];
+			* ShooterCondition;
 		const FGameplayTag& OwnFaction = Identities[i].Faction;
 		// Simulations-LOD: kein Gegnerverband naeher als die Suchreichweite (Rand zu Rand) -> kein Kandidat moeglich
 		if (SimLODSubsystem->GetEnemyDistance(i) > SearchRadius)
@@ -438,8 +440,14 @@ void UMilCombatSubsystem::UpdateTargets(float StepSeconds, const FMilSpatialGrid
 			const float Visibility = MilSim::Posture::FindModifiers(Store.GetStats()[j], Store.GetPostures()[j].Current).VisibilityFactor
 				* EngineeringSubsystem->ConcealmentFactor(j); // Tarnung (H-M5: Wald, Gebaeude)
 			const bool bMoving = Store.GetMovements()[j].Velocity.SizeSquared2D() > FMath::Square(30.f);
-			const float Detection = MilSim::Perception::DetectionRange(SightRange, Visibility, bMoving, PerceptionSubsystem->HasFiredRecently(j),
+			const bool bTargetFiring = PerceptionSubsystem->HasFiredRecently(j);
+			float Detection = MilSim::Perception::DetectionRange(SightRange, Visibility, bMoving, bTargetFiring,
 				Store.GetStats()[j].Perception);
+			// NA-M3: Muendungsfeuer und Leuchtkugel heben die Dunkelheit auf (SightRange enthaelt schon den Nachtfaktor)
+			if (ShooterCondition < NightRevealed && ShooterCondition > 0.f && (bTargetFiring || PerceptionSubsystem->IsIlluminated(Bases[j])))
+			{
+				Detection *= MilSim::Perception::RevealedCondition(ShooterCondition, NightRevealed) / ShooterCondition;
+			}
 			// Vorrangziele (befohlen, Verbandsziel) bis zur Maximalreichweite, auch ohne eigene Erkennung, wenn die Fraktion
 			// sie gesehen hat; sonst Erkennung und Effektivreichweite
 			const bool bDetectable = Distance <= Detection;
@@ -555,7 +563,7 @@ void UMilCombatSubsystem::UpdateTargets(float StepSeconds, const FMilSpatialGrid
 					continue;
 				}
 				if (Distance <= Weapon.EffectiveRange
-					&& Distance <= MilSim::Perception::DetectionRange(SightRange, PerceptionSubsystem->GetVehicleVisibility(v), bMoving, false, VehicleDef->Perception))
+					&& Distance <= MilSim::Perception::DetectionRange(SightRange, PerceptionSubsystem->GetVehicleVisibility(v, Store.GetStats()[i].Perception.NightDevice), bMoving, false, VehicleDef->Perception))
 				{
 					VehicleCandidates.Add({ Distance, v });
 				}

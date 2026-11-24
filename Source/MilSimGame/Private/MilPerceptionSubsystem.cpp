@@ -1,4 +1,5 @@
 #include "MilPerceptionSubsystem.h"
+#include "MilCombatSubsystem.h"
 #include "MilScenarioSubsystem.h"
 #include "MilCrewSubsystem.h"
 #include "MilVehicleSubsystem.h"
@@ -72,8 +73,29 @@ void UMilPerceptionSubsystem::ReportSeen(const FGameplayTag& ObserverFaction, FM
 	Contacts.FindOrAdd(ObserverFaction).ReportSeen(Target, Location, Now, RangeRatio);
 }
 
-void UMilPerceptionSubsystem::ComputeConditions(float OutCondition[3], float OutOptics[3], float* OutPrecipitation) const
+bool UMilPerceptionSubsystem::IsIlluminated(const FVector& Location) const
 {
+	const UMilCombatSubsystem* Combat = GetWorld() ? GetWorld()->GetSubsystem<UMilCombatSubsystem>() : nullptr;
+	if (!Combat)
+	{
+		return false;
+	}
+	for (const UMilCombatSubsystem::FMilMarker& Flare : Combat->GetFlares())
+	{
+		if (Flare.SecondsLeft > 0.f && FVector::DistSquared2D(Flare.Location, Location) <= FMath::Square(Flare.Radius))
+		{
+			return true;
+		}
+	}
+	return false;
+}
+
+void UMilPerceptionSubsystem::ComputeConditions(float OutCondition[3], float OutOptics[3], float* OutPrecipitation, float* OutRevealed) const
+{
+	if (OutRevealed)
+	{
+		*OutRevealed = 1.f;
+	}
 	for (int32 d = 0; d < 3; ++d)
 	{
 		OutCondition[d] = 1.f;
@@ -91,6 +113,10 @@ void UMilPerceptionSubsystem::ComputeConditions(float OutCondition[3], float Out
 	if (OutPrecipitation)
 	{
 		*OutPrecipitation = Options.Precipitation;
+	}
+	if (OutRevealed)
+	{
+		*OutRevealed = MilSim::Perception::WeatherFactor(Options.Precipitation, Options.Fog);
 	}
 	for (int32 d = 0; d < 3; ++d)
 	{
@@ -234,7 +260,8 @@ void UMilPerceptionSubsystem::UpdateSpotting(const FMilSpatialGrid& /*Grid*/, TC
 	float DeviceCondition[3];
 	float DeviceOptics[3];
 	float Precipitation = 0.f;
-	ComputeConditions(DeviceCondition, DeviceOptics, &Precipitation);
+	float Revealed = 1.f;	// NA-M3: feuernd oder beleuchtet - nur Wetter
+	ComputeConditions(DeviceCondition, DeviceOptics, &Precipitation, &Revealed);
 	// TA-M3: Wald aus der Bodenkarte der Weltbeschreibung (ohne Weltbeschreibung - Testkarten - kein Wald)
 	const UMilWorldSubsystem* WorldSub = GetWorld()->GetSubsystem<UMilWorldSubsystem>();
 	const UMilWorldDescription* WorldDesc = WorldSub ? WorldSub->GetDescription() : nullptr;
@@ -253,6 +280,7 @@ void UMilPerceptionSubsystem::UpdateSpotting(const FMilSpatialGrid& /*Grid*/, TC
 		static const FGameplayTag Mud = FGameplayTag::RequestGameplayTag(TEXT("MilSim.Surface.Mud"), false);
 		const UMilVehicleMovementSubsystem* Movement = GetWorld()->GetSubsystem<UMilVehicleMovementSubsystem>();
 		VehicleVisibility.SetNumUninitialized(VS.Num());
+		VehicleThermalVisibility.SetNumUninitialized(VS.Num());
 		for (int32 v = 0; v < VS.Num(); ++v)
 		{
 			const UMilVehicleDefinition* Definition = VS.GetDefinitions()[v];
@@ -265,13 +293,22 @@ void UMilPerceptionSubsystem::UpdateSpotting(const FMilSpatialGrid& /*Grid*/, TC
 				Visibility *= MilSim::Perception::DustFactor(Speed, bNoDust, Precipitation);
 			}
 			// TA-M3: Fahrzeug im Wald
+			const float Silhouette = Definition ? MilSim::Perception::VehicleSilhouetteFactor(Definition->Dimensions) : 1.f;
+			float Forest = 1.f;
 			if (IsForest(VS.GetTransforms()[v].Location))
 			{
 				Visibility *= MilSim::Perception::ForestTargetFactor;
+				Forest = MilSim::Perception::ForestTargetFactor;
 			}
 			// TA-M2: Tarnung (im Stand voll, in Fahrt nur noch Zweige)
-			Visibility *= MilSim::Perception::CamoFactor(MilSim::Perception::CamoLevel(VS.GetStates()[v].CamoSeconds), FMath::Abs(Speed) > 50.f);
+			const MilSim::Perception::EMilCamoLevel Camo = MilSim::Perception::CamoLevel(VS.GetStates()[v].CamoSeconds);
+			Visibility *= MilSim::Perception::CamoFactor(Camo, FMath::Abs(Speed) > 50.f);
 			VehicleVisibility[v] = Visibility;
+			// NA-M2: im Waermebild zaehlt die Waerme statt Staub und gewoehnlichem Netz; Luft- und Seefahrzeuge gelten heiss
+			const bool bLand = Definition && Definition->Category == EMilVehicleCategory::Land;
+			VehicleThermalVisibility[v] = Silhouette * Forest
+				* MilSim::Perception::ThermalSignatureFactor(bLand ? VS.GetStates()[v].Heat : 1.f)
+				* (bLand ? MilSim::Perception::ThermalCamoFactor(Camo, FMath::Abs(Speed) > 50.f, Definition->bMultispectralCamo) : 1.f);
 		}
 	}
 	const TConstArrayView<FMilOrgId> Roots = SimLODSubsystem->GetRoots();
@@ -367,14 +404,17 @@ void UMilPerceptionSubsystem::UpdateSpotting(const FMilSpatialGrid& /*Grid*/, TC
 					* (Engineering ? Engineering->ConcealmentFactor(j) : 1.f) // Tarnung (H-M5)
 					* (IsForest(Store.GetTransforms()[j].Location) ? MilSim::Perception::ForestTargetFactor : 1.f); // TA-M3: im Wald
 				const bool bMoving = Store.GetMovements()[j].Velocity.SizeSquared2D() > FMath::Square(30.f);
-				float Detection = MilSim::Perception::DetectionRange(SightRange, Visibility, bMoving, HasFiredRecently(j), TargetStats.Perception);
+				const bool bFiring = HasFiredRecently(j);
+				float Detection = MilSim::Perception::DetectionRange(SightRange, Visibility, bMoving, bFiring, TargetStats.Perception);
 				// Blickfeld (UT-M5): Wer marschiert und zur Seite oder nach hinten schaut, erkennt spaeter.
 				if (bObserverMoving)
 				{
 					Detection *= MilSim::Perception::ViewConeFactor(Store.GetTransforms()[Observer].Yaw,
 						Store.GetTransforms()[j].Location - ObserverLocation, Store.GetStats()[Observer].Perception);
 				}
-				Detection *= ObserverCondition;	// Tageszeit und Wetter (UT-M5), Waermebild (AU-M3)
+				// Tageszeit und Wetter (UT-M5), Geraet (NA-M1); Muendungsfeuer und Leuchtkugel heben die Dunkelheit auf (NA-M3)
+				Detection *= ObserverCondition < Revealed && (bFiring || IsIlluminated(Store.GetTransforms()[j].Location))
+					? MilSim::Perception::RevealedCondition(ObserverCondition, Revealed) : ObserverCondition;
 				const float Distance = static_cast<float>(FVector::Dist(ObserverLocation, Store.GetTransforms()[j].Location));
 				if (Distance <= Detection)
 				{
@@ -399,14 +439,19 @@ void UMilPerceptionSubsystem::UpdateSpotting(const FMilSpatialGrid& /*Grid*/, TC
 			}
 			const FVector VehicleLocation = VStore.GetTransforms()[v].Location;
 			const bool bMoving = FMath::Abs(VStore.GetMotions()[v].Speed) > 50.f;
-			float Detection = MilSim::Perception::DetectionRange(SightRange, VehicleVisibility.IsValidIndex(v) ? VehicleVisibility[v] : 1.f,
+			float Detection = MilSim::Perception::DetectionRange(SightRange, GetVehicleVisibility(v, Device),
 				bMoving, false, VStore.GetDefinitions()[v]->Perception);	// TA-M1: Silhouette und Staub statt fest 1,0
 			if (bObserverMoving)
 			{
 				Detection *= MilSim::Perception::ViewConeFactor(Store.GetTransforms()[Observer].Yaw,
 					VStore.GetTransforms()[v].Location - ObserverLocation, Store.GetStats()[Observer].Perception);
 			}
-			Detection *= ObserverCondition;	// NA-M1: Geraet des Beobachters auch gegen Fahrzeuge (vorher immer bloses Auge)
+			// NA-M1: Geraet des Beobachters auch gegen Fahrzeuge (vorher immer bloses Auge); NA-M3: Leuchtkugel;
+			// NA-M4: ein Fahrzeug mit Licht ist bei Dunkelheit weithin zu sehen
+			const bool bLights = VStore.GetStates()[v].bLightsOn;
+			Detection *= ObserverCondition < Revealed && (bLights || IsIlluminated(VehicleLocation))
+				? MilSim::Perception::RevealedCondition(ObserverCondition, Revealed) * (bLights ? MilSim::Perception::LightsSignatureFactor : 1.f)
+				: ObserverCondition;
 			if (FVector::Dist(ObserverLocation, VehicleLocation) > Detection)
 			{
 				continue;

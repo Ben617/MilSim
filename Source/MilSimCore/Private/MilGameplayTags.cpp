@@ -17,6 +17,7 @@ namespace MilSimTags
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Command_Unload, "MilSim.Command.Unload", "Nachschubfahrzeug im Depot entladen (P6-M3)");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Command_Defuse, "MilSim.Command.Defuse", "Bekannte Sprengfalle entschaerfen (ENG-M6)");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Command_Camouflage, "MilSim.Command.Camouflage", "Fahrzeuge tarnen: Zweige, dann Tarnnetz (TA-M2)");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Command_Lights, "MilSim.Command.Lights", "Fahrzeuglicht an/aus (NA-M4): nachts schneller, aber weithin sichtbar");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Command_Extinguish, "MilSim.Command.Extinguish", "Brennendes Gebaeude loeschen (Pioniere, KA-M10)");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Command_DemolishBridge, "MilSim.Command.DemolishBridge", "Bruecke sprengen (Sprengausbildung, Kapitel BR)");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Command_RepairBridge, "MilSim.Command.RepairBridge", "Gesprengte Bruecke instand setzen (Pioniere, Kapitel BR)");

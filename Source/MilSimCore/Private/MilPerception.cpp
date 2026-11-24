@@ -194,6 +194,28 @@ namespace MilSim::Perception
 		}
 	}
 
+	float StepHeat(float Heat, bool bEngineOn, bool bMoving, float StepSeconds)
+	{
+		const float Target = bMoving ? 1.f : (bEngineOn ? StandingHeat : 0.f);
+		const float Seconds = Target > Heat ? HeatRiseSeconds : HeatCoolSeconds;
+		// Annaeherung erster Ordnung (unabhaengig von der Schrittweite)
+		return FMath::Clamp(Target + (Heat - Target) * FMath::Exp(-FMath::Max(0.f, StepSeconds) / Seconds), 0.f, 1.f);
+	}
+
+	float ThermalSignatureFactor(float Heat)
+	{
+		return FMath::Lerp(ColdThermalFactor, HotThermalFactor, FMath::Clamp(Heat, 0.f, 1.f));
+	}
+
+	float ThermalCamoFactor(EMilCamoLevel Level, bool bMoving, bool bMultispectral)
+	{
+		if (bMoving || Level == EMilCamoLevel::None)
+		{
+			return 1.f;
+		}
+		return Level == EMilCamoLevel::Net && bMultispectral ? MultispectralNetFactor : ThermalBranchesFactor;
+	}
+
 	float DustFactor(float SpeedCmPerSecond, bool bPavedOrWet, float Precipitation)
 	{
 		return FMath::Abs(SpeedCmPerSecond) >= DustMinSpeedCm && !bPavedOrWet && Precipitation <= DustMaxPrecipitation
@@ -289,6 +311,17 @@ namespace MilSim::Perception
 		default:
 			return ConditionFactor(HourOfDay, Precipitation, Fog, false);
 		}
+	}
+
+	float Darkness(float HourOfDay)
+	{
+		const float Night = DaylightFactor(0.f);
+		return FMath::Clamp((1.f - DaylightFactor(HourOfDay)) / FMath::Max(1.f - Night, UE_KINDA_SMALL_NUMBER), 0.f, 1.f);
+	}
+
+	float NightSpeedFactor(EMilNightDevice Device, float HourOfDay)
+	{
+		return FMath::Lerp(1.f, Device == EMilNightDevice::None ? NoDeviceNightSpeedFactor : DeviceNightSpeedFactor, Darkness(HourOfDay));
 	}
 
 	float NightOpticsFactor(EMilNightDevice Device, float HourOfDay)

@@ -139,6 +139,17 @@ namespace MilSim::Perception
 	// der Stufen am Kontakt, TA-M5); Waermebild und Tag unveraendert. Ohne Geraet sieht man ohnehin kaum.
 	inline constexpr float IntensifierIdentifyFactor = 0.7f;
 	MILSIMCORE_API float NightOpticsFactor(EMilNightDevice Device, float HourOfDay);
+	// NA-M3: Muendungsfeuer und Leuchtkugel heben die Dunkelheit auf, nicht aber Nebel und Regen. Fuer ein feuerndes
+	// bzw. beleuchtetes Ziel gilt der bessere von Beobachterfaktor und reinem Wetterfaktor.
+	inline float RevealedCondition(float ObserverCondition, float WeatherOnly) { return FMath::Max(ObserverCondition, WeatherOnly); }
+	// NA-M4: Bewegung bei Dunkelheit. Ohne Geraet deutlich langsamer, mit Geraet etwas; Fahrzeuge mit Licht fahren wie
+	// am Tag, sind dann aber weithin zu sehen (LightsSignatureFactor, Dunkelheit aufgehoben). PLATZHALTER-Werte.
+	inline constexpr float NoDeviceNightSpeedFactor = 0.6f;
+	inline constexpr float DeviceNightSpeedFactor = 0.85f;
+	inline constexpr float LightsSignatureFactor = 1.5f;
+	// 0 am Tag bis 1 in voller Nacht
+	MILSIMCORE_API float Darkness(float HourOfDay);
+	MILSIMCORE_API float NightSpeedFactor(EMilNightDevice Device, float HourOfDay);
 	// Bessere der beiden Stufen (Soldat und Fahrzeug, in dem er sitzt)
 	inline EMilNightDevice BetterDevice(EMilNightDevice A, EMilNightDevice B) { return static_cast<uint8>(A) >= static_cast<uint8>(B) ? A : B; }
 
@@ -167,6 +178,22 @@ namespace MilSim::Perception
 	inline constexpr float NetCamoFactor = 0.4f;
 	MILSIMCORE_API EMilCamoLevel CamoLevel(float CamoSeconds);
 	MILSIMCORE_API float CamoFactor(EMilCamoLevel Level, bool bMoving);
+
+	// Kapitel NA (NA-M2, ehemals TA-M4): Waermesignatur der Landfahrzeuge, 0 kalt bis 1 heiss. In Fahrt steigt sie
+	// rasch (HeatRiseSeconds), im Stand faellt sie langsam (HeatCoolSeconds) auf den Rest der laufenden Anlagen
+	// (StandingHeat, Motor an) bzw. auf 0. Wirkt nur gegen Beobachter mit Waermebild: ein kaltes Fahrzeug erscheint
+	// dort halb so weit, ein heisses weiter als am Tag. Das gewoehnliche Tarnnetz hilft im Waermebild kaum, ein
+	// Mehrspektral-Netz (UMilVehicleDefinition::bMultispectralCamo) halbiert die Signatur. PLATZHALTER-Werte.
+	inline constexpr float HeatRiseSeconds = 60.f;
+	inline constexpr float HeatCoolSeconds = 240.f;
+	inline constexpr float StandingHeat = 0.25f;
+	inline constexpr float ColdThermalFactor = 0.5f;
+	inline constexpr float HotThermalFactor = 1.3f;
+	inline constexpr float ThermalBranchesFactor = 0.85f;
+	inline constexpr float MultispectralNetFactor = 0.5f;
+	MILSIMCORE_API float StepHeat(float Heat, bool bEngineOn, bool bMoving, float StepSeconds);
+	MILSIMCORE_API float ThermalSignatureFactor(float Heat);
+	MILSIMCORE_API float ThermalCamoFactor(EMilCamoLevel Level, bool bMoving, bool bMultispectral);
 
 	// TA-M5: Entdeckt, erkannt, identifiziert. Massgeblich ist das Verhaeltnis Entfernung / Erkennungsreichweite (mit
 	// Optikfaktor des Beobachters); ununterbrochenes Beobachten ab WatchBonusSeconds verlaengert die Stufen. PLATZHALTER.
