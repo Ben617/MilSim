@@ -247,6 +247,8 @@ struct FMilOrgAIPerception
 	// 0 = nicht gesetzt; dann rechnet die KI wie vorher mit Kopfzahlen (Szenarien und Tests ohne Data Asset).
 	float OwnValue = 0.f;
 	float EnemyValue = 0.f;
+	// NA-M5: Faktor auf AttackStrengthRatio bei Nacht (< 1 = eigene Nachtsicht besser, Angriff im Schutz der Dunkelheit)
+	float NightAttackFactor = 1.f;
 	// KA-M7: Anteil der erkannten Gegner, die in Deckung liegen (0..1); Steilfeuer statt Gewehrfeuer
 	float EnemyCoverFraction = 0.f;
 	// Raum im Ruecken (Verzoegern): Strecke, die der Verband vom Gegner weg noch zurueckgehen kann

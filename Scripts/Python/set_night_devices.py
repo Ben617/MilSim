@@ -25,3 +25,21 @@ for name in THERMAL:
     asset.set_editor_property("stats", stats)
     eal.save_loaded_asset(asset, only_if_is_dirty=False)
     unreal.log("[MilSim Night] {}: Waermebild".format(name))
+
+# NA-M5: Fuehrer, Funker und Schuetzen ohne Zusatzwaffe bekommen eine Leuchtpistole (4 Leuchtkugeln) - die KI schiesst sie nachts auf gehoerte,
+# nicht gesehene Gegner. Eine vorhandene Zusatzwaffe bleibt (ein Soldat traegt nur eine).
+FLARE_CARRIERS = ["DA_Unit_Leader", "DA_Unit_Radio", "DA_Unit_Rifleman"]
+flare = eal.load_asset("/Game/MilSim/Data/Weapons/DA_Weapon_FlarePistol")
+for name in FLARE_CARRIERS:
+    asset = eal.load_asset(ROOT + name)
+    if asset is None or flare is None:
+        unreal.log_error("[MilSim Night] {} oder Leuchtpistole nicht gefunden".format(name))
+        continue
+    current = asset.get_editor_property("secondary_weapon")
+    if current is not None and current != flare:
+        unreal.log_warning("[MilSim Night] {} hat schon {} - keine Leuchtpistole".format(name, current.get_name()))
+        continue
+    asset.set_editor_property("secondary_weapon", flare)
+    asset.set_editor_property("secondary_ammo", 4)
+    eal.save_loaded_asset(asset, only_if_is_dirty=False)
+    unreal.log("[MilSim Night] {}: Leuchtpistole".format(name))

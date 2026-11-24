@@ -1,4 +1,5 @@
 #include "MilCombatSubsystem.h"
+#include "MilScenarioSubsystem.h"
 #include "MilBallisticShell.h"
 #include "MilTacticalProfile.h"
 #include "MilFatigue.h"
@@ -312,6 +313,11 @@ void UMilCombatSubsystem::UpdateTargets(float StepSeconds, const FMilSpatialGrid
 	float NightCondition[3];
 	float NightRevealed = 1.f;
 	PerceptionSubsystem->ComputeConditions(NightCondition, nullptr, nullptr, &NightRevealed);	// NA-M1/M3
+	float NightDarkness = 0.f;	// NA-M5: Feuerdisziplin
+	if (const UMilScenarioSubsystem* NightScenario = GetWorld()->GetSubsystem<UMilScenarioSubsystem>())
+	{
+		NightDarkness = MilSim::Perception::Darkness(NightScenario->GetSetup().Options.HourOfDay);
+	}
 	for (int32 i = 0; i < Combat.Num(); ++i)
 	{
 		FMilUnitCombat& UnitCombat = Combat[i];
@@ -349,6 +355,9 @@ void UMilCombatSubsystem::UpdateTargets(float StepSeconds, const FMilSpatialGrid
 		const float SearchRadius = UnitCombat.OrderedTarget.IsValid() ? Weapon.MaxRange : Weapon.EffectiveRange;
 		// NA-M1: Tageszeit, Wetter und Nachtsichtgeraet auch in der Zielwahl (vorher schoss man nachts wie am Tag)
 		const float ShooterCondition = NightCondition[FMath::Clamp(static_cast<int32>(Store.GetStats()[i].Perception.NightDevice), 0, 2)];
+		// NA-M5: nachts nur auf kurze Entfernung eroeffnen, solange man selbst nicht unter Feuer liegt
+		const bool bNightHoldFire = NightDarkness >= MilSim::Perception::NightHoldFireDarkness
+			&& Store.GetMorale()[i].Suppression < MilSim::Perception::NightHoldFireSuppression;
 		const float SightRange = Store.GetStats()[i].Perception.SightRange * Store.GetExperience()[i].Factors.Detection // Erfahrung (N-M2)
 			* ShooterCondition;
 		const FGameplayTag& OwnFaction = Identities[i].Faction;
@@ -452,7 +461,8 @@ void UMilCombatSubsystem::UpdateTargets(float StepSeconds, const FMilSpatialGrid
 			// sie gesehen hat; sonst Erkennung und Effektivreichweite
 			const bool bDetectable = Distance <= Detection;
 			const bool bPriorityKnown = bPriority && Distance <= Weapon.MaxRange && (bDetectable || PerceptionSubsystem->IsSeenBy(OwnFaction, Identities[j].Id));
-			if (bPriorityKnown || (bDetectable && Distance <= Weapon.EffectiveRange))
+			if (bPriorityKnown || (bDetectable && Distance <= Weapon.EffectiveRange
+				&& (!bNightHoldFire || bTargetFiring || Distance <= MilSim::Perception::NightHoldFireRange)))
 			{
 				// Bevorzugte Rollen (E-M7, z. B. Scharfschuetze gegen Fuehrer/MG) zaehlen naeher
 				const bool bPreferred = !Weapon.PreferredTargetRoles.IsEmpty() && Weapon.PreferredTargetRoles.HasTagExact(Identities[j].Role);

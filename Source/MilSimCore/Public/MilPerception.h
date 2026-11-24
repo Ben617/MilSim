@@ -150,6 +150,18 @@ namespace MilSim::Perception
 	// 0 am Tag bis 1 in voller Nacht
 	MILSIMCORE_API float Darkness(float HourOfDay);
 	MILSIMCORE_API float NightSpeedFactor(EMilNightDevice Device, float HourOfDay);
+	// NA-M5 KI bei Nacht (PLATZHALTER-Werte):
+	//  - Feuerdisziplin: ab halber Dunkelheit eroeffnet ein Soldat, der nicht unter Feuer liegt, das Feuer nur bis
+	//    NightHoldFireRange (befohlene Ziele, Verbandsziel und feuernde Gegner ausgenommen) - wer schiesst, verraet sich.
+	//  - Leuchtkugel: Gegner gehoert, aber nicht gesehen, und ein eigener Traeger einer Leuchtpistole in Reichweite.
+	//  - Angriff: bessere eigene Nachtsicht senkt die noetige Ueberlegenheit (NightAttackRatioFactor).
+	inline constexpr float NightHoldFireRange = 15000.f;
+	inline constexpr float NightHoldFireDarkness = 0.5f;
+	inline constexpr float NightHoldFireSuppression = 0.05f;
+	inline constexpr float NightFlareIntervalSeconds = 2.f;
+	inline constexpr float NightFlareHeardSeconds = 5.f;
+	// Faktor auf das noetige Staerkeverhaeltnis: eigene mittlere Nachtsicht / Restlichtverstaerker, begrenzt
+	MILSIMCORE_API float NightAttackRatioFactor(float OwnMeanCondition, float StandardCondition, float HourOfDay);
 	// Bessere der beiden Stufen (Soldat und Fahrzeug, in dem er sitzt)
 	inline EMilNightDevice BetterDevice(EMilNightDevice A, EMilNightDevice B) { return static_cast<uint8>(A) >= static_cast<uint8>(B) ? A : B; }
 

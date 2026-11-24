@@ -48,6 +48,9 @@ public:
 	void ComputeConditions(float OutCondition[3], float OutOptics[3] = nullptr, float* OutPrecipitation = nullptr, float* OutRevealed = nullptr) const;
 	// NA-M3: Liegt der Ort im Licht einer Leuchtkugel (beider Seiten)?
 	bool IsIlluminated(const FVector& Location) const;
+	// NA-M5: Leuchtkugel auf gehoerte, nicht gesehene Gegner (alle NightFlareIntervalSeconds, je Seite eine)
+	void UpdateNightFlares();
+	int32 GetNightFlaresFired() const { return NightFlaresFired; }
 	// TA-Rest: Modell fuer den Betrachter zeigen? Eigene Seite und leerer Betrachter immer; Gegner ab "erkannt".
 	bool ShowUnitModel(const FGameplayTag& Viewer, const FGameplayTag& Target, FMilUnitId Unit) const;
 	bool ShowVehicleModel(const FGameplayTag& Viewer, const FGameplayTag& Target, FMilVehicleId Vehicle) const;
@@ -90,6 +93,8 @@ private:
 	// TA-M1: Sichtbarkeit je Fahrzeug als Ziel (Silhouette x Staub), je Durchlauf von UpdateSpotting gefuellt
 	TArray<float> VehicleVisibility;
 	TArray<float> VehicleThermalVisibility;	// NA-M2
+	double NextNightFlareTime = 0.0;	// NA-M5
+	int32 NightFlaresFired = 0;
 	void UpdateHearing();
 	void UpdateVehicleHearing();
 	void UpdateSpotting(const FMilSpatialGrid& Grid, TConstArrayView<uint8> GridGroups);

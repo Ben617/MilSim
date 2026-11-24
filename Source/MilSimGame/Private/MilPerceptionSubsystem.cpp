@@ -1,4 +1,6 @@
 #include "MilPerceptionSubsystem.h"
+#include "MilSimLog.h"
+#include "MilWeaponDefinition.h"
 #include "MilCombatSubsystem.h"
 #include "MilScenarioSubsystem.h"
 #include "MilCrewSubsystem.h"
@@ -71,6 +73,77 @@ void UMilPerceptionSubsystem::HandleUnitConditionChanged(FMilUnitId Unit, const 
 void UMilPerceptionSubsystem::ReportSeen(const FGameplayTag& ObserverFaction, FMilUnitId Target, const FVector& Location, float RangeRatio)
 {
 	Contacts.FindOrAdd(ObserverFaction).ReportSeen(Target, Location, Now, RangeRatio);
+}
+
+void UMilPerceptionSubsystem::UpdateNightFlares()
+{
+	if (Now < NextNightFlareTime)
+	{
+		return;
+	}
+	NextNightFlareTime = Now + MilSim::Perception::NightFlareIntervalSeconds;
+	const UMilScenarioSubsystem* Scenario = GetWorld() ? GetWorld()->GetSubsystem<UMilScenarioSubsystem>() : nullptr;
+	UMilCombatSubsystem* Combat = GetWorld() ? GetWorld()->GetSubsystem<UMilCombatSubsystem>() : nullptr;
+	if (!Scenario || !Combat || MilSim::Perception::Darkness(Scenario->GetSetup().Options.HourOfDay) < MilSim::Perception::NightHoldFireDarkness)
+	{
+		return;
+	}
+	// Traeger einer Leuchtpistole mit Munition, handlungsfaehig, nicht im Fahrzeug - je Seite
+	const FMilUnitStore& Store = UnitSubsystem->GetStore();
+	const TConstArrayView<FMilUnitSecondary> Secondary = Store.GetSecondary();
+	TMap<FGameplayTag, TArray<int32>> Carriers;
+	for (int32 i = 0; i < Secondary.Num(); ++i)
+	{
+		const UMilWeaponDefinition* Weapon = Secondary[i].Weapon;
+		if (Weapon && Weapon->Secondary.Effect == EMilSecondaryEffect::Flare && Secondary[i].Ammo > 0 && Secondary[i].Cooldown <= 0.f
+			&& MilSim::Health::CanAct(Store.GetHealth()[i]) && !CrewSubsystem->IsInVehicle(i))
+		{
+			Carriers.FindOrAdd(Store.GetIdentities()[i].Faction).Add(i);
+		}
+	}
+	if (Carriers.IsEmpty())
+	{
+		return;
+	}
+	TArray<FGameplayTag> Factions;
+	Contacts.GetKeys(Factions);
+	Factions.Sort([](const FGameplayTag& A, const FGameplayTag& B) { return A.GetTagName().LexicalLess(B.GetTagName()); });
+	TArray<const FMilContact*> Sorted;
+	for (const FGameplayTag& Faction : Factions)
+	{
+		const TArray<int32>* Own = Carriers.Find(Faction);
+		if (!Own)
+		{
+			continue;
+		}
+		Contacts[Faction].GetSorted(Sorted);
+		for (const FMilContact* Contact : Sorted)
+		{
+			// gehoert, frisch, nicht gesehen und noch nicht beleuchtet
+			if (Contact->LastHeardTime < 0.0 || Now - Contact->LastHeardTime > MilSim::Perception::NightFlareHeardSeconds
+				|| Contact->IsSeen(Now, SeenMemorySeconds) || IsIlluminated(Contact->Location))
+			{
+				continue;
+			}
+			int32 Best = INDEX_NONE;
+			float BestDistance = 0.f;
+			for (const int32 Carrier : *Own)
+			{
+				const float Distance = static_cast<float>(FVector::Dist2D(Store.GetTransforms()[Carrier].Location, Contact->Location));
+				if (Distance <= Secondary[Carrier].Weapon->Stats.MaxRange && (Best == INDEX_NONE || Distance < BestDistance))
+				{
+					Best = Carrier;
+					BestDistance = Distance;
+				}
+			}
+			if (Best != INDEX_NONE && Combat->OrderSecondary(Best, Contact->Location, FMilVehicleId()))
+			{
+				++NightFlaresFired;
+				UE_LOG(LogMilSim, Verbose, TEXT("NA-M5: Leuchtkugel von %s auf gehoerten Gegner"), *Store.GetIdentities()[Best].Id.ToString());
+				break;	// je Seite eine je Durchlauf
+			}
+		}
+	}
 }
 
 bool UMilPerceptionSubsystem::IsIlluminated(const FVector& Location) const
@@ -227,6 +300,7 @@ void UMilPerceptionSubsystem::SimulateStep(float StepSeconds, const FMilSpatialG
 	Step = SimLODSubsystem->GetStepIndex();
 	UpdateSpotting(Grid, GridGroups);
 	UpdateVehicleHearing();
+	UpdateNightFlares();	// NA-M5
 	if (Step % HearingInterval != 0)
 	{
 		return;

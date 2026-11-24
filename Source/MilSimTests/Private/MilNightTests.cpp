@@ -79,6 +79,10 @@ bool FMilNightMovementTest::RunTest(const FString& Parameters)
 	TestEqual(TEXT("Dunkelheit Nacht 1"), Darkness(2.f), 1.f);
 	// NA-M3: Muendungsfeuer hebt die Dunkelheit auf, nicht den Nebel
 	TestEqual(TEXT("feuernd nachts wie am Tag"), RevealedCondition(DeviceConditionFactor(EMilNightDevice::None, 2.f, 0.f, 0.f), WeatherFactor(0.f, 0.f)), 1.f);
+	// NA-M5: bessere Nachtsicht senkt die noetige Ueberlegenheit, am Tag nicht
+	TestTrue(TEXT("NightAttack: Waermebild-Verband greift nachts frueher an"), NightAttackRatioFactor(0.85f, 0.6f, 2.f) < 1.f);
+	TestEqual(TEXT("NightAttack: am Tag unveraendert"), NightAttackRatioFactor(0.85f, 0.6f, 12.f), 1.f);
+	TestTrue(TEXT("NightAttack: schlechtere Nachtsicht vorsichtiger"), NightAttackRatioFactor(0.35f, 0.6f, 2.f) > 1.f);
 	TestTrue(TEXT("Nebel bleibt"), RevealedCondition(DeviceConditionFactor(EMilNightDevice::None, 2.f, 0.f, 1.f), WeatherFactor(0.f, 1.f)) < 0.5f);
 	return true;
 }

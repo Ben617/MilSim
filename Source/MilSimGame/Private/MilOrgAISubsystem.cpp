@@ -1,4 +1,5 @@
 ﻿#include "MilEngineeringSubsystem.h"
+#include "MilScenarioSubsystem.h"
 #include "MilOrgAISubsystem.h"
 #include "NavigationSystem.h"
 #include "MilTacticalProfile.h"
@@ -414,6 +415,30 @@ void UMilOrgAISubsystem::DecideFor(FMilOrgId Org, FMilOrgAIMemory& Memory, float
 		}
 	}
 	Perception.ActiveUnits = Active.Num();
+	// NA-M5: bessere eigene Nachtsicht als die Standardausstattung (Restlichtverstaerker) senkt die Angriffsschwelle
+	if (const UMilPerceptionSubsystem* NightPerception = GetWorld()->GetSubsystem<UMilPerceptionSubsystem>(); NightPerception && !Active.IsEmpty())
+	{
+		const UMilScenarioSubsystem* NightScenario = GetWorld()->GetSubsystem<UMilScenarioSubsystem>();
+		const float Hour = NightScenario ? NightScenario->GetSetup().Options.HourOfDay : 12.f;
+		if (MilSim::Perception::Darkness(Hour) >= MilSim::Perception::NightHoldFireDarkness)
+		{
+			float Condition[3];
+			NightPerception->ComputeConditions(Condition);
+			float Sum = 0.f;
+			for (const FMilUnitId Unit : Active)
+			{
+				const FMilUnitStats* UnitStats = Store.FindStats(Unit);
+				EMilNightDevice Device = UnitStats ? UnitStats->Perception.NightDevice : EMilNightDevice::Intensifier;
+				if (const UMilVehicleDefinition* Def = VehicleSubsystem ? VehicleSubsystem->GetStore().FindDefinition(CrewSubsystem ? CrewSubsystem->GetVehicleOf(Unit) : FMilVehicleId()) : nullptr)
+				{
+					Device = MilSim::Perception::BetterDevice(Device, Def->bThermalSight ? EMilNightDevice::Thermal : Def->Perception.NightDevice);
+				}
+				Sum += Condition[FMath::Clamp(static_cast<int32>(Device), 0, 2)];
+			}
+			Perception.NightAttackFactor = MilSim::Perception::NightAttackRatioFactor(Sum / Active.Num(),
+				Condition[static_cast<int32>(EMilNightDevice::Intensifier)], Hour);
+		}
+	}
 	if (Active.IsEmpty())
 	{
 		return;

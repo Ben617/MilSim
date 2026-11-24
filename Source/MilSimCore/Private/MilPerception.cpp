@@ -324,6 +324,16 @@ namespace MilSim::Perception
 		return FMath::Lerp(1.f, Device == EMilNightDevice::None ? NoDeviceNightSpeedFactor : DeviceNightSpeedFactor, Darkness(HourOfDay));
 	}
 
+	float NightAttackRatioFactor(float OwnMeanCondition, float StandardCondition, float HourOfDay)
+	{
+		if (Darkness(HourOfDay) < NightHoldFireDarkness || StandardCondition <= 0.f)
+		{
+			return 1.f;
+		}
+		const float Advantage = FMath::Clamp(OwnMeanCondition / StandardCondition, 0.67f, 1.5f);
+		return 1.f / Advantage;
+	}
+
 	float NightOpticsFactor(EMilNightDevice Device, float HourOfDay)
 	{
 		const float Light = DaylightFactor(HourOfDay);

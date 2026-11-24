@@ -163,3 +163,20 @@ verrät sich. Alles bleibt datengetrieben, ohne Sonderwerte je Nation im Kerncod
   - `MilSim.Core.Night.Movement`;
   - `MilSim.Game.Integration.NightMarch`: In 30 s um 2 Uhr kommt ein Panzer ohne Licht 353 m weit, mit Licht 407 m.
 
+### NA-M5 KI bei Nacht (2026-11-24)
+- **Feuerdisziplin** (ab halber Dunkelheit):
+  - Wer nicht selbst unter Feuer liegt (Unterdrückung < 0,05), eröffnet das Feuer nur bis 150 m.
+  - Ausgenommen sind befohlene Ziele, das Verbandsziel und feuernde Gegner.
+  - Gilt für die Zielwahl im Kampf (`NightHoldFireRange`).
+- **Leuchtkugeln** (`UMilPerceptionSubsystem::UpdateNightFlares`):
+  - Alle 2 s schießt je Seite ein Träger der Leuchtpistole auf einen gehörten, nicht gesehenen und noch nicht
+    beleuchteten Kontakt in Reichweite (200 m).
+  - Träger sind die Typvorlagen Schütze und Funker mit 4 Leuchtkugeln (`set_night_devices.py`); die realen Schützen
+    und Funker erben das. Der Gruppenführer behält die Signalpistole.
+- **Angriff im Schutz der Dunkelheit:**
+  - Ist die mittlere Nachtsicht eines Verbandes besser als der Restlichtverstärker, sinkt die nötige Überlegenheit
+    für den Angriff (`NightAttackRatioFactor`, höchstens um ein Drittel, nie unter 1:1).
+  - Bei schlechterer Nachtsicht steigt sie.
+- **Tests:** `MilSim.Game.Integration.NightFlare` (Tag 0, Nacht 2 Leuchtkugeln) und `MilSim.Core.Night.Movement`
+  (Angriffsfaktor). Volle Reihe 531 von 531 grün.
+

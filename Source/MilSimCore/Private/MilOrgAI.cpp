@@ -218,7 +218,7 @@ namespace MilSim::OrgAI
 		const float EnemyStrength = Perception.EnemyValue > 0.f
 			? Perception.EnemyValue : static_cast<float>(EnemyEstimate);
 		const bool bSuperior = !bLowAmmo && Params.bCanAttack && Perception.KnownEnemies > 0
-			&& OwnStrength >= Params.AttackStrengthRatio * EnemyStrength;
+			&& OwnStrength >= FMath::Max(1.f, Params.AttackStrengthRatio * Perception.NightAttackFactor) * EnemyStrength;	// NA-M5
 		// Ausweichen: hohe Verluste oder Munitionsmangel im Gefecht (einmalig)
 		const bool bCanWithdraw = !Memory.bHasWithdrawn && (Losses >= Params.WithdrawLossFraction || (bLowAmmo && Perception.bContact));
 

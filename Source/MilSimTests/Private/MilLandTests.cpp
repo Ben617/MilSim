@@ -1452,4 +1452,69 @@ bool FMilNightMarchTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMilNightFlareTest, "MilSim.Game.Integration.NightFlare",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+// NA-M5: Nachts schiesst ein Traeger der Leuchtpistole auf einen gehoerten, nicht gesehenen Gegner; am Tag nicht.
+bool FMilNightFlareTest::RunTest(const FString& Parameters)
+{
+	using namespace MilLandTest;
+	if (!OpenMap(*this, false))
+	{
+		return false;
+	}
+	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([this]()
+	{
+		FContext C;
+		if (!C.Init())
+		{
+			return false;
+		}
+		UMilPerceptionSubsystem* Perception = C.World->GetSubsystem<UMilPerceptionSubsystem>();
+		UMilScenarioSubsystem* Scenario = C.World->GetSubsystem<UMilScenarioSubsystem>();
+		if (!TestNotNull(TEXT("Szenario"), Scenario))
+		{
+			return true;
+		}
+		const FMilScenarioSetup Saved = Scenario->GetSetup();
+		const FMilOrgId Blue = C.Spawn(TEXT("DA_Org_Fireteam"), C.Blue, FVector(0.f, 500000.f, 0.f), 0.f);
+		const FMilOrgId Red = C.Spawn(TEXT("DA_Org_Fireteam"), C.Red, FVector(90000.f, 500000.f, 0.f), 180.f);
+		int32 Carriers = 0;
+		for (const FMilUnitId U : C.UnitsOf(Blue))
+		{
+			const FMilUnitSecondary* Sec = C.Units->GetStore().FindSecondary(U);
+			Carriers += Sec && Sec->Weapon && Sec->Weapon->Secondary.Effect == EMilSecondaryEffect::Flare ? 1 : 0;
+		}
+		if (!TestTrue(TEXT("Trupp hat eine Leuchtpistole"), Carriers > 0))
+		{
+			return true;
+		}
+		// Gehoert 150 m vor dem Trupp (der Gegner selbst steht 900 m weg und wird nicht gesehen)
+		const FMilUnitId Heard = C.UnitsOf(Red)[0];
+		auto Run = [&](float Hour)
+		{
+			FMilScenarioSetup Setup = Saved;
+			Setup.Options.HourOfDay = Hour;
+			Scenario->SetSetupForTest(Setup);
+			const int32 Before = Perception->GetNightFlaresFired();
+			for (int32 s = 0; s < 60; ++s)
+			{
+				Perception->ReportUnitHeard(C.Blue, Heard, FVector(15000.f, 500000.f, 0.f), 3000.f);
+				C.Simulation->RunStepsImmediately(1);
+			}
+			return Perception->GetNightFlaresFired() - Before;
+		};
+		const int32 Day = Run(12.f);
+		const int32 Night = Run(2.f);
+		AddInfo(FString::Printf(TEXT("Leuchtkugeln: Tag %d, Nacht %d"), Day, Night));
+		TestEqual(TEXT("am Tag keine Leuchtkugel"), Day, 0);
+		TestTrue(TEXT("nachts Leuchtkugel auf den gehoerten Gegner"), Night > 0);
+		Scenario->SetSetupForTest(Saved);
+		return true;
+	}));
+	ADD_LATENT_AUTOMATION_COMMAND(FEndPlayMapCommand());
+	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([]() { MilTest::SetCombatEnabled(true); MilTest::SetAIEnabled(true); return true; }));
+	return true;
+}
+
 #endif // WITH_DEV_AUTOMATION_TESTS
