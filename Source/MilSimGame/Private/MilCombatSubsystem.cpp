@@ -309,6 +309,8 @@ void UMilCombatSubsystem::UpdateTargets(float StepSeconds, const FMilSpatialGrid
 
 	TArray<MilSim::Ballistics::FTargetCandidate> Visible;
 	TArray<TPair<float, int32>> Candidates;
+	float NightCondition[3];
+	PerceptionSubsystem->ComputeConditions(NightCondition);	// NA-M1
 	for (int32 i = 0; i < Combat.Num(); ++i)
 	{
 		FMilUnitCombat& UnitCombat = Combat[i];
@@ -344,7 +346,9 @@ void UMilCombatSubsystem::UpdateTargets(float StepSeconds, const FMilSpatialGrid
 		// Zielsuche nur innerhalb der Wirkweite (Waffe); erkannt wird nach Sichtweite x Sichtbarkeit x Signatur (P5-M1).
 		// Kontakte jenseits der Wirkweite meldet die Aufklaerung des UMilPerceptionSubsystem (je Verband, gestaffelt).
 		const float SearchRadius = UnitCombat.OrderedTarget.IsValid() ? Weapon.MaxRange : Weapon.EffectiveRange;
-		const float SightRange = Store.GetStats()[i].Perception.SightRange * Store.GetExperience()[i].Factors.Detection; // Erfahrung (N-M2)
+		// NA-M1: Tageszeit, Wetter und Nachtsichtgeraet auch in der Zielwahl (vorher schoss man nachts wie am Tag)
+		const float SightRange = Store.GetStats()[i].Perception.SightRange * Store.GetExperience()[i].Factors.Detection // Erfahrung (N-M2)
+			* NightCondition[FMath::Clamp(static_cast<int32>(Store.GetStats()[i].Perception.NightDevice), 0, 2)];
 		const FGameplayTag& OwnFaction = Identities[i].Faction;
 		// Simulations-LOD: kein Gegnerverband naeher als die Suchreichweite (Rand zu Rand) -> kein Kandidat moeglich
 		if (SimLODSubsystem->GetEnemyDistance(i) > SearchRadius)
@@ -1243,7 +1247,11 @@ void UMilCombatSubsystem::UpdateStations(float StepSeconds, const FMilSpatialGri
 				UE_LOG(LogMilSim, Log, TEXT("%s: Geschuetzfeuer auf %s (noch %d im Auftrag)"), *Identity.Id.ToString(), *Mission.Target.ToCompactString(), Mission.RoundsLeft);
 				continue;
 			}
-			const float SightRange = Definition->Perception.SightRange;
+			// NA-M1: Waermebild der Station bzw. Geraet der Definition
+			float StationCondition[3];
+			PerceptionSubsystem->ComputeConditions(StationCondition);
+			const float SightRange = Definition->Perception.SightRange * StationCondition[FMath::Clamp(static_cast<int32>(
+				Definition->bThermalSight ? EMilNightDevice::Thermal : Definition->Perception.NightDevice), 0, 2)];
 
 			// Ziel pruefen bzw. suchen (2 Hz): Soldaten zuerst, dann Fahrzeuge (Durchschlag der besten Munition)
 			auto TargetPoint = [&](FVector& OutPoint) -> bool

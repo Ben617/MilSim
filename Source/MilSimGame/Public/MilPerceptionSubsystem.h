@@ -42,6 +42,9 @@ public:
 	// TA-Rest: Seite, fuer die die Darstellung Gegner verbirgt - die des Spielers. Leer (alles zeigen), wenn die
 	// Einstellung aus ist oder es keinen Spieler gibt (Tests, Lastfaelle ohne Spieler).
 	FGameplayTag GetViewerFaction() const;
+	// NA-M1: Faktor auf die Sichtweite je Geraetestufe (Index = EMilNightDevice) nach Tageszeit und Wetter des
+	// Szenarios, dazu der Abschlag der Stufen am Kontakt (OutOptics) und der Niederschlag. Ohne Szenario alles 1.
+	void ComputeConditions(float OutCondition[3], float OutOptics[3] = nullptr, float* OutPrecipitation = nullptr) const;
 	// TA-Rest: Modell fuer den Betrachter zeigen? Eigene Seite und leerer Betrachter immer; Gegner ab "erkannt".
 	bool ShowUnitModel(const FGameplayTag& Viewer, const FGameplayTag& Target, FMilUnitId Unit) const;
 	bool ShowVehicleModel(const FGameplayTag& Viewer, const FGameplayTag& Target, FMilVehicleId Vehicle) const;

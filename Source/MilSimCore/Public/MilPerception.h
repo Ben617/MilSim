@@ -7,6 +7,16 @@
 // Wahrnehmung (P5-M1): begrenzte Sichtweite, Signatur des Ziels, Hoeren und Kontaktlisten je Fraktion.
 // Sichtweite (wer wen erkennt) und Wirkweite (Waffenreichweite, MilWeaponDefinition) sind getrennt.
 
+// Kapitel NA (NA-M1, docs/CONCEPT_NIGHT.md): Nachtsichtgeraet eines Beobachters. Drei Stufen (Entscheidung
+// 2026-11-24); Generationen spaeter als Reichweitenfaktor in den Daten.
+UENUM(BlueprintType)
+enum class EMilNightDevice : uint8
+{
+	None,			// ohne Geraet: nachts etwa ein Drittel der Tagessicht
+	Intensifier,	// Restlichtverstaerker: nachts gut die Haelfte, Nebel und Regen wie mit blossem Auge
+	Thermal			// Waermebild: nachts fast wie am Tag, durch Nebel und Regen deutlich besser
+};
+
 // Wahrnehmungswerte eines Einheitentyps (Teil von FMilUnitStats; spaeter auch Fahrzeuge)
 USTRUCT(BlueprintType)
 struct MILSIMCORE_API FMilPerceptionParams
@@ -37,6 +47,11 @@ struct MILSIMCORE_API FMilPerceptionParams
 	// Tarnung (E-M7): Faktor auf die Erkennungsreichweite dieser Einheit, z. B. Scharfschuetze 0,5
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Perception", meta = (ClampMin = "0"))
 	float ConcealmentFactor = 1.f;
+
+	// NA-M1: Nachtsichtgeraet. Vorgabe Restlichtverstaerker (alle Soldaten, Entscheidung 2026-11-24); Panzerabwehr und
+	// Scharfschuetzen Waermebild ueber ihre Typvorlagen. Bei Fahrzeugen zaehlt zusaetzlich bThermalSight.
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Perception")
+	EMilNightDevice NightDevice = EMilNightDevice::Intensifier;
 };
 
 // Ein bekannter Gegner einer Fraktion
@@ -115,6 +130,17 @@ namespace MilSim::Perception
 	// PLATZHALTER-Werte, ein Geraet fuer alle (kein Unterschied der Generationen).
 	inline constexpr float ThermalNightFactor = 0.85f;
 	MILSIMCORE_API float ConditionFactor(float HourOfDay, float Precipitation, float Fog, bool bThermal);
+
+	// NA-M1: dasselbe je Geraetestufe (Thermal = ConditionFactor(..., true), None = ConditionFactor(..., false)).
+	// Restlichtverstaerker: nachts mindestens IntensifierNightFactor, Wetter wie mit blossem Auge. PLATZHALTER-Werte.
+	inline constexpr float IntensifierNightFactor = 0.6f;
+	MILSIMCORE_API float DeviceConditionFactor(EMilNightDevice Device, float HourOfDay, float Precipitation, float Fog);
+	// NA-M1: Bei Dunkelheit erkennt und identifiziert man mit Restlichtverstaerker spaeter (Faktor auf die Reichweite
+	// der Stufen am Kontakt, TA-M5); Waermebild und Tag unveraendert. Ohne Geraet sieht man ohnehin kaum.
+	inline constexpr float IntensifierIdentifyFactor = 0.7f;
+	MILSIMCORE_API float NightOpticsFactor(EMilNightDevice Device, float HourOfDay);
+	// Bessere der beiden Stufen (Soldat und Fahrzeug, in dem er sitzt)
+	inline EMilNightDevice BetterDevice(EMilNightDevice A, EMilNightDevice B) { return static_cast<uint8>(A) >= static_cast<uint8>(B) ? A : B; }
 
 	// Kapitel TA (TA-M1, docs/CONCEPT_CAMOUFLAGE.md): Sichtbarkeit eines Fahrzeugs als Ziel. Vorher fest 1,0 - ein
 	// Gelaendewagen war so weit zu sehen wie ein Kampfpanzer.

@@ -1,0 +1,27 @@
+"""Kapitel NA (NA-M1, 2026-11-24): Nachtsichtgeraete der allgemeinen Soldatenvorlagen.
+
+Alle Soldaten haben als Vorgabe einen Restlichtverstaerker (FMilPerceptionParams::NightDevice). Panzerabwehr,
+Lenkflugkoerper und Scharfschuetzen bekommen hier ein Waermebildvisier (Entscheidung 2026-11-24, docs/CONCEPT_NIGHT.md
+§8a). Die realen Soldaten erben das ueber import_real_data.py von ihrer Typvorlage (Spalte night_device ueberschreibt).
+
+Ausfuehren (Editor geschlossen):
+  UnrealEditor-Cmd.exe D:/MilSimClaude/MilSim.uproject -run=pythonscript -script=D:/MilSimClaude/Scripts/Python/set_night_devices.py -unattended -nopause -nosplash
+"""
+import unreal
+
+THERMAL = ["DA_Unit_AntiTank", "DA_Unit_ATGM", "DA_Unit_Sniper"]
+ROOT = "/Game/MilSim/Data/Units/"
+
+eal = unreal.EditorAssetLibrary
+for name in THERMAL:
+    asset = eal.load_asset(ROOT + name)
+    if asset is None:
+        unreal.log_error("[MilSim Night] {} nicht gefunden".format(name))
+        continue
+    stats = asset.get_editor_property("stats")
+    perception = stats.get_editor_property("perception")
+    perception.set_editor_property("night_device", unreal.MilNightDevice.THERMAL)
+    stats.set_editor_property("perception", perception)
+    asset.set_editor_property("stats", stats)
+    eal.save_loaded_asset(asset, only_if_is_dirty=False)
+    unreal.log("[MilSim Night] {}: Waermebild".format(name))

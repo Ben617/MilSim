@@ -1,6 +1,6 @@
 # Kapitel NA – Nachtsicht, Wärme und Nachtkampf (Entwurf)
 
-Stand 2026-11-24. **Entwurf, noch nicht freigegeben.** Vom Benutzer am 2026-11-24 aus Kapitel TA herausgelöst:
+Stand 2026-11-24. **Freigegeben 2026-11-24** (Antworten in §8a). Vom Benutzer am 2026-11-24 aus Kapitel TA herausgelöst:
 TA-M4 (Wärme) wandert hierher und bildet zusammen mit Nachtsicht und Nachtkampf ein eigenes Kapitel.
 
 ## 1. Ausgangslage (was es schon gibt)
@@ -88,3 +88,43 @@ verrät sich. Alles bleibt datengetrieben, ohne Sonderwerte je Nation im Kerncod
 3. **Blendung** durch Brände, Wracks und Leuchtkugeln im Wärmebild: jetzt oder später?
 4. **Bildfilter für den Spieler:** gewünscht, oder bleibt die Szene immer im normalen Bild?
 5. **Reihenfolge:** Vorschlag NA-M1 bis NA-M3 zuerst, denn sie wirken sofort im Gefecht.
+
+## 8a. Entscheidungen (2026-11-24)
+
+1. **Drei Stufen:** keine, Restlichtverstärker, Wärmebild. Die Generationen kommen später als Reichweitenfaktor in den
+   Daten, ohne neuen Code.
+2. **Ausstattung:**
+   - Alle Soldaten haben einen Restlichtverstärker.
+   - Panzerabwehr- und Scharfschützentrupps haben ein Wärmebildvisier.
+   - Fahrzeuge bekommen ihre Stufe aus den Daten.
+   - Werte nach Quellen, sonst gekennzeichnete Schätzung.
+3. **Blendung:** später.
+4. **Bildfilter:** ja, als NA-M6 (nur Darstellung).
+5. **Reihenfolge:** NA-M1 bis NA-M7 der Reihe nach.
+
+## 9. Umsetzung
+
+### NA-M1 Geräte (2026-11-24)
+- **Gerätestufe** `EMilNightDevice` (keine, Restlichtverstärker, Wärmebild) in `FMilPerceptionParams::NightDevice`:
+  - Vorgabe ist der Restlichtverstärker, also für alle Soldaten.
+  - Wärmebild haben die Typvorlagen `DA_Unit_AntiTank`, `DA_Unit_ATGM` und `DA_Unit_Sniper`
+    (`Scripts/Python/set_night_devices.py`). Die realen Soldaten erben das. Die neue Spalte `night_device` in
+    `soldiers.csv` (`none`/`intensifier`/`thermal`) überschreibt die Vorlage.
+- **Faktoren** (`DeviceConditionFactor`, PLATZHALTER), nachts bei klarem Wetter:
+
+  | Stufe | Faktor | Wetter |
+  |---|---|---|
+  | ohne Gerät | 0,35 | voll |
+  | Restlichtverstärker | 0,6 | Wetter voll |
+  | Wärmebild | 0,85 | Nebel und Regen gemildert |
+
+- **Stufen am Kontakt:** Mit Restlichtverstärker erkennt und identifiziert man nachts später, auf 0,7 der Reichweite
+  (`NightOpticsFactor`).
+- **Fahrzeuge:** `bThermalSight` (Spalte `thermal`) gilt als Wärmebild, sonst die Stufe der Definition. Aufgesessen
+  zählt das bessere Gerät von Soldat und Fahrzeug.
+- **Berichtigt:**
+  - Die Zielwahl im Kampf rechnete ohne Tageszeit, nachts schoss man wie am Tag. Jetzt gilt dieselbe Sicht wie in
+    der Wahrnehmung, auch für die Waffenstationen der Fahrzeuge.
+  - Gegen Fahrzeuge galt in der Wahrnehmung immer das bloße Auge. Jetzt zählt das Gerät des Beobachters.
+- **Test:** `MilSim.Core.Night.Devices`.
+

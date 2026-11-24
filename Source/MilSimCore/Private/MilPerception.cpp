@@ -278,6 +278,31 @@ namespace MilSim::Perception
 		return Light * Rain * Mist;
 	}
 
+	float DeviceConditionFactor(EMilNightDevice Device, float HourOfDay, float Precipitation, float Fog)
+	{
+		switch (Device)
+		{
+		case EMilNightDevice::Thermal:
+			return ConditionFactor(HourOfDay, Precipitation, Fog, true);
+		case EMilNightDevice::Intensifier:
+			return FMath::Max(DaylightFactor(HourOfDay), IntensifierNightFactor) * WeatherFactor(Precipitation, Fog);
+		default:
+			return ConditionFactor(HourOfDay, Precipitation, Fog, false);
+		}
+	}
+
+	float NightOpticsFactor(EMilNightDevice Device, float HourOfDay)
+	{
+		const float Light = DaylightFactor(HourOfDay);
+		if (Device != EMilNightDevice::Intensifier || Light >= IntensifierNightFactor)
+		{
+			return 1.f;
+		}
+		// Daemmerung gleitend: voller Abschlag erst bei voller Nacht
+		const float Dark = FMath::Clamp((IntensifierNightFactor - Light) / (IntensifierNightFactor - DaylightFactor(0.f)), 0.f, 1.f);
+		return FMath::Lerp(1.f, IntensifierIdentifyFactor, Dark);
+	}
+
 	float WeatherFactor(float Precipitation, float Fog)
 	{
 		// Regen/Schnee kosten bis zu einem Drittel, Nebel bis zu drei Vierteln der Sicht.

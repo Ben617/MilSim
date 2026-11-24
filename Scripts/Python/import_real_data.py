@@ -45,7 +45,7 @@ COLUMNS = {
     "ships": ["mass_t", "speed_kn", "range_km", "crew_complement", "sight_range_m", "length_m", "width_m", "height_m",
               "main_weapon", "main_ammo", "draft_m"],
     "soldiers": ["primary_weapon", "secondary_weapon", "magazines", "grenades", "helmet_class", "vest_class",
-                 "protection_weight_kg"],
+                 "protection_weight_kg", "night_device"],
     # Gliederung je Nation: generische Gliederung mit ersetzten Typen ("alt=neu;alt=neu"), auch Unterverbaende
     # branch (optional): Truppengattung, wenn die generische Vorlage keine hat (sonst kein vollstaendiger Katalogeintrag)
     "organizations": ["replace", "short_name", "catalog", "branch"],
@@ -426,6 +426,20 @@ def apply_soldier(asset, row, info):
     if protection_set:
         stats.set_editor_property("protection", protection)
         asset.set_editor_property("stats", stats)
+    # NA-M1: Nachtsichtgeraet (none / intensifier / thermal); leer = von der Typvorlage geerbt
+    if text(row, "night_device"):
+        devices = {"none": unreal.MilNightDevice.NONE, "intensifier": unreal.MilNightDevice.INTENSIFIER,
+                   "thermal": unreal.MilNightDevice.THERMAL}
+        device = devices.get(text(row, "night_device").strip().lower())
+        if device is None:
+            info.warn.append("night_device {} unbekannt - geerbt".format(text(row, "night_device")))
+        else:
+            stats = asset.get_editor_property("stats")
+            perception = stats.get_editor_property("perception")
+            perception.set_editor_property("night_device", device)
+            stats.set_editor_property("perception", perception)
+            asset.set_editor_property("stats", stats)
+    info.put("Nachtsicht", asset.get_editor_property("stats").get_editor_property("perception").get_editor_property("night_device").name)
     weapon = asset.get_editor_property("primary_weapon")
     info.values["Kampfwert Hauptwaffe"] = round(lib.weapon_combat_value(weapon), 2) if weapon else 0.0
 
