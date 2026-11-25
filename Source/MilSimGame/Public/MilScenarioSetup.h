@@ -128,6 +128,24 @@ struct MILSIMGAME_API FMilScenarioForce
 	// nur mit Count = 1 sinnvoll
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Scenario")
 	FName OriginId;
+
+	// Kapitel GS (GS-M5): georeferenzierter Anker relativ zur Mitte der Gefechtskarte (cm; X Norden, Y Osten).
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Scenario")
+	bool bHasBattlePosition = false;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Scenario")
+	FVector2D BattlePosition = FVector2D::ZeroVector;
+};
+
+USTRUCT(BlueprintType)
+struct MILSIMGAME_API FMilScenarioBattleObjective
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Scenario") FName ObjectiveId;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Scenario") FVector2D Position = FVector2D::ZeroVector;
+	// bereits auf Szenarioseite 0/1 abgebildet; -1 = neutral
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Scenario") int32 HeldBySide = -1;
 };
 
 // Kapitel KE (KE-M5): vorbereitete Stellungen im eigenen Aufstellungsraum (MilSim::Prepared::Generate)
@@ -280,6 +298,13 @@ struct MILSIMGAME_API FMilScenarioSetup
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Scenario")
 	FMilScenarioOptions Options;
+
+	// Kapitel GS (GS-M5): aus den Geo-Punkten der Anfrage abgeleitete Raeume und Ziele. Leer bei Menuegefechten.
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Scenario")
+	TArray<FMilDeploymentZone> BattleZones;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Scenario")
+	TArray<FMilScenarioBattleObjective> BattleObjectives;
 
 	bool IsValid() const { return !MapInfo.IsEmpty() && Sides.Num() == 2; }
 	// Standardaufstellung: Blau Spieler, Rot KI greift an, keine Kraefte

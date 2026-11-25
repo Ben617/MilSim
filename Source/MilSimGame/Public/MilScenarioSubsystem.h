@@ -144,6 +144,10 @@ public:
 	bool HasBattleResult() const { return bHasBattleResult; }
 	const FMilBattleResult& GetBattleResult() const;
 	const FString& GetBattleResultPath() const { return BattleResultPath; }
+	// GS-M5: nach dem Levelwechsel liegt Request + Result als ein Rueckgabepaket fuer die Weltkarte bereit.
+	bool HasReturnedBattleResult() const { return bHasReturnedBattleResult && bHasBattleResult && BattleRequest.IsValid(); }
+	void ConsumeReturnedBattleResult();
+	void RestoreBattleContext(const FMilBattleRequest& Request, int32 SideBlue, int32 SideRed);
 	// Szenarioseite -> Seite der Anfrage (der Mensch fuehrt Szenarioseite 0)
 	int32 GetRequestSideOf(int32 ScenarioSide) const { return ScenarioSide == 0 || ScenarioSide == 1 ? RequestSides[ScenarioSide] : ScenarioSide; }
 
@@ -174,6 +178,7 @@ private:
 	TSharedPtr<FMilBattleResult> BattleResult;
 	bool bHasBattleResult = false;
 	FString BattleResultPath;
+	bool bHasReturnedBattleResult = false;
 	int32 RequestSides[2] = { 0, 1 };
 public:
 	static constexpr const TCHAR* LastSetupName = TEXT("Letzte");

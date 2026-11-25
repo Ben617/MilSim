@@ -24,6 +24,7 @@
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
 #include "HAL/FileManager.h"
+#include "MilControlMeasureSubsystem.h"
 
 bool UMilScenarioSubsystem::DoesSupportWorldType(const EWorldType::Type WorldType) const
 {
@@ -107,6 +108,11 @@ bool UMilScenarioSubsystem::BuildScenario(const FMilScenarioSetup& InSetup, cons
 		// Das Navmesh entsteht erst um die neuen Bauwerke; der Aufbau der Kraefte projiziert ohnehin auf den Boden.
 		UE_LOG(LogMilSim, Log, TEXT("Szenario: Welt erzeugt (%d Raeume aus dem Generator)"), Zones.Num());
 	}
+	if (InSetup.BattleZones.ContainsByPredicate([](const FMilDeploymentZone& Z) { return Z.Side == 0; })
+		&& InSetup.BattleZones.ContainsByPredicate([](const FMilDeploymentZone& Z) { return Z.Side == 1; }))
+	{
+		Zones = InSetup.BattleZones;
+	}
 	ApplyOptions(Setup.Options);
 	BuildPreparedPositions();
 	for (int32 Side = 0; Side < 2; ++Side)
@@ -127,6 +133,8 @@ bool UMilScenarioSubsystem::BuildScenario(const FMilScenarioSetup& InSetup, cons
 		TArray<const UMilOrgTemplate*> Templates;
 		TArray<bool> Mounted;
 		TArray<FName> OriginIds;	// Kapitel GS: Herkunft auf der Weltkarte
+		TArray<bool> HasBattlePositions;
+		TArray<FVector2D> BattlePositions;
 		TArray<FVector2D> Footprints;
 		TArray<FGameplayTag> Formations;
 		TArray<bool> ExplicitFormations; // im Szenario ausdruecklich gewaehlt (sonst: Unterverbaende nebeneinander)
@@ -181,6 +189,8 @@ bool UMilScenarioSubsystem::BuildScenario(const FMilScenarioSetup& InSetup, cons
 				Templates.Add(Template);
 				Mounted.Add(Force->bMounted);
 				OriginIds.Add(k == 0 ? Force->OriginId : NAME_None);
+				HasBattlePositions.Add(k == 0 && Force->bHasBattlePosition);
+				BattlePositions.Add(Force->BattlePosition);
 				Footprints.Add(Footprint);
 				Formations.Add(Formation);
 				ExplicitFormations.Add(bExplicitFormation);
@@ -190,6 +200,14 @@ bool UMilScenarioSubsystem::BuildScenario(const FMilScenarioSetup& InSetup, cons
 		// zusammenhaengend im Raum (F1-M1; Standardformationen und Platzierungsphase spaeter)
 		TArray<FVector> Centers;
 		MilSim::Scenario::LayoutContiguous(*Zone, Footprints, Centers, RowGroups);
+		for (int32 k = 0; k < Centers.Num() && k < HasBattlePositions.Num(); ++k)
+		{
+			if (HasBattlePositions[k])
+			{
+				Centers[k].X = BattlePositions[k].X;
+				Centers[k].Y = BattlePositions[k].Y;
+			}
+		}
 		for (int32 k = 0; k < Templates.Num(); ++k)
 		{
 			FVector At = Centers[k];
@@ -306,6 +324,16 @@ bool UMilScenarioSubsystem::BuildScenario(const FMilScenarioSetup& InSetup, cons
 			}
 			SideOrgs[Side].Add(Org);
 			++Spawned;
+		}
+	}
+	if (UMilControlMeasureSubsystem* Measures = World->GetSubsystem<UMilControlMeasureSubsystem>())
+	{
+		for (const FMilScenarioBattleObjective& Objective : Setup.BattleObjectives)
+		{
+			const FGameplayTag Faction = Setup.Sides.IsValidIndex(Objective.HeldBySide)
+				? Setup.Sides[Objective.HeldBySide].Faction : FGameplayTag();
+			Measures->Add(EMilControlMeasureType::Objective, Faction, { Objective.Position }, -1.f,
+				Objective.ObjectiveId.ToString());
 		}
 	}
 	// GS-M3: Eine Weltkartenanfrage beschreibt den tatsaechlichen Ist-Bestand. Erst jetzt existieren die
@@ -688,6 +716,7 @@ bool UMilGameInstance::StartBattle(const FMilBattleRequest& Request, FString* Ou
 	BattleResult.Reset();
 	bHasBattleResult = false;
 	BattleResultPath.Reset();
+	bHasReturnedBattleResult = false;
 	RequestSides[0] = Sides[0];
 	RequestSides[1] = Sides[1];
 	SetEditedWorld(nullptr);
@@ -706,6 +735,28 @@ const FMilBattleResult& UMilGameInstance::GetBattleResult() const
 {
 	static const FMilBattleResult Empty;
 	return BattleResult.IsValid() ? *BattleResult : Empty;
+}
+
+void UMilGameInstance::RestoreBattleContext(const FMilBattleRequest& Request, int32 SideBlue, int32 SideRed)
+{
+	BattleRequest = MakeShared<FMilBattleRequest>(Request);
+	bHasBattleRequest = true;
+	RequestSides[0] = FMath::Clamp(SideBlue, 0, 1);
+	RequestSides[1] = FMath::Clamp(SideRed, 0, 1);
+	BattleResult.Reset();
+	bHasBattleResult = false;
+	BattleResultPath.Reset();
+	bHasReturnedBattleResult = false;
+}
+
+void UMilGameInstance::ConsumeReturnedBattleResult()
+{
+	bHasReturnedBattleResult = false;
+	bHasBattleRequest = false;
+	bHasBattleResult = false;
+	BattleResult.Reset();
+	BattleResultPath.Reset();
+	BattleRequest.Reset();
 }
 
 bool UMilGameInstance::CompleteBattle(const UMilScenarioSubsystem& Scenario, EMilBattleEndReason EndReason,
@@ -755,6 +806,7 @@ bool UMilGameInstance::RestartScenario()
 	BattleResult.Reset();
 	bHasBattleResult = false;
 	BattleResultPath.Reset();
+	bHasReturnedBattleResult = false;
 	return bHasSetup && StartScenario(FMilScenarioSetup(PendingSetup));
 }
 
@@ -776,7 +828,15 @@ void UMilGameInstance::ReturnToMenu()
 	}
 	bHasSetup = false;
 	bHasBattleRequest = false;
-	BattleRequest.Reset();
+	if (bHasBattleResult && BattleRequest.IsValid())
+	{
+		bHasReturnedBattleResult = true;
+	}
+	else
+	{
+		BattleRequest.Reset();
+		bHasReturnedBattleResult = false;
+	}
 	PendingLoadSlot.Reset();
 	UGameplayStatics::OpenLevel(this, FName(MenuMap));
 }
@@ -798,6 +858,22 @@ bool UMilGameInstance::LoadGame(const FString& SlotName, FString* OutError)
 	{
 		if (OutError) { *OutError = TEXT("Spielstand stammt aus einer neueren Fassung"); }
 		return false;
+	}
+	if (!Save->BattleRequestJson.IsEmpty())
+	{
+		FMilBattleRequest Request;
+		FString ContractError;
+		if (!MilSim::BattleContract::FromJson(Save->BattleRequestJson, Request, &ContractError))
+		{
+			if (OutError) { *OutError = FString::Printf(TEXT("Gefechtsanfrage im Spielstand ist ungueltig: %s"), *ContractError); }
+			return false;
+		}
+		RestoreBattleContext(Request, Save->BattleRequestSideBlue, Save->BattleRequestSideRed);
+	}
+	else
+	{
+		bHasBattleRequest = false;
+		BattleRequest.Reset();
 	}
 	// Keine Aufstellung aufbauen - der Spielstand bringt Kraefte, Welt und Szenario selbst mit.
 	bHasSetup = false;
@@ -853,6 +929,40 @@ void UMilScenarioSubsystem::CaptureState(FMilSavedScenario& Out) const
 	Out.OrgsBlue = SideOrgs[0];
 	Out.OrgsRed = SideOrgs[1];
 	Out.Zones = Zones;
+	Out.BattlePersonnelCategories.Reset();
+	for (const TPair<FMilUnitId, FName>& Pair : BattlePersonnelCategories)
+	{
+		FMilSavedBattlePersonnelCategory& Entry = Out.BattlePersonnelCategories.AddDefaulted_GetRef();
+		Entry.Unit = Pair.Key;
+		Entry.CategoryId = Pair.Value;
+	}
+	Out.BattleSystemCategories.Reset();
+	for (const TPair<FMilVehicleId, FName>& Pair : BattleSystemCategories)
+	{
+		FMilSavedBattleSystemCategory& Entry = Out.BattleSystemCategories.AddDefaulted_GetRef();
+		Entry.Vehicle = Pair.Key;
+		Entry.SystemId = Pair.Value;
+		Entry.bInitiallyDamaged = BattleInitiallyDamagedSystems.Contains(Pair.Key);
+	}
+	Out.BattleSupplyBaselines.Reset();
+	for (const TPair<FString, double>& Pair : BattleInitialSupply)
+	{
+		FString Formation, Resource;
+		if (Pair.Key.Split(TEXT("|"), &Formation, &Resource))
+		{
+			FMilSavedBattleSupplyBaseline& Entry = Out.BattleSupplyBaselines.AddDefaulted_GetRef();
+			Entry.FormationId = FName(*Formation);
+			Entry.ResourceId = FName(*Resource);
+			Entry.Amount = Pair.Value;
+		}
+	}
+	Out.BattleExperienceBaselines.Reset();
+	for (const TPair<FName, float>& Pair : BattleInitialExperience)
+	{
+		FMilSavedBattleExperienceBaseline& Entry = Out.BattleExperienceBaselines.AddDefaulted_GetRef();
+		Entry.FormationId = Pair.Key;
+		Entry.Value = Pair.Value;
+	}
 }
 
 void UMilScenarioSubsystem::RestoreState(const FMilSavedScenario& In)
@@ -866,6 +976,24 @@ void UMilScenarioSubsystem::RestoreState(const FMilSavedScenario& In)
 	SideOrgs[0] = In.OrgsBlue;
 	SideOrgs[1] = In.OrgsRed;
 	Zones = In.Zones;
+	ResetBattleInitialState();
+	for (const FMilSavedBattlePersonnelCategory& Entry : In.BattlePersonnelCategories)
+	{
+		BattlePersonnelCategories.Add(Entry.Unit, Entry.CategoryId);
+	}
+	for (const FMilSavedBattleSystemCategory& Entry : In.BattleSystemCategories)
+	{
+		BattleSystemCategories.Add(Entry.Vehicle, Entry.SystemId);
+		if (Entry.bInitiallyDamaged) { BattleInitiallyDamagedSystems.Add(Entry.Vehicle); }
+	}
+	for (const FMilSavedBattleSupplyBaseline& Entry : In.BattleSupplyBaselines)
+	{
+		SetBattleInitialSupply(Entry.FormationId, Entry.ResourceId, Entry.Amount);
+	}
+	for (const FMilSavedBattleExperienceBaseline& Entry : In.BattleExperienceBaselines)
+	{
+		BattleInitialExperience.Add(Entry.FormationId, Entry.Value);
+	}
 	// Die Platzierungsphase ist nach dem Laden vorbei: Ein Spielstand haelt ein laufendes Gefecht, kein Aufstellen.
 	bPlacementPhase = false;
 	VictoryTimer = 0.f;

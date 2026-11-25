@@ -1821,6 +1821,18 @@ Teile und unbekannter Schlüssel liefern `false`, damit der einfache Platzhalter
   Persistenz-/Overlaybudgets ab. Fronten bleiben freie Linien durch Verwaltungsregionen, niemals Hex- oder
   Polygonkacheln.
 
+## GS-M5 – Georeferenz, Rückkehr und Gefechtspersistenz (2026-11-25)
+
+- `MakeSetup` verwendet den Kartenmittelpunkt als Projektionsursprung. Strategische Geo-Positionen werden zu
+  lokalen Zentimetern; dieselbe Transformation bildet taktische Endpositionen verlustarm zurück.
+- Georeferenzierte Kräfte bestimmen die Zentren gegnergerichteter Aufstellungsräume. Vertragsziele werden im
+  Kontrollmaß-Subsystem als taktische Zielpunkte materialisiert; Verwaltungsregionen bleiben davon unberührt.
+- `UMilGameInstance` hält Anfrage, Seitenabbildung und abgeschlossenes Resultat über den Levelwechsel zur
+  Weltkarte. Das Rückkehrpaket wird erst an der strategischen Verbuchungsgrenze konsumiert.
+- Saveformat 2 ergänzt den allgemeinen Szenariosnapshot um den Battle-Request, die Seitenabbildung, die
+  GS-M3-Laufzeitkategorien und -Baselines sowie Stationsmunition. Ein geladener Zustand erzeugt deshalb dasselbe
+  deterministische `FMilBattleResult` wie der gespeicherte Zustand.
+
 ## GS-M4 – Taktisches Gefechtsergebnis (2026-11-22)
 
 - `MilSim::BattleGateway::BuildResult` ist die einzige Abbildungsgrenze vom taktischen Weltzustand in

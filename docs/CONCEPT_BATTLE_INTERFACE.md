@@ -264,7 +264,8 @@ GS-M1 bis GS-M5 brauchen die Weltkarte nicht. Sie sind mit den Beispiel-JSONs vo
 - Seit GS-M3 tragen taktische Entitäten ihre Personal-/Systemkategorie der Anfrage; Verluste werden deshalb
   exakt je Kategorie statt über eine Reihenfolgenheuristik erfasst.
 - Ziele werden bis zur taktischen Zielmodellierung aus der Anfrage übernommen; bei eindeutigem Sieg gilt der
-  Sieger als Halter. Infrastrukturwirkungen bleiben leer, bis GS-M5 Weltkartenobjekte georeferenziert.
+  Sieger als Halter. Infrastrukturwirkungen bleiben leer, bis ein späterer Meilenstein taktische Schäden an
+  konkreten Weltkartenobjekten modelliert.
 - `MilSim.Game.Integration.BattleGateway` setzt bekannte Verluste und Verbrauchszustände, baut das Result und
   prüft Erhaltung, Seitenrückführung, Hash und JSON-Rundlauf.
 
@@ -282,14 +283,22 @@ GS-M1 bis GS-M5 brauchen die Weltkarte nicht. Sie sind mit den Beispiel-JSONs vo
 - Modellierte Munitions- und Kraftstoffbestände werden auf `min(Request, physische Kapazität)` gesetzt. GS-M4
   merkt den tatsächlich gerundeten physischen Anfangswert und meldet nur die Differenz dazu als Verbrauch.
 - Die Laufzeitabbildung wird beim Szenarioaufbau automatisch angewendet, wenn die Spielinstanz einen
-  `FMilBattleRequest` hält. Ihre Save/Load-Persistenz gehört zum Level-/Spielstandrundlauf in GS-M5.
+  `FMilBattleRequest` hält. GS-M5 persistiert diese Laufzeitabbildung im Spielstand.
 - Der Integrationstest nutzt bewusst nur acht Soldaten, drei Systeme, einen Vorschaden, reduzierte Moral und
   Bereitschaft sowie 100 Kraftstoffeinheiten und prüft anschließend den vollständigen GS-M4-Rückweg.
 
+**GS-M5 – Georeferenz und Rückkehr (2026-11-25):**
+- `MakeSetup` projiziert die geographischen Anfangspositionen in lokale Zentimeter. Daraus entstehen zwei
+  gegnergerichtete Aufstellungsräume; Weltkartenziele werden als taktische Ziel-Kontrollpunkte übernommen.
+- `BuildResult` bildet Endpositionen mit derselben Projektion zurück. Der vorhandene Vertragstest deckt den
+  Geo-Rundlauf unter einem Meter ab.
+- `ReturnToMenu` behält Anfrage, Seitenabbildung und Ergebnis als Rückkehrpaket; die Shell öffnet danach direkt
+  die Weltkarte. Erst GS-M6 konsumiert und verbucht dieses Paket.
+- Saveformat 2 persistiert Anfrage, Seitenabbildung, GS-M3-Kategorien/Baselines und die Munitionsbestände aller
+  Waffenstationen. Der Integrationstest speichert ein laufendes Gefecht, verändert es weiter, lädt den Snapshot
+  und erhält anschließend exakt denselben versiegelten Result-Hash wie vor dem Laden.
+
 **Offen:**
-- GS-M5:
-  - Aufstellungsräume und Ziele aus der Georeferenz; heute kommen sie aus Karte bzw. Generator.
-  - Rückkehr zur Weltkarte und Speichern/Laden mitten im Gefecht.
 - GS-M6: End-to-End-Lauf über die Oberfläche der Weltkarte. Die Verbindung `FMilBattleResult` →
   `FMilStrategicBattleReportRecord` steht (`MakeBattleReport`); die Oberfläche lädt heute noch den Bericht und nicht
   das Ergebnis.

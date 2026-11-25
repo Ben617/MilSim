@@ -203,8 +203,61 @@ namespace MilSim::BattleGateway
 			Force.Count = 1;
 			Force.bMounted = Formation.bMounted;
 			Force.OriginId = Formation.FormationId;
+			Force.bHasBattlePosition = true;
+			Force.BattlePosition = MilSim::BattleContract::GeoToLocal(Request.Map.Center, Formation.Position);
 			const int32 ScenarioSide = Formation.Side == Map2[0] ? 0 : 1;
 			Setup.Sides[ScenarioSide].Forces.Add(Force);
+		}
+		// GS-M5: Aufstellungsraeume um die tatsaechlichen strategischen Positionen. Sie ersetzen bei einem
+		// Weltkartengefecht die generischen Karten-/Generatorraeume, bleiben aber innerhalb der Gefechtskarte.
+		FVector2D SideCenter[2] = { FVector2D::ZeroVector, FVector2D::ZeroVector };
+		int32 SideCount[2] = { 0, 0 };
+		for (const int32 Index : Top)
+		{
+			const FMilBattleFormation& Formation = Request.Formations[Index];
+			if (Formation.Side == 0 || Formation.Side == 1)
+			{
+				SideCenter[Formation.Side] += MilSim::BattleContract::GeoToLocal(Request.Map.Center, Formation.Position);
+				++SideCount[Formation.Side];
+			}
+		}
+		for (int32 Side = 0; Side < 2; ++Side)
+		{
+			if (SideCount[Side] > 0) { SideCenter[Side] /= SideCount[Side]; }
+		}
+		const FVector2D MapHalf(Request.Map.SizeMetersX * 50.f, Request.Map.SizeMetersY * 50.f);
+		for (int32 ScenarioSide = 0; ScenarioSide < 2; ++ScenarioSide)
+		{
+			const int32 RequestSide = Map2[ScenarioSide];
+			FVector2D Spread = FVector2D::ZeroVector;
+			for (const int32 Index : Top)
+			{
+				const FMilBattleFormation& Formation = Request.Formations[Index];
+				if (Formation.Side == RequestSide)
+				{
+					const FVector2D Local = MilSim::BattleContract::GeoToLocal(Request.Map.Center, Formation.Position);
+					Spread.X = FMath::Max(Spread.X, FMath::Abs(Local.X - SideCenter[RequestSide].X));
+					Spread.Y = FMath::Max(Spread.Y, FMath::Abs(Local.Y - SideCenter[RequestSide].Y));
+				}
+			}
+			FMilDeploymentZone Zone;
+			Zone.Name = FString::Printf(TEXT("Geo-Raum Seite %d"), RequestSide);
+			Zone.Side = ScenarioSide;
+			Zone.HalfExtent = FVector2D(FMath::Clamp(Spread.X + 10000.f, 5000.f, FMath::Max(5000.f, MapHalf.X)),
+				FMath::Clamp(Spread.Y + 10000.f, 5000.f, FMath::Max(5000.f, MapHalf.Y)));
+			Zone.Center.X = FMath::Clamp(SideCenter[RequestSide].X, -MapHalf.X + Zone.HalfExtent.X, MapHalf.X - Zone.HalfExtent.X);
+			Zone.Center.Y = FMath::Clamp(SideCenter[RequestSide].Y, -MapHalf.Y + Zone.HalfExtent.Y, MapHalf.Y - Zone.HalfExtent.Y);
+			const FVector2D ToEnemy = SideCenter[1 - RequestSide] - SideCenter[RequestSide];
+			Zone.FacingYaw = ToEnemy.IsNearlyZero() ? 0.f
+				: static_cast<float>(FMath::RadiansToDegrees(FMath::Atan2(ToEnemy.Y, ToEnemy.X)));
+			Setup.BattleZones.Add(Zone);
+		}
+		for (const FMilBattleObjective& Objective : Request.Objectives)
+		{
+			FMilScenarioBattleObjective& Out = Setup.BattleObjectives.AddDefaulted_GetRef();
+			Out.ObjectiveId = Objective.ObjectiveId;
+			Out.Position = MilSim::BattleContract::GeoToLocal(Request.Map.Center, Objective.Position);
+			Out.HeldBySide = Objective.HeldBySide == Map2[0] ? 0 : Objective.HeldBySide == Map2[1] ? 1 : -1;
 		}
 		OutSetup = MoveTemp(Setup);
 		return OutProblems.Num() == Before;

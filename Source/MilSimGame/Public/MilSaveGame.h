@@ -35,6 +35,40 @@ class UMilOrderSubsystem;
 // die obersten Verbaende je Seite und die Aufstellungsraeume. Die Aufstellung selbst (Karte, Kraefte, Optionen,
 // Weltparameter) steht als JSON daneben, weil FMilScenarioSetup schon einen JSON-Weg hat.
 USTRUCT()
+struct FMilSavedBattlePersonnelCategory
+{
+	GENERATED_BODY()
+	UPROPERTY(SaveGame) FMilUnitId Unit;
+	UPROPERTY(SaveGame) FName CategoryId;
+};
+
+USTRUCT()
+struct FMilSavedBattleSystemCategory
+{
+	GENERATED_BODY()
+	UPROPERTY(SaveGame) FMilVehicleId Vehicle;
+	UPROPERTY(SaveGame) FName SystemId;
+	UPROPERTY(SaveGame) bool bInitiallyDamaged = false;
+};
+
+USTRUCT()
+struct FMilSavedBattleSupplyBaseline
+{
+	GENERATED_BODY()
+	UPROPERTY(SaveGame) FName FormationId;
+	UPROPERTY(SaveGame) FName ResourceId;
+	UPROPERTY(SaveGame) double Amount = 0.0;
+};
+
+USTRUCT()
+struct FMilSavedBattleExperienceBaseline
+{
+	GENERATED_BODY()
+	UPROPERTY(SaveGame) FName FormationId;
+	UPROPERTY(SaveGame) float Value = 0.f;
+};
+
+USTRUCT()
 struct FMilSavedScenario
 {
 	GENERATED_BODY()
@@ -48,6 +82,10 @@ struct FMilSavedScenario
 	UPROPERTY(SaveGame) TArray<FMilOrgId> OrgsBlue;
 	UPROPERTY(SaveGame) TArray<FMilOrgId> OrgsRed;
 	UPROPERTY(SaveGame) TArray<FMilDeploymentZone> Zones;
+	UPROPERTY(SaveGame) TArray<FMilSavedBattlePersonnelCategory> BattlePersonnelCategories;
+	UPROPERTY(SaveGame) TArray<FMilSavedBattleSystemCategory> BattleSystemCategories;
+	UPROPERTY(SaveGame) TArray<FMilSavedBattleSupplyBaseline> BattleSupplyBaselines;
+	UPROPERTY(SaveGame) TArray<FMilSavedBattleExperienceBaseline> BattleExperienceBaselines;
 };
 
 // --- SL-M3: Zustand der Subsysteme ---
@@ -252,6 +290,8 @@ struct FMilSavedVehicle
 	UPROPERTY(SaveGame) FMilVehicleId Carrier;		// B-M3/B-M11: getragen von
 	UPROPERTY(SaveGame) TArray<float> ZoneHealth;
 	UPROPERTY(SaveGame) TArray<FMilUnitId> Seats;
+	// GS-M5: Munitionsrest je Waffenstation flach in Definitionsreihenfolge; sonst aendert Laden das Result.
+	UPROPERTY(SaveGame) TArray<int32> StationRounds;
 	UPROPERTY(SaveGame) int32 Countermeasures = 0;
 	UPROPERTY(SaveGame) int32 SmokeSalvosUsed = 0;
 };
@@ -268,7 +308,7 @@ public:
 	//    Felder stehen mit Namen und Typ im Archiv, unbekannte werden uebersprungen, fehlende behalten ihren
 	//    Standardwert. Braucht eine Aenderung mehr als das (ein umbenanntes oder umgedeutetes Feld), kommt sie
 	//    in Migrate() dazu, und CurrentFormatVersion wird erhoeht.
-	static constexpr int32 CurrentFormatVersion = 1;
+	static constexpr int32 CurrentFormatVersion = 2;
 
 	// Aelteren Stand auf das heutige Format heben; liefert false, wenn das nicht geht. Siehe Migrate() in der .cpp.
 	bool Migrate();
@@ -294,6 +334,10 @@ public:
 
 	// Aufstellung als JSON (Karte, Seiten und Kraefte, Optionen, Siegbedingung, Startwert und Parameter der Welt)
 	UPROPERTY(SaveGame) FString ScenarioJson;
+	// GS-M5: Kontext eines aus der Weltkarte gestarteten Gefechts; leer bei Menuegefechten.
+	UPROPERTY(SaveGame) FString BattleRequestJson;
+	UPROPERTY(SaveGame) int32 BattleRequestSideBlue = 0;
+	UPROPERTY(SaveGame) int32 BattleRequestSideRed = 1;
 
 	UPROPERTY(SaveGame) FMilSavedScenario Scenario;
 

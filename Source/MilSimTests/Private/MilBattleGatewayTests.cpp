@@ -13,6 +13,8 @@
 #include "MilUnitSubsystem.h"
 #include "MilVehicleSubsystem.h"
 #include "MilGameplayTags.h"
+#include "MilSaveGame.h"
+#include "MilControlMeasureSubsystem.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
 
@@ -125,10 +127,20 @@ bool FMilBattleGatewayBuildTest::RunTest(const FString& Parameters)
 			AddError(FString::Printf(TEXT("Anfrage: %s %s"), *Error, *FString::Join(Problems, TEXT("; "))));
 			return true;
 		}
+		const FMilBattleFormation* GeoFormation = Request.Formations.FindByPredicate(
+			[](const FMilBattleFormation& F) { return F.FormationId == FName(TEXT("formation:de-pzgrenkp-1")); });
+		const FMilScenarioForce* GeoForce = Setup.Sides[Sides[0] == 0 ? 0 : 1].Forces.FindByPredicate(
+			[](const FMilScenarioForce& F) { return F.OriginId == FName(TEXT("formation:de-pzgrenkp-1")); });
+		if (GeoFormation && GeoForce)
+		{
+			const FVector2D Expected = MilSim::BattleContract::GeoToLocal(Request.Map.Center, GeoFormation->Position);
+			TestTrue(TEXT("Geo-Anker unter einem Meter"), GeoForce->bHasBattlePosition
+				&& FVector2D::Distance(Expected, GeoForce->BattlePosition) < 100.0);
+		}
+		TestEqual(TEXT("Geo-Ziel in die Aufstellung uebernommen"), Setup.BattleObjectives.Num(), Request.Objectives.Num());
+		Instance->RestoreBattleContext(Request, Sides[0], Sides[1]);
 		Instance->SetEditedWorld(nullptr);
 		TestTrue(*FString::Printf(TEXT("Gefecht aufgebaut (%s)"), *Error), Scenario->BuildScenario(Setup, &Error));
-		TestTrue(TEXT("Ist-Staerke angewendet"), MilSim::BattleGateway::ApplyInitialState(Request, *Scenario, Sides, Problems));
-		for (const FString& P : Problems) { AddError(P); }
 		UMilOrganizationSubsystem* Orgs = W->GetSubsystem<UMilOrganizationSubsystem>();
 		TSet<FName> Origins;
 		for (int32 Side = 0; Side < 2; ++Side)
@@ -144,6 +156,13 @@ bool FMilBattleGatewayBuildTest::RunTest(const FString& Parameters)
 		AddInfo(FString::Printf(TEXT("Herkunfts-IDs im Gefecht: %s"), *FString::JoinBy(Origins, TEXT(", "), [](FName N) { return N.ToString(); })));
 		TestTrue(TEXT("deutsche Kompanie mit Herkunft"), Origins.Contains(FName(TEXT("formation:de-pzgrenkp-1"))));
 		TestTrue(TEXT("russische Kompanie mit Herkunft"), Origins.Contains(FName(TEXT("formation:ru-msk-1"))));
+		if (const UMilControlMeasureSubsystem* Measures = W->GetSubsystem<UMilControlMeasureSubsystem>())
+		{
+			const FMilControlMeasure* Objective = Measures->GetAll().FindByPredicate(
+				[](const FMilControlMeasure& M) { return M.Name == TEXT("objective:hill-212"); });
+			TestTrue(TEXT("Geo-Ziel im Gefecht angelegt"), Objective && !Objective->Points.IsEmpty()
+				&& FVector2D::Distance(Objective->Points[0], Setup.BattleObjectives[0].Position) < 1.0);
+		}
 
 		// GS-M4: bekannte taktische Aenderungen werden als gueltiges, auf die Anfrage begrenztes Ergebnis erfasst.
 		UMilUnitSubsystem* Units = W->GetSubsystem<UMilUnitSubsystem>();
@@ -223,6 +242,12 @@ bool FMilBattleGatewayBuildTest::RunTest(const FString& Parameters)
 			Vehicles->GetStoreMutable().GetStatesMutable()[VehicleIndex].bDestroyed = true;
 			Vehicles->GetStoreMutable().GetStatesMutable()[VehicleIndex].Fuel *= 0.5f;
 		}
+		UMilSaveSubsystem* Saves = W->GetSubsystem<UMilSaveSubsystem>();
+		UMilSaveGame* MidBattleSave = Saves ? Saves->CreateSnapshot(TEXT("GS-M5 Rundlauf")) : nullptr;
+		TestTrue(TEXT("Weltkartengefecht mitten im Gefecht gespeichert"), MidBattleSave
+			&& !MidBattleSave->BattleRequestJson.IsEmpty()
+			&& !MidBattleSave->Scenario.BattlePersonnelCategories.IsEmpty()
+			&& !MidBattleSave->Scenario.BattleSupplyBaselines.IsEmpty());
 		FMilBattleResult Result;
 		Problems.Reset();
 		const bool bResult = MilSim::BattleGateway::BuildResult(Request, *Scenario, Sides,
@@ -258,6 +283,17 @@ bool FMilBattleGatewayBuildTest::RunTest(const FString& Parameters)
 		FMilBattleResult RoundTrip;
 		TestTrue(TEXT("Ergebnis JSON-Rundlauf"), MilSim::BattleContract::ToJson(Result, ResultJson)
 			&& MilSim::BattleContract::FromJson(ResultJson, RoundTrip, &Error) && RoundTrip.ContentHash == Result.ContentHash);
+		if (MidBattleSave && !ChangedVehicles.IsEmpty())
+		{
+			const int32 VehicleIndex = Vehicles->GetStore().IndexOf(ChangedVehicles[0]);
+			Vehicles->GetStoreMutable().GetStatesMutable()[VehicleIndex].Fuel = 0.f;
+			TestTrue(*FString::Printf(TEXT("Spielstand angewendet (%s)"), *Error), Saves->ApplySnapshot(*MidBattleSave, &Error));
+			FMilBattleResult LoadedResult;
+			Problems.Reset();
+			TestTrue(TEXT("Ergebnis nach Laden gebaut"), MilSim::BattleGateway::BuildResult(Instance->GetBattleRequest(), *Scenario,
+				Sides, EMilBattleEndReason::Victory, LoadedResult, Problems, 0));
+			TestEqual(TEXT("Laden ergibt bytegleich versiegeltes Result"), LoadedResult.ContentHash, Result.ContentHash);
+		}
 		return true;
 	}));
 	ADD_LATENT_AUTOMATION_COMMAND(FEndPlayMapCommand());

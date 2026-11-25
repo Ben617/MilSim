@@ -190,6 +190,15 @@ späteren serverautoritativen Multiplayer ermöglichen und welche Systeme dafür
 - Save/Load und Retry nutzen stabile Paket-, Bericht- und Vorgangs-IDs. Offene Pakete bleiben wiederaufnehmbar,
   angewendete Berichte werden durch die append-only Anwendungshistorie dedupliziert.
 
+## GS-M5 Georeferenz, Rückkehr und Gefechtspersistenz (2026-11-25)
+
+- Projektion, Aufstellungsräume und Ziele werden serverseitig aus dem validierten Request erzeugt. Clients
+  dürfen keine abweichende taktische Herkunft oder strategische Endposition einspeisen.
+- Das Rückkehrpaket bleibt in der autoritativen Spielinstanz, bis die Weltkarte es genau einmal konsumiert.
+  Levelwechsel und UI-Navigation sind damit keine strategische Buchung.
+- Ein Mid-Battle-Save enthält Request, Seitenabbildung und alle ergebnisrelevanten Anfangsbaselines. Laden darf
+  weder Bestand regenerieren noch Verbrauch doppelt zählen; der Result-Hash bleibt identisch.
+
 ## GS-M4 Taktisches Ergebnis (2026-11-22)
 
 - `BuildResult` ist deterministisch aus dem autoritativen Gefechtszustand und der ursprünglichen Anfrage zu

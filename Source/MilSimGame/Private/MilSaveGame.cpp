@@ -227,6 +227,10 @@ UMilSaveGame* UMilSaveSubsystem::CreateSnapshot(const FString& DisplayName) cons
 		Entry.Carrier = State.Carrier;
 		Entry.ZoneHealth = TArray<float>(Runtime.ZoneHealth);
 		Entry.Seats = TArray<FMilUnitId>(Runtime.Seats);
+		for (const FMilWeaponStationState& Station : Runtime.Stations)
+		{
+			Entry.StationRounds.Append(Station.Rounds);
+		}
 		Entry.Countermeasures = Runtime.Countermeasures;
 		Entry.SmokeSalvosUsed = Runtime.SmokeSalvosUsed;
 	}
@@ -238,6 +242,13 @@ UMilSaveGame* UMilSaveSubsystem::CreateSnapshot(const FString& DisplayName) cons
 	{
 		MilSim::Scenario::ToJson(Scenario->GetSetup(), Save->ScenarioJson);
 		Scenario->CaptureState(Save->Scenario);
+	}
+	if (const UMilGameInstance* GameInstance = World ? Cast<UMilGameInstance>(World->GetGameInstance()) : nullptr;
+		GameInstance && GameInstance->HasBattleRequest())
+	{
+		MilSim::BattleContract::ToJson(GameInstance->GetBattleRequest(), Save->BattleRequestJson);
+		Save->BattleRequestSideBlue = GameInstance->GetRequestSideOf(0);
+		Save->BattleRequestSideRed = GameInstance->GetRequestSideOf(1);
 	}
 	if (const UMilSimulationSubsystem* Simulation = World ? World->GetSubsystem<UMilSimulationSubsystem>() : nullptr)
 	{
@@ -426,6 +437,19 @@ bool UMilSaveSubsystem::ApplySnapshot(const UMilSaveGame& Save, FString* OutReas
 		Runtime.ZoneHealth.Append(Entry.ZoneHealth);
 		Runtime.Seats.Append(Entry.Seats);
 		Runtime.Stations.SetNum(Definition->WeaponStations.Num());
+		int32 RoundIndex = 0;
+		for (int32 Station = 0; Station < Runtime.Stations.Num(); ++Station)
+		{
+			const int32 AmmoTypes = Definition->WeaponStations.IsValidIndex(Station)
+				? Definition->WeaponStations[Station].Ammo.Num() : 0;
+			Runtime.Stations[Station].Rounds.SetNum(AmmoTypes);
+			for (int32 Ammo = 0; Ammo < AmmoTypes; ++Ammo)
+			{
+				Runtime.Stations[Station].Rounds[Ammo] = Entry.StationRounds.IsValidIndex(RoundIndex)
+					? Entry.StationRounds[RoundIndex] : Definition->WeaponStations[Station].Ammo[Ammo].Rounds;
+				++RoundIndex;
+			}
+		}
 		Runtime.Countermeasures = Entry.Countermeasures;
 		Runtime.SmokeSalvosUsed = Entry.SmokeSalvosUsed;
 		VStore.AddLoaded(*Definition, Identity, Transform, Motion, State, Runtime);
@@ -456,6 +480,20 @@ bool UMilSaveSubsystem::ApplySnapshot(const UMilSaveGame& Save, FString* OutReas
 	}
 
 	// Szenario und Takt
+	if (!Save.BattleRequestJson.IsEmpty())
+	{
+		FMilBattleRequest Request;
+		FString ContractError;
+		if (!MilSim::BattleContract::FromJson(Save.BattleRequestJson, Request, &ContractError))
+		{
+			if (OutReason) { *OutReason = FString::Printf(TEXT("Gefechtsanfrage im Spielstand ungueltig: %s"), *ContractError); }
+			return false;
+		}
+		if (UMilGameInstance* GameInstance = World ? Cast<UMilGameInstance>(World->GetGameInstance()) : nullptr)
+		{
+			GameInstance->RestoreBattleContext(Request, Save.BattleRequestSideBlue, Save.BattleRequestSideRed);
+		}
+	}
 	if (UMilScenarioSubsystem* Scenario = World ? World->GetSubsystem<UMilScenarioSubsystem>() : nullptr)
 	{
 		FMilScenarioSetup Setup;

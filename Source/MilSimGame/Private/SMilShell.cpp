@@ -82,7 +82,9 @@ void SMilShell::Construct(const FArguments& InArgs)
 			]
 		]
 	];
-	Show(EPage::Start);
+	// GS-M5: Nach einem Weltkartengefecht nicht am Spielstart stranden, sondern mit dem Rueckgabepaket direkt
+	// wieder in die strategische Arbeitsflaeche wechseln. Anwenden/Quittieren folgt in GS-M6.
+	Show(GameInstance.IsValid() && GameInstance->HasReturnedBattleResult() ? EPage::World : EPage::Start);
 }
 
 void SMilShell::Show(EPage Page)

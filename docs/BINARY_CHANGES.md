@@ -549,3 +549,12 @@ Grund und Hinweise für spätere Merges mit Claude oder anderen Branches.
   sind ausschließlich C++-/Markdown-Änderungen.
 - **Merge-Hinweis:** Gateway und Szenariosubsystem gemeinsam übernehmen, weil Ergebnisbildung Kategorien,
   Vorschäden und Anfangsvorräte aus dem Szenario liest. Keine `.uasset`- oder `.umap`-Datei auswählen.
+
+## 2026-11-25 – GS-M5, Branch `weltkarte`
+
+- **Binärdateien verändert:** keine.
+- **Warum:** Geoprojektion, taktische Ziel-/Aufstellungsdaten, Rückkehrzustand, Saveformat 2, Tests und
+  Dokumentation sind ausschließlich C++-/Markdown-Änderungen.
+- **Merge-Hinweis:** `MilBattleGateway`, `UMilScenarioSubsystem`, `UMilGameInstance` und `MilSaveGame` gemeinsam
+  übernehmen. Saveformat 2 persistiert den Battle-Request, Seitenabbildung, Ergebnisbaselines und
+  Stationsmunition; Laufzeitdateien unter `Saved` sowie `.uasset`-/`.umap`-Dateien nicht übernehmen.
