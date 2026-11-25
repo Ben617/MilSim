@@ -317,6 +317,10 @@ private:
 	TArray<FVector> Bases;
 	TArray<float> Radii;
 	TArray<float> Heights;
+	// Grundlast 2: Sichtbarkeit der Haltung je Schritt einmal nachgeschlagen (FindModifiers sucht in Stats.Postures je Einheit)
+	TArray<float> PostureVisibility;
+	// Im Kampfschritt koennen Einheiten hinzukommen (aussteigende Besatzung): deren Index liegt hinter dem Feld
+	float PostureVisibilityOf(int32 Index) const;
 	// Teildeckung (KA-M3): Deckungspunkt je Einheit, die an einer Deckung angekommen ist (Schutzrichtung,
 	// freier Anteil, Schussfeld), dazu ein Arbeitsfeld fuer die Trefferrechnung (Vorgabe 1 = voller Koerper)
 	TArray<FMilCoverPoint> CoverShields;

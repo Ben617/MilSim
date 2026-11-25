@@ -18,6 +18,7 @@
 #include "MilMorale.h"
 #include "MilSimSettings.h"
 #include "MilUnitSubsystem.h"
+#include "MilMovementSubsystem.h"
 
 bool UMilFormationSubsystem::DoesSupportWorldType(const EWorldType::Type WorldType) const
 {
@@ -735,10 +736,15 @@ void UMilFormationSubsystem::SimulateFollowStep(float StepSeconds, TConstArrayVi
 	}
 
 	SettledScratch.Reset();
-	MilSim::Posture::ComputeSpeedFactors(Store.GetPostures(), Store.GetStats(), SpeedFactorScratch);
-	for (int32 i = 0; i < SpeedFactorScratch.Num(); ++i)
+	// Grundlast 2: aus dem Bewegungsschritt uebernehmen (Haltung aendert sich dazwischen nicht), sonst selbst rechnen
+	UMilMovementSubsystem* Movement = GetWorld() ? GetWorld()->GetSubsystem<UMilMovementSubsystem>() : nullptr;
+	if (!Movement || !Movement->ConsumePostureMoraleFactors(SpeedFactorScratch) || SpeedFactorScratch.Num() != Store.Num())
 	{
-		SpeedFactorScratch[i] *= MilSim::Morale::SpeedMultiplier(Store.GetMorale()[i], Store.GetStats()[i].Morale); // Unterdrueckung (P4-M6)
+		MilSim::Posture::ComputeSpeedFactors(Store.GetPostures(), Store.GetStats(), SpeedFactorScratch);
+		for (int32 i = 0; i < SpeedFactorScratch.Num(); ++i)
+		{
+			SpeedFactorScratch[i] *= MilSim::Morale::SpeedMultiplier(Store.GetMorale()[i], Store.GetStats()[i].Morale); // Unterdrueckung (P4-M6)
+		}
 	}
 	// Starr mitgefuehrte Einheiten (aggregierte Verbaende) folgen nicht einzeln
 	const TConstArrayView<uint8> Frozen = CurrentFrozen;

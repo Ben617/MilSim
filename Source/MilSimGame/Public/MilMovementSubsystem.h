@@ -19,6 +19,19 @@ class MILSIMGAME_API UMilMovementSubsystem : public UWorldSubsystem
 	GENERATED_BODY()
 
 public:
+	/** Grundlast 2: Haltungs- x Unterdrueckungsfaktor je Einheit aus dem letzten SimulateStep, einmal abholbar
+	 *  (danach false, damit ein Aufruf ohne vorherigen Bewegungsschritt selbst rechnet). */
+	bool ConsumePostureMoraleFactors(TArray<float>& Out)
+	{
+		if (!bPostureMoraleFresh)
+		{
+			return false;
+		}
+		bPostureMoraleFresh = false;
+		Out = PostureMoraleFactors;
+		return true;
+	}
+
 	virtual bool DoesSupportWorldType(const EWorldType::Type WorldType) const override;
 	virtual void Initialize(FSubsystemCollectionBase& Collection) override;
 
@@ -46,6 +59,9 @@ private:
 
 	TArray<int32> FinishedScratch;
 	TArray<float> SpeedCapScratch;
+	// Grundlast 2: Haltung x Unterdrueckung aus diesem Schritt fuer die Formation (sonst rechnet sie es noch einmal)
+	TArray<float> PostureMoraleFactors;
+	bool bPostureMoraleFresh = false;
 	// Untergrund der Infanterie (A-M2, Schnee): Faktor je Einheit, gestaffelt 1 Hz aufgefrischt, nur wenn es Schnee gibt
 	TArray<float> SurfaceFactors;
 	int64 SurfaceStep = 0;

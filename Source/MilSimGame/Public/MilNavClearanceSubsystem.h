@@ -27,7 +27,14 @@ public:
 	// true = Punkt liegt sicher auf dem Navmesh mit mindestens Margin Abstand zur Wand (keine Projektion noetig)
 	bool IsPointClear(const FVector& Point, float Margin = 0.f);
 
-	void Reset() { ClearRadius.Reset(); }
+	void Reset()
+	{
+		ClearRadius.Reset();
+		for (FFastEntry& Entry : Fast)
+		{
+			Entry.bValid = false;
+		}
+	}
 	int32 NumCachedCells() const { return ClearRadius.Num(); }
 	// Abfragen ohne Navmesh-Zugriff (Treffer) / mit Strahl als Rueckfall (Fehlschlag) seit Reset - fuer Messungen
 	int64 NumHits = 0;
@@ -49,6 +56,19 @@ private:
 	void HandleNavigationGenerationFinished(ANavigationData* NavData);
 
 	TMap<FIntPoint, float> ClearRadius;
+	// Grundlast 2: direkt adressierter Vorspeicher vor der TMap (gleiche Werte, nur schnellerer Zugriff)
+	struct FFastEntry
+	{
+		FIntPoint Cell = FIntPoint(0, 0);
+		float Radius = 0.f;
+		bool bValid = false;
+	};
+	static constexpr int32 FastSize = 1 << 14;
+	TArray<FFastEntry> Fast;
+	static int32 FastSlot(const FIntPoint& Cell)
+	{
+		return static_cast<int32>((static_cast<uint32>(Cell.X) * 73856093u ^ static_cast<uint32>(Cell.Y) * 19349663u) & (FastSize - 1));
+	}
 	UPROPERTY(Transient) TObjectPtr<class UMilWorldSubsystem> WorldSubsystem;
 	TWeakObjectPtr<ARecastNavMesh> NavMesh;
 };

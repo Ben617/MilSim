@@ -50,6 +50,12 @@ uint32 FMilStackSampler::Run()
 		const uint32 Depth = FPlatformStackWalk::CaptureThreadStackBackTrace(TargetThreadId, Local, MaxDepth);
 		if (Depth > 0)
 		{
+			// Ruecksprungadressen zeigen hinter den Aufruf; endet eine Funktion mit einem Aufruf, laege die Adresse schon
+			// in der naechsten Funktion. Darum alle Rahmen ausser dem obersten um 1 zuruecksetzen (in den Aufruf hinein).
+			for (uint32 f = 1; f < Depth; ++f)
+			{
+				Local[f] -= 1;
+			}
 			Frames.Append(Local, static_cast<int32>(Depth));
 			Depths.Add(static_cast<int32>(Depth));
 		}

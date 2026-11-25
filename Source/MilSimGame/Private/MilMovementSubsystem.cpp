@@ -61,10 +61,14 @@ void UMilMovementSubsystem::SimulateStep(float StepSeconds)
 	const UMilCoverSubsystem* Cover = GetWorld() ? GetWorld()->GetSubsystem<UMilCoverSubsystem>() : nullptr;
 	const TConstArrayView<uint8> CoverMask = Cover ? Cover->GetCoverMask() : TConstArrayView<uint8>();
 	const TConstArrayView<FMilUnitMovement> Movements = Store.GetMovements();
+	PostureMoraleFactors.SetNumUninitialized(SpeedCapScratch.Num());
+	bPostureMoraleFresh = true;
 	for (int32 i = 0; i < SpeedCapScratch.Num(); ++i)
 	{
 		// Unterdrueckung bremst (P4-M6)
-		SpeedCapScratch[i] *= Stats[i].FastMoveSpeed * MilSim::Morale::SpeedMultiplier(Store.GetMorale()[i], Stats[i].Morale);
+		const float MoraleSpeed = MilSim::Morale::SpeedMultiplier(Store.GetMorale()[i], Stats[i].Morale);
+		PostureMoraleFactors[i] = SpeedCapScratch[i] * MoraleSpeed;	// wie bisher in der Formation gerechnet
+		SpeedCapScratch[i] *= Stats[i].FastMoveSpeed * MoraleSpeed;
 
 		if (!FatigueView.IsValidIndex(i) || !MilSim::Health::CanAct(Health[i]))
 		{

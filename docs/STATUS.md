@@ -507,6 +507,7 @@ zusammengefasst. Build grün, 506/506 Tests grün. Als Nächstes: Gefechtsschnit
   Stichproben-Profiler (`FMilStackSampler`, `-dpcvars=MilSim.Perf.Sample=1`, Bericht `Saved/Benchmarks/Samples_*.md`).
   Raumraster mit dichter Zelltabelle und neuem `QuerySegment` (bitgleich): Fight ~6,0 ms, Mech ~8,1 ms (im Budget); 525/525 grün.
   Details `docs/PERFORMANCE.md`.
+- **Grundlast Teil 2 (2026-11-25):** Profiler berichtigt, Haltungswerte je Schritt einmal, Freiraum-Vorspeicher, weniger Rasterabfragen; Fight 6,2–6,4 ms (vorher 7,1–7,9), Ergebnisse bitgleich, 531/531 Tests grün (`docs/PERFORMANCE.md`).
 - **Kapitel NA Nachtsicht, Wärme und Nachtkampf abgeschlossen (2026-11-25, `docs/CONCEPT_NIGHT.md`):**
   - Gerätestufen (Vorgabe Restlichtverstärker, Wärmebild für Panzerabwehr und Scharfschützen); Nacht wirkt auch in
     der Zielwahl.

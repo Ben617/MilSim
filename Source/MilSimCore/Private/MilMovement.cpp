@@ -229,6 +229,10 @@ namespace MilSim::Movement
 		Moved.SetNumZeroed(Num);
 		for (int32 i = 0; i < Num; ++i)
 		{
+			if (!bImmobileAreObstacles && !Mobile[i])
+			{
+				continue; // Grundlast 2: jedes Paar mit dieser Einheit wuerde unten ohnehin verworfen - Abfrage sparen
+			}
 			Grid.QueryRadius(Transforms[i].Location, Radii[i] + MaxRadius + QueryMargin, Candidates);
 			for (const int32 j : Candidates)
 			{

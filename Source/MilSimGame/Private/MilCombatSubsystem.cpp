@@ -168,6 +168,16 @@ void UMilCombatSubsystem::SimulateStep(float StepSeconds, const FMilSpatialGrid&
 	NumLineOfSightTraces = NumShotTraces = NumTargetSearches = NumTargetSearchesDeferred = 0;
 }
 
+float UMilCombatSubsystem::PostureVisibilityOf(int32 Index) const
+{
+	if (PostureVisibility.IsValidIndex(Index))
+	{
+		return PostureVisibility[Index];
+	}
+	const FMilUnitStore& Store = UnitSubsystem->GetStore();
+	return MilSim::Posture::FindModifiers(Store.GetStats()[Index], Store.GetPostures()[Index].Current).VisibilityFactor;
+}
+
 void UMilCombatSubsystem::PrepareStepData()
 {
 	// Fahrzeugraster (P5-M9)
@@ -188,14 +198,15 @@ void UMilCombatSubsystem::PrepareStepData()
 	Bases.SetNumUninitialized(Num);
 	Radii.SetNumUninitialized(Num);
 	Heights.SetNumUninitialized(Num);
+	PostureVisibility.SetNumUninitialized(Num);
 	for (int32 i = 0; i < Num; ++i)
 	{
 		const FMilUnitStats& UnitStats = Store.GetStats()[i];
 		Bases[i] = Store.GetTransforms()[i].Location;
 		Radii[i] = UnitStats.Radius;
-		Heights[i] = MilSim::Health::CanAct(Store.GetHealth()[i])
-			? MilSim::Posture::FindModifiers(UnitStats, Store.GetPostures()[i].Current).Height
-			: DownedBodyHeight;
+		const FMilPostureModifiers Modifiers = MilSim::Posture::FindModifiers(UnitStats, Store.GetPostures()[i].Current);
+		PostureVisibility[i] = Modifiers.VisibilityFactor;
+		Heights[i] = MilSim::Health::CanAct(Store.GetHealth()[i]) ? Modifiers.Height : DownedBodyHeight;
 		if (CrewSubsystem->IsHiddenInVehicle(i))
 		{
 			// Verdeckt im Fahrzeug (P5-M3): kein Trefferkoerper (Fahrzeugtreffer folgen in P5-M5)
@@ -464,8 +475,7 @@ void UMilCombatSubsystem::UpdateTargets(float StepSeconds, const FMilSpatialGrid
 				continue;
 			}
 			// Erkennbar: innerhalb der Erkennungsreichweite (Sichtweite x Sichtbarkeit x Signatur)
-			const float Visibility = MilSim::Posture::FindModifiers(Store.GetStats()[j], Store.GetPostures()[j].Current).VisibilityFactor
-				* EngineeringSubsystem->ConcealmentFactor(j); // Tarnung (H-M5: Wald, Gebaeude)
+			const float Visibility = PostureVisibilityOf(j) * EngineeringSubsystem->ConcealmentFactor(j); // Tarnung (H-M5: Wald, Gebaeude)
 			const bool bMoving = Store.GetMovements()[j].Velocity.SizeSquared2D() > FMath::Square(30.f);
 			const bool bTargetFiring = PerceptionSubsystem->HasFiredRecently(j);
 			float Detection = MilSim::Perception::DetectionRange(SightRange, Visibility, bMoving, bTargetFiring,
@@ -1404,8 +1414,7 @@ void UMilCombatSubsystem::UpdateStations(float StepSeconds, const FMilSpatialGri
 						continue;
 					}
 					const float Distance = FMath::Sqrt(DistanceSquared);
-					const float Visibility = MilSim::Posture::FindModifiers(Store.GetStats()[j], Store.GetPostures()[j].Current).VisibilityFactor
-						* EngineeringSubsystem->ConcealmentFactor(j);
+					const float Visibility = PostureVisibilityOf(j) * EngineeringSubsystem->ConcealmentFactor(j);
 					const bool bMoving = Store.GetMovements()[j].Velocity.SizeSquared2D() > FMath::Square(30.f);
 					if (Distance <= MilSim::Perception::DetectionRange(SightRange, Visibility, bMoving, PerceptionSubsystem->HasFiredRecently(j), Store.GetStats()[j].Perception))
 					{

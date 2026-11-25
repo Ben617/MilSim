@@ -186,6 +186,27 @@ liegt am selben Tag bei 7,59 ms.
 - TA-M1 (Sichtbarkeit der Fahrzeuge) rechnet einmal je Durchlauf ohne zusätzliche Abfragen.
 - Offen, wie die Grundlast insgesamt.
 
+## Grundlast Teil 2 (2026-11-25)
+
+- **Stichproben-Profiler berichtigt:** Ruecksprungadressen werden um 1 zurueckgesetzt (in den Aufruf hinein). Vorher
+  landeten sie hinter einem Aufruf am Funktionsende in der naechsten Funktion - `GetBuildableDefinitions` erschien mit
+  0,27 ms je Schritt, gemessen waren es 0,02 ms (KI-Pioniere alle 10 s).
+- **Haltungswerte je Schritt einmal:** Der Kampf schlaegt die Sichtbarkeit der Haltung in `PrepareStepData` nach
+  (vorher je Zielkandidat), die Formation uebernimmt Haltung x Unterdrueckung aus dem Bewegungsschritt.
+- **Freiraum-Cache:** direkt adressierter Vorspeicher vor der TMap (`UMilNavClearanceSubsystem`).
+- **Abstandhaltung:** keine Rasterabfrage fuer Einheiten, deren Paare ohnehin verworfen werden.
+- Alle Ergebnisse bitgleich (Fight 11 984 / 2 313, Night 18 210 / 5 564, Mech 26 224 / 1 163).
+  Ein Versuch, auch die Streuung der Haltung vorzuberechnen, war rechnerisch gleich, aenderte aber die Schuesse
+  (Gleitkomma-Umstellung des Compilers, das Gefecht ist chaotisch) - verworfen.
+
+| Lastfall (5 040) | vorher | nachher |
+|---|---|---|
+| Stress.Fight | 7,14 / 7,89 | 6,20 / 6,26 / 6,40 |
+| Stress.Night | 9,86 / 10,69 | 9,25 |
+
+Offen bleibt die Strahlpruefung der Sichtlinie (`TraceThroughOpenings`, etwa 0,8 ms, rund 375 Strahlen je Schritt,
+schon budgetiert): ein Sichtlinien-Cache wuerde die Ergebnisse aendern.
+
 ## Kapitel NA abgeschlossen (NA-M7, 2026-11-25)
 
 Neuer Lastfall **Night**:

@@ -47,8 +47,18 @@ FVector UMilNavClearanceSubsystem::CellCenter(const FIntPoint& Cell) const
 
 float UMilNavClearanceSubsystem::GetClearRadius(const FIntPoint& Cell)
 {
+	if (Fast.Num() != FastSize)
+	{
+		Fast.SetNum(FastSize);
+	}
+	FFastEntry& Slot = Fast[FastSlot(Cell)];
+	if (Slot.bValid && Slot.Cell == Cell)
+	{
+		return Slot.Radius;
+	}
 	if (const float* Cached = ClearRadius.Find(Cell))
 	{
+		Slot = { Cell, *Cached, true };
 		return *Cached;
 	}
 	UNavigationSystemV1* Navigation = FNavigationSystem::GetCurrent<UNavigationSystemV1>(GetWorld());
@@ -73,6 +83,7 @@ float UMilNavClearanceSubsystem::GetClearRadius(const FIntPoint& Cell)
 		}
 	}
 	ClearRadius.Add(Cell, Radius);
+	Slot = { Cell, Radius, true };
 	return Radius;
 }
 
