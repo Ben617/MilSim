@@ -96,6 +96,9 @@ private:
 		TArray<FTransform> Transforms;
 	};
 	TMap<TPair<FGameplayTag, uint8>, FInstanceGroup> InstanceGroups;
+	// NA-Rest: Waermebild - Stencil der Soldaten (0 aus); wechselt mit dem Bildfilter
+	int32 ThermalStencil = 0;
+	int32 InstanceStencil(uint8 Code) const;
 
 	// Wiederverwendete Puffer je Frame
 	TArray<float> DistanceScratch;

@@ -18,6 +18,8 @@
 #include "MilMorale.h"
 #include "MilSimSettings.h"
 #include "MilUnitSubsystem.h"
+#include "MilPerception.h"
+#include "MilScenarioSubsystem.h"
 #include "MilMovementSubsystem.h"
 
 bool UMilFormationSubsystem::DoesSupportWorldType(const EWorldType::Type WorldType) const
@@ -271,6 +273,16 @@ FMilFormationParams UMilFormationSubsystem::GetParamsForOrg(FMilOrgId Org) const
 	}
 	FMilFormationParams Params = Definition ? Definition->Params : FMilFormationParams();
 	Params.Seed = GetTypeHash(Org);
+	// NA-Rest: bei Dunkelheit enger (Sichtverbindung halten); am Tag Faktor 1 - nichts aendert sich
+	if (const UMilScenarioSubsystem* Scenario = GetWorld() ? GetWorld()->GetSubsystem<UMilScenarioSubsystem>() : nullptr)
+	{
+		const float NightSpacing = MilSim::Perception::NightFormationSpacingFactor(Scenario->GetSetup().Options.HourOfDay);
+		if (NightSpacing < 1.f)
+		{
+			Params.Spacing *= NightSpacing;
+			Params.DepthSpacing *= NightSpacing;
+		}
+	}
 	// Einstellungen des Spielers (UT-M7): Sie dehnen und verschieben die Form, ohne sie zu ersetzen.
 	const FMilFormationAdjust Adjust = OrganizationSubsystem->GetModel().GetOrgFormationAdjust(Org);
 	if (!Adjust.IsDefault())

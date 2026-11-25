@@ -39,7 +39,8 @@ COLUMNS = {
                 "magazine", "reload_s", "effective_range_m", "max_range_m"],
     "vehicles": ["mass_t", "power_hp", "speed_road_kmh", "speed_terrain_kmh", "range_km", "fuel_l", "gradient_pct",
                  "armor_front_mm_rha", "armor_side_mm_rha", "armor_rear_mm_rha", "armor_top_mm_rha", "sight_range_m",
-                 "length_m", "width_m", "height_m", "thermal", "main_weapon", "main_ammo", "sensor_height_m"],
+                 "length_m", "width_m", "height_m", "thermal", "main_weapon", "main_ammo", "sensor_height_m",
+                 "thermal_generation", "multispectral_camo"],
     "aircraft": ["mass_t", "speed_max_kmh", "range_km", "fuel_l", "sight_range_m", "length_m", "width_m", "height_m",
                  "thermal", "main_weapon", "main_ammo"],
     "ships": ["mass_t", "speed_kn", "range_km", "crew_complement", "sight_range_m", "length_m", "width_m", "height_m",
@@ -333,6 +334,16 @@ def apply_vehicle(asset, row, info, kind):
         thermal = text(row, "thermal").strip().lower() in ("1", "ja", "yes", "true")
         asset.set_editor_property("thermal_sight", thermal)
         info.put("Waermebild", "ja" if thermal else "nein")
+    # Kapitel NA (Rest): Generation des Waermebilds (1..3, leer = 2) und Mehrspektral-Tarnnetz - PLATZHALTER
+    if num(row, "thermal_generation") is not None:
+        perception = asset.get_editor_property("perception")
+        perception.set_editor_property("thermal_generation", int(max(1, min(3, num(row, "thermal_generation")))))
+        asset.set_editor_property("perception", perception)
+        info.put("Waermebild-Generation", int(num(row, "thermal_generation")))
+    if text(row, "multispectral_camo"):
+        multi = text(row, "multispectral_camo").strip().lower() in ("1", "ja", "yes", "true")
+        asset.set_editor_property("multispectral_camo", multi)
+        info.put("Mehrspektral-Netz", "ja" if multi else "nein")
 
     dims = asset.get_editor_property("dimensions")
     dims_set = False

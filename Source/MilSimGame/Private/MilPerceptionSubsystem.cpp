@@ -146,6 +146,47 @@ void UMilPerceptionSubsystem::UpdateNightFlares()
 	}
 }
 
+void UMilPerceptionSubsystem::RefreshGlareSources()
+{
+	GlareSources.Reset();
+	if (!FlareSource)
+	{
+		FlareSource = GetWorld() ? GetWorld()->GetSubsystem<UMilCombatSubsystem>() : nullptr;
+	}
+	if (FlareSource)
+	{
+		for (const UMilCombatSubsystem::FMilMarker& Flare : FlareSource->GetFlares())
+		{
+			if (Flare.SecondsLeft > 0.f)
+			{
+				GlareSources.Add(Flare.Location);
+			}
+		}
+	}
+	if (const UMilEngineeringSubsystem* Engineering = GetWorld() ? GetWorld()->GetSubsystem<UMilEngineeringSubsystem>() : nullptr)
+	{
+		for (const FMilStructureState& Structure : Engineering->GetStructures())
+		{
+			if (!Structure.bDestroyed && Structure.Fire > 0.f)
+			{
+				GlareSources.Add(Structure.Location);
+			}
+		}
+	}
+}
+
+bool UMilPerceptionSubsystem::IsThermalGlare(const FVector& Location) const
+{
+	for (const FVector& Source : GlareSources)
+	{
+		if (FVector::DistSquared2D(Source, Location) <= FMath::Square(MilSim::Perception::ThermalGlareRadius))
+		{
+			return true;
+		}
+	}
+	return false;
+}
+
 bool UMilPerceptionSubsystem::IsIlluminated(const FVector& Location) const
 {
 	if (!FlareSource)
@@ -339,6 +380,9 @@ void UMilPerceptionSubsystem::UpdateSpotting(const FMilSpatialGrid& /*Grid*/, TC
 	float Precipitation = 0.f;
 	float Revealed = 1.f;	// NA-M3: feuernd oder beleuchtet - nur Wetter
 	ComputeConditions(DeviceCondition, DeviceOptics, &Precipitation, &Revealed);
+	RefreshGlareSources();	// NA-Rest: Blendung im Waermebild
+	const UMilScenarioSubsystem* SpotScenario = GetWorld()->GetSubsystem<UMilScenarioSubsystem>();
+	const float SpotHour = SpotScenario ? SpotScenario->GetSetup().Options.HourOfDay : 12.f;	// NA-Rest: Generation
 	// TA-M3: Wald aus der Bodenkarte der Weltbeschreibung (ohne Weltbeschreibung - Testkarten - kein Wald)
 	const UMilWorldSubsystem* WorldSub = GetWorld()->GetSubsystem<UMilWorldSubsystem>();
 	const UMilWorldDescription* WorldDesc = WorldSub ? WorldSub->GetDescription() : nullptr;
@@ -420,6 +464,7 @@ void UMilPerceptionSubsystem::UpdateSpotting(const FMilSpatialGrid& /*Grid*/, TC
 		// Aufgesessen (A-M5): Optik des Fahrzeugs (Sichtweite der Definition) und Augenhoehe ueber dem Dach bzw. Mast
 		float EyeHeight = 150.f;
 		EMilNightDevice Device = Store.GetStats()[Observer].Perception.NightDevice;	// NA-M1
+		uint8 ThermalGeneration = Store.GetStats()[Observer].Perception.ThermalGeneration;	// NA-Rest
 		float Optics = 1.f;	// TA-M5: Fahrzeugoptik, Waermebild bzw. Mast lassen weiter erkennen und identifizieren
 		{
 			const FMilVehicleId ObserverVehicle = CrewSubsystem->GetVehicleOf(Store.GetIdentities()[Observer].Id);
@@ -431,12 +476,21 @@ void UMilPerceptionSubsystem::UpdateSpotting(const FMilSpatialGrid& /*Grid*/, TC
 				const bool bVehicleMoving = VehicleIndex != INDEX_NONE && FMath::Abs(VehicleSubsystem->GetStore().GetMotions()[VehicleIndex].Speed) > 50.f;
 				EyeHeight = VehicleDef->Dimensions.Z + (bVehicleMoving ? 0.f : VehicleDef->MastHeight);
 				// NA-M1: das bessere Geraet von Soldat und Fahrzeug (Waermebild der Besatzung, sonst die Stufe der Definition)
-				Device = MilSim::Perception::BetterDevice(Device,
-					VehicleDef->bThermalSight ? EMilNightDevice::Thermal : VehicleDef->Perception.NightDevice);
+				const EMilNightDevice VehicleDevice = VehicleDef->bThermalSight ? EMilNightDevice::Thermal : VehicleDef->Perception.NightDevice;
+				if (VehicleDevice == EMilNightDevice::Thermal)
+				{
+					ThermalGeneration = Device == EMilNightDevice::Thermal
+						? FMath::Max(ThermalGeneration, VehicleDef->Perception.ThermalGeneration) : VehicleDef->Perception.ThermalGeneration;
+				}
+				Device = MilSim::Perception::BetterDevice(Device, VehicleDevice);
 				Optics = MilSim::Perception::VehicleOpticsFactor;
 			}
 		}
-		const float ObserverCondition = DeviceCondition[FMath::Clamp(static_cast<int32>(Device), 0, 2)];	// Tageszeit, Wetter, Geraet
+		const float ObserverCondition = DeviceCondition[FMath::Clamp(static_cast<int32>(Device), 0, 2)]	// Tageszeit, Wetter, Geraet
+			* MilSim::Perception::NightGenerationFactor(Device, ThermalGeneration, SpotHour);	// NA-Rest: Generation
+		// NA-Rest: Blendung - ein Ziel am Brand oder an der Leuchtkugel sieht man im Waermebild nur wie mit Restlichtverstaerker
+		const bool bGlareCheck = Device == EMilNightDevice::Thermal && !GlareSources.IsEmpty();
+		const float GlareCondition = FMath::Min(ObserverCondition, DeviceCondition[static_cast<int32>(EMilNightDevice::Intensifier)]);
 		Optics *= DeviceOptics[FMath::Clamp(static_cast<int32>(Device), 0, 2)];
 		const float SearchRadius = SightRange * MaxSignatureFactor;
 		if (SimLODSubsystem->GetEnemyDistance(Observer) > SearchRadius)
@@ -490,8 +544,9 @@ void UMilPerceptionSubsystem::UpdateSpotting(const FMilSpatialGrid& /*Grid*/, TC
 						Store.GetTransforms()[j].Location - ObserverLocation, Store.GetStats()[Observer].Perception);
 				}
 				// Tageszeit und Wetter (UT-M5), Geraet (NA-M1); Muendungsfeuer und Leuchtkugel heben die Dunkelheit auf (NA-M3)
-				Detection *= ObserverCondition < Revealed && (bFiring || IsIlluminated(Store.GetTransforms()[j].Location))
-					? MilSim::Perception::RevealedCondition(ObserverCondition, Revealed) : ObserverCondition;
+				const float TargetCondition = bGlareCheck && IsThermalGlare(Store.GetTransforms()[j].Location) ? GlareCondition : ObserverCondition;
+				Detection *= TargetCondition < Revealed && (bFiring || IsIlluminated(Store.GetTransforms()[j].Location))
+					? MilSim::Perception::RevealedCondition(TargetCondition, Revealed) : TargetCondition;
 				const float Distance = static_cast<float>(FVector::Dist(ObserverLocation, Store.GetTransforms()[j].Location));
 				if (Distance <= Detection)
 				{
@@ -516,7 +571,11 @@ void UMilPerceptionSubsystem::UpdateSpotting(const FMilSpatialGrid& /*Grid*/, TC
 			}
 			const FVector VehicleLocation = VStore.GetTransforms()[v].Location;
 			const bool bMoving = FMath::Abs(VStore.GetMotions()[v].Speed) > 50.f;
-			float Detection = MilSim::Perception::DetectionRange(SightRange, GetVehicleVisibility(v, Device),
+			// NA-Rest: Blendung - am Brand bzw. an der Leuchtkugel zaehlt nicht die Waermesignatur, sondern das Restlicht
+			const bool bVehicleGlare = bGlareCheck && IsThermalGlare(VehicleLocation);
+			const EMilNightDevice TargetDevice = bVehicleGlare ? EMilNightDevice::Intensifier : Device;
+			const float VehicleCondition = bVehicleGlare ? GlareCondition : ObserverCondition;
+			float Detection = MilSim::Perception::DetectionRange(SightRange, GetVehicleVisibility(v, TargetDevice),
 				bMoving, false, VStore.GetDefinitions()[v]->Perception);	// TA-M1: Silhouette und Staub statt fest 1,0
 			if (bObserverMoving)
 			{
@@ -526,9 +585,9 @@ void UMilPerceptionSubsystem::UpdateSpotting(const FMilSpatialGrid& /*Grid*/, TC
 			// NA-M1: Geraet des Beobachters auch gegen Fahrzeuge (vorher immer bloses Auge); NA-M3: Leuchtkugel;
 			// NA-M4: ein Fahrzeug mit Licht ist bei Dunkelheit weithin zu sehen
 			const bool bLights = VStore.GetStates()[v].bLightsOn;
-			Detection *= ObserverCondition < Revealed && (bLights || IsIlluminated(VehicleLocation))
-				? MilSim::Perception::RevealedCondition(ObserverCondition, Revealed) * (bLights ? MilSim::Perception::LightsSignatureFactor : 1.f)
-				: ObserverCondition;
+			Detection *= VehicleCondition < Revealed && (bLights || IsIlluminated(VehicleLocation))
+				? MilSim::Perception::RevealedCondition(VehicleCondition, Revealed) * (bLights ? MilSim::Perception::LightsSignatureFactor : 1.f)
+				: VehicleCondition;
 			if (FVector::Dist(ObserverLocation, VehicleLocation) > Detection)
 			{
 				continue;

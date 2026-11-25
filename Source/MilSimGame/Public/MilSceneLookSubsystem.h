@@ -55,6 +55,15 @@ public:
 	// None = normales Bild. Konsole MilSim.Look.Filter 0|1|2, im Spiel Taste L (nur mit Geraet in der Auswahl).
 	void SetViewFilter(EMilNightDevice Filter);
 	EMilNightDevice GetViewFilter() const { return ViewFilter; }
+	// NA-Rest: echtes Waermebild - das Material M_PP_Thermal macht das Gelaende dunkel und alles mit Custom-Stencil hell.
+	// Die Darstellung schreibt Soldaten (warm) und Fahrzeuge (nach ihrer Waermesignatur) in den Stencil, solange der
+	// Filter an ist. Stencil 0 = aus.
+	bool IsThermalView() const { return ViewFilter == EMilNightDevice::Thermal; }
+	static constexpr int32 SoldierStencil = 200;
+	static constexpr int32 DeadStencil = 30;
+	static int32 VehicleStencil(float Heat, bool bDestroyed);
+	static void ApplyThermalStencil(AActor* Actor, int32 Stencil);
+	static void ApplyThermalStencil(class UPrimitiveComponent* Component, int32 Stencil);
 
 	// Die eigenen Engine-Objekte (fuer Tests)
 	ADirectionalLight* GetLight() const { return Light; }
@@ -81,5 +90,6 @@ private:
 	bool bOverride = false;
 	bool bActive = false;
 	EMilNightDevice ViewFilter = EMilNightDevice::None;
+	UPROPERTY(Transient) TObjectPtr<class UMaterialInterface> ThermalMaterial;	// NA-Rest
 	float SinceCheck = 0.f;
 };

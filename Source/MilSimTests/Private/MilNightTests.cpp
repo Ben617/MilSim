@@ -87,4 +87,22 @@ bool FMilNightMovementTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMilNightRestTest, "MilSim.Core.Night.Generations",
+	EAutomationTestFlags_ApplicationContextMask | EAutomationTestFlags::ProductFilter)
+
+// NA-Rest: Waermebildgenerationen und engere Formation bei Dunkelheit
+bool FMilNightRestTest::RunTest(const FString& Parameters)
+{
+	using namespace MilSim::Perception;
+	TestEqual(TEXT("Generation 2 ist der Bezug"), ThermalGenerationFactor(2), 1.f);
+	TestTrue(TEXT("alt < Bezug < neu"), ThermalGenerationFactor(1) < 1.f && ThermalGenerationFactor(3) > 1.f);
+	TestEqual(TEXT("Tag: keine Wirkung der Generation"), NightGenerationFactor(EMilNightDevice::Thermal, 1, 12.f), 1.f);
+	TestEqual(TEXT("Nacht: Generation 1"), NightGenerationFactor(EMilNightDevice::Thermal, 1, 2.f), ThermalGen1Factor);
+	TestEqual(TEXT("Restlichtverstaerker: keine Generation"), NightGenerationFactor(EMilNightDevice::Intensifier, 3, 2.f), 1.f);
+	TestEqual(TEXT("Vorgabe Generation 2"), static_cast<int32>(FMilPerceptionParams().ThermalGeneration), 2);
+	TestEqual(TEXT("Formation am Tag unveraendert"), NightFormationSpacingFactor(12.f), 1.f);
+	TestEqual(TEXT("Formation nachts enger"), NightFormationSpacingFactor(2.f), NightSpacingFactor);
+	return true;
+}
+
 #endif

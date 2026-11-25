@@ -516,6 +516,8 @@ zusammengefasst. Build grün, 506/506 Tests grün. Als Nächstes: Gefechtsschnit
   - Lichtdisziplin mit Befehl „Licht an/aus“; nachts langsamere Bewegung.
   - KI: Feuerdisziplin 150 m, Leuchtkugeln auf gehörte Gegner, Angriff nach Nachtsicht.
   - Mondlauf, Bildfilter (Taste L).
+  - Nachgezogen (NA-Rest): Wärmebildgenerationen, Blendung an Bränden/Leuchtkugeln, engere Formation bei Nacht,
+    Mehrspektral-Netz und Generation in den Realdaten, echtes Wärmebild-Material (Stencil).
   - Lastfall `Night`.
   - 531/531 grün; Sichttest offen.
 

@@ -1389,6 +1389,46 @@ bool FMilNightFiringTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMilThermalGlareTest, "MilSim.Game.Integration.ThermalGlare",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+// NA-Rest: Ein brennendes Haus blendet das Waermebild in seiner Naehe, weiter weg nicht
+bool FMilThermalGlareTest::RunTest(const FString& Parameters)
+{
+	using namespace MilLandTest;
+	if (!OpenMap(*this, false))
+	{
+		return false;
+	}
+	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([this]()
+	{
+		FContext C;
+		if (!C.Init())
+		{
+			return false;
+		}
+		UMilPerceptionSubsystem* Perception = C.World->GetSubsystem<UMilPerceptionSubsystem>();
+		UMilEngineeringSubsystem* Engineering = C.World->GetSubsystem<UMilEngineeringSubsystem>();
+		const UMilStructureDefinition* House = LoadObject<UMilStructureDefinition>(nullptr, TEXT("/Game/MilSim/Data/Structures/DA_Building_House.DA_Building_House"));
+		if (!TestNotNull(TEXT("Wohnhaus"), House) || !TestNotNull(TEXT("Pioniersystem"), Engineering))
+		{
+			return true;
+		}
+		const FVector At(30000.f, 520000.f, 0.f);
+		const int32 Building = Engineering->RegisterStructure(*House, At, 0.f, FGameplayTag());
+		Perception->RefreshGlareSources();
+		TestFalse(TEXT("ohne Brand keine Blendung"), Perception->IsThermalGlare(At));
+		TestTrue(TEXT("Brand gelegt"), Engineering->Ignite(Building, 0.5f));
+		Perception->RefreshGlareSources();
+		TestTrue(TEXT("am brennenden Haus geblendet"), Perception->IsThermalGlare(At + FVector(1500.f, 0.f, 0.f)));
+		TestFalse(TEXT("100 m weiter nicht"), Perception->IsThermalGlare(At + FVector(10000.f, 0.f, 0.f)));
+		return true;
+	}));
+	ADD_LATENT_AUTOMATION_COMMAND(FEndPlayMapCommand());
+	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([]() { MilTest::SetCombatEnabled(true); MilTest::SetAIEnabled(true); return true; }));
+	return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMilNightMarchTest, "MilSim.Game.Integration.NightMarch",
 	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
 

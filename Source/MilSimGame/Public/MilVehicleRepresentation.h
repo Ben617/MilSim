@@ -32,6 +32,8 @@ class MILSIMGAME_API AMilVehicleRepresentationActor : public AActor
 public:
 	AMilVehicleRepresentationActor();
 
+	int32 AppliedThermalStencil = 0;	// NA-Rest: zuletzt gesetzter Waermebild-Stencil (0 aus)
+
 	void InitializeRepresentation(FMilVehicleId InVehicle, const UMilVehicleDefinition& Definition, const FLinearColor& Color);
 	void SetStationYaw(int32 Station, float RelativeYaw);
 	// Rohrerhoehung in Grad (nur Modelle mit Hoehenrichtteil)

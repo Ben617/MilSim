@@ -20,6 +20,7 @@
 #include "MilMedicalSubsystem.h"
 #include "MilCombatSubsystem.h"
 #include "MilSimulationSubsystem.h"
+#include "MilSceneLookSubsystem.h"
 #include "MilPerceptionSubsystem.h"
 #include "Animation/AnimSequence.h"
 
@@ -267,6 +268,28 @@ void UMilRepresentationSubsystem::UpdateRepresentations(float Alpha, float AnimD
 	const TConstArrayView<FMilUnitTransform> Previous = Store.GetPreviousTransforms();
 	const int32 Num = Identities.Num();
 	const float T = FMath::Clamp(Alpha, 0.f, 1.f);
+
+	// NA-Rest: Waermebild an/aus -> alle Soldaten in den Custom-Stencil bzw. heraus
+	{
+		const UMilSceneLookSubsystem* Look = GetWorld()->GetSubsystem<UMilSceneLookSubsystem>();
+		const int32 Wanted = Look && Look->IsThermalView() ? UMilSceneLookSubsystem::SoldierStencil : 0;
+		if (Wanted != ThermalStencil)
+		{
+			ThermalStencil = Wanted;
+			for (const TPair<FMilUnitId, FUnitVisual>& Pair : Visuals)
+			{
+				UMilSceneLookSubsystem::ApplyThermalStencil(static_cast<AActor*>(Pair.Value.Actor.Get()), ThermalStencil);
+			}
+			for (const TWeakObjectPtr<AMilUnitRepresentationActor>& Pooled : ActorPool)
+			{
+				UMilSceneLookSubsystem::ApplyThermalStencil(static_cast<AActor*>(Pooled.Get()), ThermalStencil);
+			}
+			for (const TPair<TPair<FGameplayTag, uint8>, FInstanceGroup>& Group : InstanceGroups)
+			{
+				UMilSceneLookSubsystem::ApplyThermalStencil(Group.Value.Component.Get(), InstanceStencil(Group.Key.Value));
+			}
+		}
+	}
 
 	// 1) Stufen bestimmen (Abstand zur naechsten Kamera, Hysterese, Actor-Obergrenze)
 	GatherViewers(ViewerScratch);
@@ -524,7 +547,14 @@ AMilUnitRepresentationActor* UMilRepresentationSubsystem::AcquireActor(int32 Ind
 	Actor->SetCondition(Store.GetHealth()[Index].Condition);
 	const FGameplayTag& Posture = Store.GetPostures()[Index].Current;
 	Actor->SetPosture(Posture, MilSim::Posture::FindModifiers(Store.GetStats()[Index], Posture).Height, Posture == MilSimTags::Posture_Prone);
+	UMilSceneLookSubsystem::ApplyThermalStencil(static_cast<AActor*>(Actor), ThermalStencil);	// NA-Rest
 	return Actor;
+}
+
+int32 UMilRepresentationSubsystem::InstanceStencil(uint8 Code) const
+{
+	// Schluessel = Zustand + 4 x Haltung; Zustand 2 = gefallen (kuehlt aus)
+	return ThermalStencil == 0 ? 0 : (Code % 4 == 2 ? UMilSceneLookSubsystem::DeadStencil : ThermalStencil);
 }
 
 void UMilRepresentationSubsystem::ReleaseActor(FUnitVisual& Visual)
@@ -577,6 +607,7 @@ UInstancedStaticMeshComponent* UMilRepresentationSubsystem::GetOrCreateInstanceC
 	{
 		Material->SetVectorParameterValue(TEXT("Color"), Color);
 	}
+	UMilSceneLookSubsystem::ApplyThermalStencil(Component, InstanceStencil(Code));	// NA-Rest
 	FInstanceGroup& Group = InstanceGroups.Add(TPair<FGameplayTag, uint8>(Faction, Code));
 	Group.Component = Component;
 	return Component;

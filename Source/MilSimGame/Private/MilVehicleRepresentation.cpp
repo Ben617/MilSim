@@ -479,6 +479,8 @@ void UMilVehicleRepresentationSubsystem::UpdateRepresentations(float Alpha)
 	// TA-Rest: Gegner erst ab "erkannt" darstellen; Wracks bleiben sichtbar (sie bewegen sich nicht mehr)
 	const UMilPerceptionSubsystem* Perception = GetWorld() ? GetWorld()->GetSubsystem<UMilPerceptionSubsystem>() : nullptr;
 	const FGameplayTag Viewer = Perception ? Perception->GetViewerFaction() : FGameplayTag();
+	const UMilSceneLookSubsystem* Look = GetWorld() ? GetWorld()->GetSubsystem<UMilSceneLookSubsystem>() : nullptr;
+	const bool bThermalView = Look && Look->IsThermalView();	// NA-Rest
 	for (int32 i = 0; i < Store.Num(); ++i)
 	{
 		const TObjectPtr<AMilVehicleRepresentationActor>* Found = Actors.Find(Store.GetIdentities()[i].Id);
@@ -508,6 +510,13 @@ void UMilVehicleRepresentationSubsystem::UpdateRepresentations(float Alpha)
 			(*Found)->SetStationPitch(s, Runtime.Stations[s].Pitch);
 		}
 		(*Found)->SetDestroyed(Store.GetStates()[i].bDestroyed);
+		// NA-Rest: im Waermebild nach der Waermesignatur hell (Stencil); nur bei Aenderung setzen
+		const int32 Stencil = bThermalView ? UMilSceneLookSubsystem::VehicleStencil(Store.GetStates()[i].Heat, Store.GetStates()[i].bDestroyed) : 0;
+		if ((*Found)->AppliedThermalStencil != Stencil)
+		{
+			(*Found)->AppliedThermalStencil = Stencil;
+			UMilSceneLookSubsystem::ApplyThermalStencil(static_cast<AActor*>(Found->Get()), Stencil);
+		}
 		if (const UWorld* World = GetWorld())
 		{
 			(*Found)->UpdateRotor(World->GetDeltaSeconds());

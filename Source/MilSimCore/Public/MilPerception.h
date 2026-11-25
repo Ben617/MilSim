@@ -52,6 +52,11 @@ struct MILSIMCORE_API FMilPerceptionParams
 	// Scharfschuetzen Waermebild ueber ihre Typvorlagen. Bei Fahrzeugen zaehlt zusaetzlich bThermalSight.
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Perception")
 	EMilNightDevice NightDevice = EMilNightDevice::Intensifier;
+
+	// NA-Rest: Generation des Waermebildgeraets (1 alt, 2 Bezug, 3 neu) - Faktor auf die Sichtweite bei Dunkelheit,
+	// nur wenn das Waermebild genutzt wird (ThermalGenerationFactor). PLATZHALTER-Werte.
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Perception", meta = (ClampMin = "1", ClampMax = "3"))
+	uint8 ThermalGeneration = 2;
 };
 
 // Ein bekannter Gegner einer Fraktion
@@ -164,6 +169,19 @@ namespace MilSim::Perception
 	MILSIMCORE_API float NightAttackRatioFactor(float OwnMeanCondition, float StandardCondition, float HourOfDay);
 	// Bessere der beiden Stufen (Soldat und Fahrzeug, in dem er sitzt)
 	inline EMilNightDevice BetterDevice(EMilNightDevice A, EMilNightDevice B) { return static_cast<uint8>(A) >= static_cast<uint8>(B) ? A : B; }
+	// NA-Rest (PLATZHALTER-Werte):
+	//  - Generationen: Faktor auf die Sichtweite mit Waermebild bei voller Dunkelheit (Generation 2 = Bezug 1,0);
+	//    am Tag 1, dazwischen nach der Dunkelheit.
+	//  - Blendung: Ein Brand oder eine Leuchtkugel naeher als ThermalGlareRadius am Ziel ueberstrahlt das
+	//    Waermebild - der Beobachter sieht dieses Ziel nur wie mit Restlichtverstaerker.
+	//  - Formation: Bei Dunkelheit ruecken die Soldaten zusammen (Sichtverbindung), bis NightSpacingFactor.
+	inline constexpr float ThermalGen1Factor = 0.8f;
+	inline constexpr float ThermalGen3Factor = 1.15f;
+	inline constexpr float ThermalGlareRadius = 3000.f;
+	inline constexpr float NightSpacingFactor = 0.7f;
+	MILSIMCORE_API float ThermalGenerationFactor(uint8 Generation);
+	MILSIMCORE_API float NightGenerationFactor(EMilNightDevice Device, uint8 Generation, float HourOfDay);
+	MILSIMCORE_API float NightFormationSpacingFactor(float HourOfDay);
 
 	// Kapitel TA (TA-M1, docs/CONCEPT_CAMOUFLAGE.md): Sichtbarkeit eines Fahrzeugs als Ziel. Vorher fest 1,0 - ein
 	// Gelaendewagen war so weit zu sehen wie ein Kampfpanzer.

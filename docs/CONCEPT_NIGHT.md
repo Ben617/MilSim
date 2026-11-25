@@ -226,3 +226,29 @@ verrät sich. Alles bleibt datengetrieben, ohne Sonderwerte je Nation im Kerncod
   - Wärmebildgenerationen als Reichweitenfaktor.
   - Die Gerätewerte und Faktoren sind PLATZHALTER.
 
+### NA-Rest (2026-11-25) – offene Punkte nachgezogen
+- **Wärmebildgenerationen:** `FMilPerceptionParams::ThermalGeneration` (1 bis 3, Vorgabe 2 = Bezug). Bei Dunkelheit
+  wirkt die Generation des genutzten Wärmebilds auf die Sichtweite: Generation 1 × 0,8, Generation 3 × 1,15
+  (PLATZHALTER). Am Tag keine Wirkung. Sitzt ein Soldat mit Wärmebild in einem Fahrzeug mit Wärmebild, gilt die
+  bessere Generation. Gilt in Wahrnehmung und Zielwahl.
+- **Blendung:** Ein brennendes Bauwerk oder eine Leuchtkugel näher als 30 m (`ThermalGlareRadius`) am Ziel überstrahlt
+  das Wärmebild. Der Beobachter sieht dieses Ziel nur wie mit Restlichtverstärker, gegen Fahrzeuge zählt dann das
+  Restlicht statt der Wärmesignatur. Brennende Fahrzeugwracks zählen noch nicht (die Simulation kennt keinen
+  Fahrzeugbrand).
+- **Engere Formation bei Nacht:** Abstände der Formationen bei voller Dunkelheit × 0,7 (`NightSpacingFactor`),
+  dazwischen nach der Dunkelheit. Gilt, wenn die Formation neu berechnet wird.
+- **Realdaten:** Spalten `thermal_generation` und `multispectral_camo` in `Data/Real/vehicles.csv` (PLATZHALTER,
+  Schätzung):
+  - Generation 3: Leopard 2A7, M1A2 SEPv3, Puma, M10, Skyranger 30. Generation 1: BMP-3, BTR-82A, Gepard 1A2,
+    2S6M1. Alle übrigen 2.
+  - Mehrspektral-Netz: Leopard 2A7, Puma, Boxer, M1A2 SEPv3, M2A3, M10, T-90M.
+- **Echtes Wärmebild (Taste L):** Material `M_PP_Thermal` (`Scripts/Python/create_thermal_view.py`). Das Gelände
+  wird ein dunkles Graubild; Soldaten leuchten hell, Gefallene schwach, Fahrzeuge nach ihrer Wärmesignatur
+  (Custom-Stencil, `r.CustomDepth=3` in `Config/DefaultEngine.ini`).
+- **Tests:** `MilSim.Core.Night.Generations`, `MilSim.Game.Integration.ThermalGlare`.
+- **Lastfall:** Night 18 355 / 5 620 Schüsse/Treffer (vorher 18 210 / 5 564); Fight unverändert 11 984 / 2 313.
+  Die Zeiten dieser Messung sind nicht vergleichbar (paralleler Testlauf eines anderen Projekts auf dem Rechner).
+- **Weiter offen:** Sternhimmel; Fahrzeugbrand als Blendquelle.
+- **Sichttest für dich:** Nachts eine Panzerabwehr- oder Scharfschützengruppe wählen, L bis Wärmebild drücken.
+  - Ist das Gelände dunkel und sind Soldaten hell?
+  - Leuchtet ein fahrendes Fahrzeug heller als eines, das lange steht?

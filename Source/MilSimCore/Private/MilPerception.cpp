@@ -319,6 +319,27 @@ namespace MilSim::Perception
 		return FMath::Clamp((1.f - DaylightFactor(HourOfDay)) / FMath::Max(1.f - Night, UE_KINDA_SMALL_NUMBER), 0.f, 1.f);
 	}
 
+	float ThermalGenerationFactor(uint8 Generation)
+	{
+		return Generation <= 1 ? ThermalGen1Factor : Generation >= 3 ? ThermalGen3Factor : 1.f;
+	}
+
+	float NightGenerationFactor(EMilNightDevice Device, uint8 Generation, float HourOfDay)
+	{
+		if (Device != EMilNightDevice::Thermal)
+		{
+			return 1.f;
+		}
+		const float Dark = Darkness(HourOfDay);
+		return Dark > 0.f ? FMath::Lerp(1.f, ThermalGenerationFactor(Generation), Dark) : 1.f;
+	}
+
+	float NightFormationSpacingFactor(float HourOfDay)
+	{
+		const float Dark = Darkness(HourOfDay);
+		return Dark > 0.f ? FMath::Lerp(1.f, NightSpacingFactor, Dark) : 1.f;
+	}
+
 	float NightSpeedFactor(EMilNightDevice Device, float HourOfDay)
 	{
 		return FMath::Lerp(1.f, Device == EMilNightDevice::None ? NoDeviceNightSpeedFactor : DeviceNightSpeedFactor, Darkness(HourOfDay));

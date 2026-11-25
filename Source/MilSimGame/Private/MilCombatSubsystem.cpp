@@ -337,10 +337,18 @@ void UMilCombatSubsystem::UpdateTargets(float StepSeconds, const FMilSpatialGrid
 		return false;
 	};
 	float NightDarkness = 0.f;	// NA-M5: Feuerdisziplin
+	float NightHour = 12.f;
 	if (const UMilScenarioSubsystem* NightScenario = GetWorld()->GetSubsystem<UMilScenarioSubsystem>())
 	{
-		NightDarkness = MilSim::Perception::Darkness(NightScenario->GetSetup().Options.HourOfDay);
+		NightHour = NightScenario->GetSetup().Options.HourOfDay;
+		NightDarkness = MilSim::Perception::Darkness(NightHour);
 	}
+	// NA-Rest: Generationen des Waermebilds (Index = Generation) und Blendung an Braenden und Leuchtkugeln
+	const float GenerationFactor[4] = { 1.f,
+		MilSim::Perception::NightGenerationFactor(EMilNightDevice::Thermal, 1, NightHour),
+		MilSim::Perception::NightGenerationFactor(EMilNightDevice::Thermal, 2, NightHour),
+		MilSim::Perception::NightGenerationFactor(EMilNightDevice::Thermal, 3, NightHour) };
+	const bool bAnyGlare = NightDarkness > 0.f && PerceptionSubsystem->HasGlareSources();
 	for (int32 i = 0; i < Combat.Num(); ++i)
 	{
 		FMilUnitCombat& UnitCombat = Combat[i];
@@ -377,7 +385,10 @@ void UMilCombatSubsystem::UpdateTargets(float StepSeconds, const FMilSpatialGrid
 		// Kontakte jenseits der Wirkweite meldet die Aufklaerung des UMilPerceptionSubsystem (je Verband, gestaffelt).
 		const float SearchRadius = UnitCombat.OrderedTarget.IsValid() ? Weapon.MaxRange : Weapon.EffectiveRange;
 		// NA-M1: Tageszeit, Wetter und Nachtsichtgeraet auch in der Zielwahl (vorher schoss man nachts wie am Tag)
-		const float ShooterCondition = NightCondition[FMath::Clamp(static_cast<int32>(Store.GetStats()[i].Perception.NightDevice), 0, 2)];
+		const EMilNightDevice ShooterDevice = Store.GetStats()[i].Perception.NightDevice;
+		const bool bThermalShooter = ShooterDevice == EMilNightDevice::Thermal;
+		const float ShooterCondition = NightCondition[FMath::Clamp(static_cast<int32>(ShooterDevice), 0, 2)]
+			* (bThermalShooter && NightDarkness > 0.f ? GenerationFactor[FMath::Clamp<int32>(Store.GetStats()[i].Perception.ThermalGeneration, 1, 3)] : 1.f);
 		// NA-M5: nachts nur auf kurze Entfernung eroeffnen, solange man selbst nicht unter Feuer liegt
 		const bool bNightHoldFire = NightDarkness >= MilSim::Perception::NightHoldFireDarkness
 			&& Store.GetMorale()[i].Suppression < MilSim::Perception::NightHoldFireSuppression;
@@ -480,10 +491,17 @@ void UMilCombatSubsystem::UpdateTargets(float StepSeconds, const FMilSpatialGrid
 			const bool bTargetFiring = PerceptionSubsystem->HasFiredRecently(j);
 			float Detection = MilSim::Perception::DetectionRange(SightRange, Visibility, bMoving, bTargetFiring,
 				Store.GetStats()[j].Perception);
-			// NA-M3: Muendungsfeuer und Leuchtkugel heben die Dunkelheit auf (SightRange enthaelt schon den Nachtfaktor)
-			if (ShooterCondition < NightRevealed && ShooterCondition > 0.f && (bTargetFiring || IsLitByFlare(Bases[j])))
+			// NA-Rest: Blendung im Waermebild - an Brand oder Leuchtkugel nur wie mit Restlichtverstaerker
+			float TargetCondition = ShooterCondition;
+			if (bAnyGlare && bThermalShooter && ShooterCondition > 0.f && PerceptionSubsystem->IsThermalGlare(Bases[j]))
 			{
-				Detection *= MilSim::Perception::RevealedCondition(ShooterCondition, NightRevealed) / ShooterCondition;
+				TargetCondition = FMath::Min(ShooterCondition, NightCondition[static_cast<int32>(EMilNightDevice::Intensifier)]);
+				Detection *= TargetCondition / ShooterCondition;
+			}
+			// NA-M3: Muendungsfeuer und Leuchtkugel heben die Dunkelheit auf (SightRange enthaelt schon den Nachtfaktor)
+			if (TargetCondition < NightRevealed && TargetCondition > 0.f && (bTargetFiring || IsLitByFlare(Bases[j])))
+			{
+				Detection *= MilSim::Perception::RevealedCondition(TargetCondition, NightRevealed) / TargetCondition;
 			}
 			// Vorrangziele (befohlen, Verbandsziel) bis zur Maximalreichweite, auch ohne eigene Erkennung, wenn die Fraktion
 			// sie gesehen hat; sonst Erkennung und Effektivreichweite

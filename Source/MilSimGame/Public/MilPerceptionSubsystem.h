@@ -48,6 +48,11 @@ public:
 	void ComputeConditions(float OutCondition[3], float OutOptics[3] = nullptr, float* OutPrecipitation = nullptr, float* OutRevealed = nullptr) const;
 	// NA-M3: Liegt der Ort im Licht einer Leuchtkugel (beider Seiten)?
 	bool IsIlluminated(const FVector& Location) const;
+	// NA-Rest: Blendung im Waermebild - Brand oder Leuchtkugel naeher als ThermalGlareRadius. Die Quellen werden je
+	// Durchlauf von UpdateSpotting gesammelt (der Kampf nutzt die des letzten Durchlaufs).
+	bool IsThermalGlare(const FVector& Location) const;
+	bool HasGlareSources() const { return !GlareSources.IsEmpty(); }
+	void RefreshGlareSources();
 	// NA-M5: Leuchtkugel auf gehoerte, nicht gesehene Gegner (alle NightFlareIntervalSeconds, je Seite eine)
 	void UpdateNightFlares();
 	int32 GetNightFlaresFired() const { return NightFlaresFired; }
@@ -93,6 +98,7 @@ private:
 	// TA-M1: Sichtbarkeit je Fahrzeug als Ziel (Silhouette x Staub), je Durchlauf von UpdateSpotting gefuellt
 	TArray<float> VehicleVisibility;
 	TArray<float> VehicleThermalVisibility;	// NA-M2
+	TArray<FVector> GlareSources;	// NA-Rest: Braende und Leuchtkugeln
 	double NextNightFlareTime = 0.0;	// NA-M5
 	UPROPERTY(Transient) mutable TObjectPtr<const class UMilCombatSubsystem> FlareSource;	// NA-M3: Leuchtkugeln
 	int32 NightFlaresFired = 0;

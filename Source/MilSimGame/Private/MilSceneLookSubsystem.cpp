@@ -17,6 +17,8 @@
 #include "GameFramework/PlayerStart.h"
 #include "Materials/MaterialParameterCollection.h"
 #include "Materials/MaterialParameterCollectionInstance.h"
+#include "Components/PrimitiveComponent.h"
+#include "Materials/MaterialInterface.h"
 
 namespace
 {
@@ -236,6 +238,40 @@ void UMilSceneLookSubsystem::SetViewFilter(EMilNightDevice Filter)
 		: Filter == EMilNightDevice::Intensifier ? TEXT("Restlichtverstaerker") : TEXT("aus"));
 }
 
+int32 UMilSceneLookSubsystem::VehicleStencil(float Heat, bool bDestroyed)
+{
+	// Stufen statt jedes Zwischenwerts: der Stencil wird nur bei einer Aenderung neu gesetzt
+	return bDestroyed ? DeadStencil : 60 + 15 * FMath::RoundToInt32(13.f * FMath::Clamp(Heat, 0.f, 1.f));
+}
+
+void UMilSceneLookSubsystem::ApplyThermalStencil(UPrimitiveComponent* Component, int32 Stencil)
+{
+	if (!Component)
+	{
+		return;
+	}
+	const bool bOn = Stencil > 0;
+	if (Component->bRenderCustomDepth != bOn)
+	{
+		Component->SetRenderCustomDepth(bOn);
+	}
+	if (bOn && Component->CustomDepthStencilValue != Stencil)
+	{
+		Component->SetCustomDepthStencilValue(Stencil);
+	}
+}
+
+void UMilSceneLookSubsystem::ApplyThermalStencil(AActor* Actor, int32 Stencil)
+{
+	if (Actor)
+	{
+		Actor->ForEachComponent<UPrimitiveComponent>(true, [Stencil](UPrimitiveComponent* Component)
+		{
+			ApplyThermalStencil(Component, Stencil);
+		});
+	}
+}
+
 void UMilSceneLookSubsystem::Apply()
 {
 	if (Light)
@@ -282,7 +318,20 @@ void UMilSceneLookSubsystem::Apply()
 			S.FilmGrainIntensity = 0.45f;
 			S.VignetteIntensity = 0.9f;
 		}
-		else if (ViewFilter == EMilNightDevice::Thermal)
+		// NA-Rest: Waermebild-Material als Blendable (nur solange der Filter an ist)
+		if (!ThermalMaterial)
+		{
+			ThermalMaterial = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/MilSim/Materials/M_PP_Thermal.M_PP_Thermal"));
+		}
+		if (ThermalMaterial)
+		{
+			S.WeightedBlendables.Array.RemoveAll([this](const FWeightedBlendable& B) { return B.Object == ThermalMaterial; });
+			if (ViewFilter == EMilNightDevice::Thermal)
+			{
+				S.WeightedBlendables.Array.Add(FWeightedBlendable(1.f, ThermalMaterial));
+			}
+		}
+		if (ViewFilter == EMilNightDevice::Thermal)
 		{
 			S.AutoExposureBias = State.ExposureBias + 4.f;
 			S.ColorSaturation = FVector4(1.f, 1.f, 1.f, 0.f);
