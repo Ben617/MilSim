@@ -1,4 +1,4 @@
-# Kapitel NE – Nationale Daten Großbritannien, China und Frankreich (2026-11-26)
+# Kapitel NE – Nationale Daten Großbritannien, China und Frankreich (2026-11-26, abgeschlossen)
 
 Wunsch des Benutzers (2026-11-25): „Füge danach als neue Nationen GB, China und Frankreich hinzu. Erstelle für
 diese geeignete Strukturen und die jeweiligen Modelle.“ Entscheidungen auf Rückfrage:
@@ -148,4 +148,41 @@ für GB. Das ist in der Spalte `note` gekennzeichnet.
 - **Gliederungen:** Der Generator setzt die britischen Fahrzeuge ein. Panzer und Armoured Infantry stehen jetzt im
   Katalog (73 Gliederungen).
 
-(Die weiteren Meilensteine werden hier ergänzt.)
+### NE-M3 Heer China (2026-11-26)
+- **Elf Fahrzeuge:** ZTZ-99A (ZPT-98 125 mm), ZBD-04A (30 mm; 100-mm-Kanone NICHT abgebildet), ZBL-08, ZTL-11 als
+  Spähfahrzeug (Turm NICHT nachgebildet), CSK-131, PLZ-05, PHL-03 (Modell nach M142, real 8x8 und 12 m), Shaanxi
+  SX2190, PGZ-09, Z-10 (Tiger-Familie), Z-20 (UH-60-Familie).
+- Modellhöhen ZTZ-99A und PGZ-09 aus dem Modell (Turm bzw. Radar), vermerkt.
+
+### NE-M4 Heer Frankreich (2026-11-26)
+- **Zehn Fahrzeuge:**
+  - Leclerc XLR (CN120-26), VBCI als Rad-Schützenpanzer (25 mm), Griffon, Jaguar (CTA 40 mm), Serval.
+  - CAESAR, LRU, PPT Kerax, Tigre HAD, NH90 Caïman.
+- **Einschränkungen:**
+  - VBCI: auf der 8x8-Familie. Koax- und Lenkflugkörper-Platz gibt es nur als Socket.
+  - CAESAR: Lkw-Modell ohne Geschütz, die Waffenplätze nur als Socket.
+  - Jaguar: Turm nicht nachgebildet.
+  - Frankreich hat keinen eigenen Flakpanzer, dort bleibt das allgemeine Fahrzeug.
+
+### NE-M5 Marine und NE-M6 Luftwaffe (2026-11-26)
+- **Schiffe:** Type 45 und Type 23; Type 055 und Type 054A; Horizon (als Zerstörer geführt) und FREMM. Die
+  Bewaffnung kommt aus den Stationen der Typvorlage.
+- **Flugzeuge:**
+  - Typhoon FGR4 und F-35B (Senkrechtstart nicht abgebildet);
+  - J-20, J-16 (als Jagdbomber), H-6K;
+  - Rafale.
+- Die Formen sind gattungstypisch. Entenflügel (J-20) und Tandemrotoren (Chinook) sind NICHT nachgebildet.
+
+### NE-M7 Abschluss (2026-11-26) – Kapitel NE abgeschlossen
+- **Bestand je Staat:** 22 Soldaten, drei Handwaffen, 84 Gliederungen (73 im Katalog), Fahrzeuge GB 16, China 16,
+  Frankreich 13, dazu zwei bis drei Bordwaffen.
+- **Modelle:** `Scripts/Blender/build_vehicles10.py` (mit `--missing` für fehlende). Modellprüfung 203 von 203,
+  alle im Lizenzregister.
+- **Weiter allgemein (PLATZHALTER):**
+  - Mörserträger, Panzerabwehrträger, Sanitäts-, Berge-, Versorgungs- und Tankfahrzeuge;
+  - Flugabwehr-Startgeräte; Frankreichs Flakpanzer.
+  - In den Gliederungen bleiben dort die allgemeinen Fahrzeuge.
+- **Namen:** Gliederungsnamen sind englisch nach dem US-Vorbild. Nationale Bezeichnungen (Troop, Section, Groupe)
+  fehlen noch.
+- **Werte:** aus dem Gedächtnis, nicht einzeln belegt. Vor einer Veröffentlichung belegen (Spalte `source`).
+
