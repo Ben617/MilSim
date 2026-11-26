@@ -1,0 +1,551 @@
+"""Kapitel NE (docs/CONCEPT_NATIONAL_GBR_CHN_FRA.md): Daten fuer Grossbritannien, China und Frankreich.
+
+Reines Python (ohne Unreal). Erzeugt bzw. ersetzt alle Zeilen der drei Staaten in Data/Real/*.csv und die Tags in
+Config/DefaultGameplayTags.ini:
+  - nations.csv, branches.csv (Rollentabellen nach §2), weapons.csv (drei Handwaffen je Staat),
+    soldiers.csv (22 Soldatentypen je Staat), nation_replace.csv (Ersetzung durch alle Ebenen),
+  - organizations.csv: Generator aus den US-Gliederungen. Jede US-Gliederung wird je Staat gespiegelt; US-Soldaten
+    und -Fahrzeuge werden durch die des Staates ersetzt, fehlt ein nationales Fahrzeug, bleibt das generische.
+    Gliederungen, deren Gattung der Staat nicht hat, entfallen.
+Fahrzeuge (NE-M2 bis NE-M6) stehen in VEHICLES; das Skript nach jedem Meilenstein erneut ausfuehren, danach
+import_real_data.py im Editor.
+
+Aufruf:  python Scripts/make_nation_data.py
+"""
+
+import csv
+import io
+import pathlib
+
+ROOT = pathlib.Path(__file__).resolve().parents[1]
+DATA = ROOT / "Data" / "Real"
+SOURCE = "eigene Zusammenstellung nach CONCEPT_NATIONAL_GBR_CHN_FRA.md (Kapitel NE, 2026-11-26; ungeprueft)"
+MEMORY = "allgemein veroeffentlichte Angaben - aus dem Gedaechtnis, nicht einzeln belegt (Kapitel NE)"
+
+NATIONS = {
+    "GBR": dict(tag="MilSim.Nation.UnitedKingdom", name="Grossbritannien", lang="en", camo="Flecken",
+                colors="#5E6347;#7A6A4C;#3E4434;#24251F", primary="#646A4C", secondary="#C8BC96", scale="400",
+                comment="Grossbritannien (Realdaten, Stand 2022)"),
+    "CHN": dict(tag="MilSim.Nation.China", name="China", lang="zh", camo="Digital",
+                colors="#56603F;#7B7552;#3A4231;#232520", primary="#58623F", secondary="#BFB58E", scale="300",
+                comment="China (Realdaten, Stand 2022)"),
+    "FRA": dict(tag="MilSim.Nation.France", name="Frankreich", lang="fr", camo="Flecken",
+                colors="#5A6441;#8A7854;#3C4530;#23241E", primary="#5C6644", secondary="#CDBF98", scale="420",
+                comment="Frankreich (Realdaten, Stand 2022)"),
+}
+
+# Handwaffen: (Kennung, Vorlage, Bezeichnung, Kaliber, Geschoss g, v0, Kadenz, Magazin, Durchschlag, wirksam, max, Notiz)
+WEAPONS = {
+    "GBR": [("L85A3", "DA_Weapon_Rifle", "L85A3 (SA80)", "5.56", "4.0", "940", "650", "30", "", "", "", "Schaden aus der Muendungsenergie"),
+            ("L7A2", "DA_Weapon_LMG", "L7A2 GPMG", "7.62", "9.5", "840", "750", "200", "", "", "", "Schaden aus der Muendungsenergie"),
+            ("NLAW", "DA_Weapon_Panzerfaust", "NLAW", "150", "", "", "", "", "500", "600", "800", "Durchschlag Schaetzung (Spielwert)")],
+    "CHN": [("QBZ191", "DA_Weapon_Rifle", "QBZ-191", "5.8", "4.2", "930", "750", "30", "", "", "", "Schaden aus der Muendungsenergie"),
+            ("QJB201", "DA_Weapon_LMG", "QJB-201", "5.8", "4.2", "900", "750", "75", "", "", "", "Schaden aus der Muendungsenergie"),
+            ("PF98", "DA_Weapon_Panzerfaust", "PF-98", "120", "", "", "", "", "650", "400", "800", "Durchschlag Schaetzung (Spielwert)")],
+    "FRA": [("HK416F", "DA_Weapon_Rifle", "HK416F", "5.56", "4.0", "890", "850", "30", "", "", "", "Schaden aus der Muendungsenergie"),
+            ("Minimi", "DA_Weapon_LMG", "FN Minimi", "5.56", "4.0", "915", "750", "200", "", "", "", "Schaden aus der Muendungsenergie"),
+            ("AT4CS", "DA_Weapon_Panzerfaust", "AT4 CS", "84", "", "", "", "", "420", "300", "500", "Durchschlag Schaetzung (Spielwert)")],
+}
+
+# Soldaten: Vorlage -> (Kennung, Bezeichnung, Hauptwaffe, Zusatzwaffe); Waffe "R"/"M"/"A" = Gewehr/MG/Panzerfaust des Staates
+ROLES = ["DA_Unit_Leader", "DA_Unit_Rifleman", "DA_Unit_MachineGunner", "DA_Unit_AntiTank", "DA_Unit_Driver",
+         "DA_Unit_TankDriver", "DA_Unit_Radio", "DA_Unit_Medic", "DA_Unit_Pioneer", "DA_Unit_Repairer", "DA_Unit_Sniper",
+         "DA_Unit_Grenadier", "DA_Unit_MortarCrew", "DA_Unit_MortarLoader", "DA_Unit_Artillery", "DA_Unit_ATGM",
+         "DA_Unit_AirDefenseGunner", "DA_Unit_ForwardAirController", "DA_Unit_HeliPilot", "DA_Unit_AircraftPilot",
+         "DA_Unit_CounterDroneShooter", "DA_Unit_DroneJammer"]
+WEAPON_OF_ROLE = {"DA_Unit_Leader": ("R", ""), "DA_Unit_Rifleman": ("R", ""), "DA_Unit_MachineGunner": ("M", ""),
+                  "DA_Unit_AntiTank": ("R", "A"), "DA_Unit_Driver": ("R", ""), "DA_Unit_Radio": ("R", ""),
+                  "DA_Unit_Medic": ("R", ""), "DA_Unit_Pioneer": ("R", ""), "DA_Unit_Repairer": ("R", ""),
+                  "DA_Unit_ForwardAirController": ("R", ""), "DA_Unit_DroneJammer": ("R", "")}
+SOLDIERS = {
+    "GBR": ["SectionCommander:Section Commander", "Rifleman:Rifleman", "GPMGGunner:GPMG Gunner", "NLAWRifleman:Rifleman (NLAW)",
+            "Driver:Driver", "TankDriver:Tank Driver", "Signaller:Signaller", "CMT:Combat Medical Technician",
+            "Sapper:Combat Engineer (Sapper)", "VehicleMechanic:Vehicle Mechanic (REME)", "Sniper:Sniper",
+            "Grenadier:Grenadier (UGL)", "MortarNumber:Mortar Number", "MortarAmmo:Mortar Ammunition Number",
+            "Gunner:Gunner (Royal Artillery)", "Javelin:Javelin Operator", "AirDefence:Air Defence Gunner (Starstreak)",
+            "JTAC:Joint Terminal Attack Controller", "AACPilot:Army Air Corps Pilot", "RAFPilot:RAF Pilot",
+            "CounterUAS:Counter-UAS Operator", "EWOperator:EW Operator"],
+    "CHN": ["SquadLeader:Squad Leader (Banzhang)", "Rifleman:Rifleman", "MachineGunner:Machine Gunner", "RocketGunner:Rocket Gunner (PF-98)",
+            "Driver:Driver", "TankDriver:Tank Driver", "Radio:Radio Operator", "Medic:Medic",
+            "Engineer:Combat Engineer", "Mechanic:Mechanic", "Sniper:Sniper",
+            "Grenadier:Grenadier", "MortarGunner:Mortar Gunner", "MortarLoader:Mortar Loader",
+            "Artillery:Artillery Crewman", "ATGM:ATGM Operator (HJ-12)", "AirDefense:Air Defense Gunner (QW-2)",
+            "FAC:Forward Air Controller", "HeliPilot:Helicopter Pilot", "Pilot:Pilot",
+            "CounterUAS:Counter-UAS Operator", "EWOperator:EW Operator"],
+    "FRA": ["ChefDeGroupe:Chef de groupe", "Voltigeur:Grenadier-voltigeur", "TireurMinimi:Tireur Minimi", "GrenadierAT4:Grenadier AT4",
+            "Conducteur:Conducteur", "PiloteDeChar:Pilote de char", "Radio:Radio", "Sanitaire:Auxiliaire sanitaire",
+            "Sapeur:Sapeur", "Mecanicien:Mecanicien", "TireurElite:Tireur d'elite",
+            "Grenadier:Grenadier (LGI)", "PointeurMortier:Pointeur mortier", "PourvoyeurMortier:Pourvoyeur mortier",
+            "Servant:Servant de piece", "TireurMMP:Tireur MMP", "TireurMistral:Tireur Mistral",
+            "JTAC:JTAC", "PiloteALAT:Pilote d'helicoptere (ALAT)", "PiloteChasse:Pilote de chasse",
+            "AntiDrone:Operateur anti-drone", "OperateurGE:Operateur GE"],
+}
+
+# Gattungen: (TSK, Gattung, Name, eigener Name, Groessen, Reihenfolge, Rolle)
+F, S, P, C, B, R, BR = "Fireteam", "Squad", "Platoon", "Company", "Battalion", "Regiment", "Brigade"
+def e(*levels):
+    return ";".join(levels)
+BRANCHES = {
+    "GBR": [("Army", "Armor", "Royal Armoured Corps (Challenger 3)", "Royal Armoured Corps", e(P, C, B, R), 10, "Kampftruppen"),
+            ("Army", "Mechanized", "Armoured Infantry (Warrior)", "Armoured Infantry", e(S, P, C, B, BR), 20, "Kampftruppen"),
+            ("Army", "Infantry", "Infanterie (leicht)", "Light Infantry", e(F, S, P, C, B, BR), 30, "Kampftruppen"),
+            ("Army", "Airborne", "Fallschirmjaeger (16 Air Assault)", "Parachute Regiment", e(S, P, C, B, BR), 35, "Kampftruppen"),
+            ("Army", "Artillery", "Royal Artillery", "Royal Artillery", e(F, S, P, C, B, R), 40, "Kampfunterstuetzer"),
+            ("Army", "Recon", "Aufklaerung (Formation Reconnaissance)", "Formation Reconnaissance", e(F, S, P, C, B, R), 45, "Kampfunterstuetzer"),
+            ("Army", "Engineer", "Royal Engineers", "Royal Engineers", e(F, S, P, C, B, R), 60, "Kampfunterstuetzer"),
+            ("Army", "AirDefense", "Flugabwehr (Stormer HVM)", "Air Defence", e(F, S, P, C), 70, "Kampfunterstuetzer"),
+            ("Army", "Aviation", "Army Air Corps (AH-64E / Wildcat)", "Army Air Corps", e(F, S, P, C), 75, "Kampfunterstuetzer"),
+            ("Army", "Signals", "Royal Signals", "Royal Corps of Signals", e(P, C), 90, "Fuehrungsunterstuetzer"),
+            ("Army", "Command", "Stab", "Headquarters", e(P, C), 100, "Fuehrungsunterstuetzer"),
+            ("Army", "Logistics", "Royal Logistic Corps", "Royal Logistic Corps", e(F, S, P, C, B, R), 110, "Basis"),
+            ("Army", "Maintenance", "Instandsetzung (REME)", "REME", e(F, S, P, C), 120, "Basis"),
+            ("Army", "Medical", "Sanitaetsdienst", "Royal Army Medical Service", e(F, S, P, C), 130, "Basis"),
+            ("Army", "SpecialForces", "Special Forces / Ranger Regiment", "Special Forces / Rangers", e(F, S, P, C), 140, "Spezialkraefte"),
+            ("Army", "CBRN", "ABC-Abwehr", "CBRN", e(F, S, P, C), 150, "sonstige"),
+            ("Army", "PsyOps", "Info-Operationen (PLATZHALTER)", "Information Operations", e(F, S, P), 160, "sonstige"),
+            ("Army", "ElectronicWarfare", "Elektronische Kampffuehrung (PLATZHALTER)", "Electronic Warfare", e(F, S, P), 170, "sonstige"),
+            ("Navy", "MarineInfantry", "Royal Marines", "Royal Marines", e(F, S, P, C, B), 10, "Infanterie"),
+            ("Navy", "Destroyer", "Zerstoerer (Type 45)", "Destroyers", e(F), 20, "Schiffe"),
+            ("Navy", "Frigate", "Fregatten (Type 23)", "Frigates", e(F), 30, "Schiffe"),
+            ("Navy", "Flotilla", "Geschwader", "Squadron", e(R), 40, "Strukturen"),
+            ("AirForce", "AirBaseDefense", "RAF Regiment", "RAF Regiment", e(F, S, P, C), 10, "Infanterie"),
+            ("AirForce", "Fighter", "Kampfflugzeuge (Typhoon / F-35B)", "Fighter", e(F, S, C), 30, "Kampfflugzeuge")],
+    "CHN": [("Army", "Armor", "Panzertruppe (ZTZ-99A)", "Zhuangjia bing", e(P, C, B), 10, "Kampftruppen"),
+            ("Army", "Mechanized", "schwere Kampfgruppe (ZBD-04A)", "Zhong xing hecheng lü", e(S, P, C, B, BR), 20, "Kampftruppen"),
+            ("Army", "Infantry", "mittlere und leichte Infanterie (ZBL-08)", "Zhong/qing xing hecheng lü", e(F, S, P, C, B, BR), 30, "Kampftruppen"),
+            ("Army", "Artillery", "Artillerie (PLZ-05 / PHL-03)", "Paobing", e(F, S, P, C, B), 40, "Kampfunterstuetzer"),
+            ("Army", "Recon", "Aufklaerung", "Zhencha", e(F, S, P, C, B), 45, "Kampfunterstuetzer"),
+            ("Army", "Engineer", "Pioniere", "Gongbing", e(F, S, P, C, B), 60, "Kampfunterstuetzer"),
+            ("Army", "AirDefense", "Flugabwehr (PGZ-09 / HQ-17)", "Fangkong bing", e(F, S, P, C), 70, "Kampfunterstuetzer"),
+            ("Army", "Aviation", "Heeresflieger (Z-10 / Z-20)", "Lujun hangkong bing", e(F, S, P, C), 75, "Kampfunterstuetzer"),
+            ("Army", "Signals", "Fernmelder", "Tongxin bing", e(P, C), 90, "Fuehrungsunterstuetzer"),
+            ("Army", "Command", "Stab", "Siling bu", e(P, C), 100, "Fuehrungsunterstuetzer"),
+            ("Army", "Logistics", "Logistik", "Houqin", e(F, S, P, C, B), 110, "Basis"),
+            ("Army", "Maintenance", "Instandsetzung", "Weixiu", e(F, S, P, C), 120, "Basis"),
+            ("Army", "Medical", "Sanitaetsdienst", "Weisheng", e(F, S, P, C), 130, "Basis"),
+            ("Army", "SpecialForces", "Spezialkraefte", "Tezhong budui", e(F, S, P, C), 140, "Spezialkraefte"),
+            ("Army", "CBRN", "ABC-Abwehr", "Fanghua bing", e(F, S, P, C), 150, "sonstige"),
+            ("Army", "PsyOps", "Info-Operationen (PLATZHALTER)", "Xinxi zuozhan", e(F, S, P), 160, "sonstige"),
+            ("Army", "ElectronicWarfare", "Elektronische Kampffuehrung (PLATZHALTER)", "Dianzi zhan", e(F, S, P), 170, "sonstige"),
+            ("Navy", "MarineInfantry", "Marineinfanterie", "Haijun luzhandui", e(F, S, P, C, B), 10, "Infanterie"),
+            ("Navy", "Destroyer", "Zerstoerer (Type 055)", "Quzhujian", e(F), 20, "Schiffe"),
+            ("Navy", "Frigate", "Fregatten (Type 054A)", "Huweijian", e(F), 30, "Schiffe"),
+            ("Navy", "Flotilla", "Flottille", "Zhidui", e(R), 40, "Strukturen"),
+            ("AirForce", "Airborne", "Luftlandetruppen", "Kongjiang bing", e(S, P, C, B, BR), 5, "Kampftruppen"),
+            ("AirForce", "AirForceAirDefense", "Flugabwehrraketen (HQ-9)", "Dikong daodan bing", e(F, P, C, B), 10, "Flugabwehr"),
+            ("AirForce", "Fighter", "Kampfflugzeuge (J-20 / J-16)", "Jianjiji", e(F, S, C), 30, "Kampfflugzeuge"),
+            ("AirForce", "Bomber", "Bomber (H-6K)", "Hongzhaji", e(F, S, C), 40, "Bomber")],
+    "FRA": [("Army", "Armor", "Arme blindee (Leclerc)", "Arme blindee cavalerie", e(P, C, B, R), 10, "Kampftruppen"),
+            ("Army", "Mechanized", "Infanterie mecanisee (VBCI)", "Infanterie mecanisee", e(S, P, C, B, BR), 20, "Kampftruppen"),
+            ("Army", "Infantry", "Infanterie (Griffon / Serval)", "Infanterie motorisee", e(F, S, P, C, B, BR), 30, "Kampftruppen"),
+            ("Army", "Airborne", "Fallschirmjaeger (11e BP)", "Troupes aeroportees", e(S, P, C, B, BR), 35, "Kampftruppen"),
+            ("Army", "Artillery", "Artillerie (CAESAR / LRU)", "Artillerie", e(F, S, P, C, B, R), 40, "Kampfunterstuetzer"),
+            ("Army", "Recon", "Aufklaerung (Jaguar)", "Cavalerie legere", e(F, S, P, C, B, R), 45, "Kampfunterstuetzer"),
+            ("Army", "Engineer", "Pioniere (Genie)", "Genie", e(F, S, P, C, B, R), 60, "Kampfunterstuetzer"),
+            ("Army", "AirDefense", "Flugabwehr (Mistral)", "Defense sol-air", e(F, S, P, C), 70, "Kampfunterstuetzer"),
+            ("Army", "Aviation", "Heeresflieger ALAT (Tigre / Caiman)", "ALAT", e(F, S, P, C), 75, "Kampfunterstuetzer"),
+            ("Army", "Signals", "Fernmelder (Transmissions)", "Transmissions", e(P, C), 90, "Fuehrungsunterstuetzer"),
+            ("Army", "Command", "Stab", "Etat-major", e(P, C), 100, "Fuehrungsunterstuetzer"),
+            ("Army", "Logistics", "Logistik (Train)", "Train", e(F, S, P, C, B, R), 110, "Basis"),
+            ("Army", "Maintenance", "Instandsetzung (Materiel)", "Materiel", e(F, S, P, C), 120, "Basis"),
+            ("Army", "Medical", "Sanitaetsdienst", "Service de sante", e(F, S, P, C), 130, "Basis"),
+            ("Army", "SpecialForces", "Spezialkraefte (COS)", "Forces speciales", e(F, S, P, C), 140, "Spezialkraefte"),
+            ("Army", "CBRN", "ABC-Abwehr (2e RD)", "NRBC", e(F, S, P, C), 150, "sonstige"),
+            ("Army", "PsyOps", "Info-Operationen (PLATZHALTER)", "Actions sur l'environnement", e(F, S, P), 160, "sonstige"),
+            ("Army", "ElectronicWarfare", "Elektronische Kampffuehrung (PLATZHALTER)", "Guerre electronique", e(F, S, P), 170, "sonstige"),
+            ("Navy", "MarineInfantry", "Fusiliers marins", "Fusiliers marins", e(F, S, P, C, B), 10, "Infanterie"),
+            ("Navy", "Destroyer", "Zerstoerer (Horizon)", "Fregates de defense aerienne", e(F), 20, "Schiffe"),
+            ("Navy", "Frigate", "Fregatten (FREMM)", "Fregates multi-missions", e(F), 30, "Schiffe"),
+            ("Navy", "Flotilla", "Geschwader", "Escadre", e(R), 40, "Strukturen"),
+            ("AirForce", "AirBaseDefense", "Fusiliers commandos de l'air", "Fusiliers commandos de l'air", e(F, S, P, C), 10, "Infanterie"),
+            ("AirForce", "AirForceAirDefense", "Flugabwehrraketen (SAMP/T)", "Defense sol-air", e(F, P, C), 20, "Flugabwehr"),
+            ("AirForce", "Fighter", "Kampfflugzeuge (Rafale)", "Chasse", e(F, S, C), 30, "Kampfflugzeuge")],
+}
+
+# Fahrzeuge je Staat (NE-M2 bis NE-M6). Je Eintrag: Kennung, Vorlage, Bezeichnung, Datei (vehicles/aircraft),
+# Kennwerte (Spaltenname -> Wert), Modellmasse (models.csv) und Modellvorlage fuer Blender (Modul, Stil, Abweichungen).
+# Werte aus allgemein veroeffentlichten Angaben aus dem Gedaechtnis, nicht einzeln belegt; Panzerung Schaetzung.
+def veh(mid, template, name, file, data, model, style, note=""):
+    return dict(id=mid, type=template, designation=name, file=file, data=data, model=model, style=style, note=note)
+
+
+def mdl(layout, l, w, h, axles=0, wheels=0, gun_l=0.0, gun_cal=0, turret="none"):
+    return dict(layout=layout, length_m=l, width_m=w, height_m=h, axles=axles, road_wheels=wheels, gun_length_m=gun_l,
+                gun_caliber_mm=gun_cal, turret=turret)
+
+
+def armor(front, side, rear, top):
+    return dict(armor_front_mm_rha=front, armor_side_mm_rha=side, armor_rear_mm_rha=rear, armor_top_mm_rha=top)
+
+
+VEHICLE_ROWS = {
+    "GBR": [
+        veh("DA_Vehicle_GBR_Challenger3", "DA_Vehicle_Tank", "Challenger 3", "vehicles",
+            dict(mass_t=66, power_hp=1500, speed_road_kmh=60, range_km=550, gradient_pct=60, **armor(800, 250, 100, 90),
+                 thermal=1, main_weapon="DA_Weapon_GBR_L55A1", thermal_generation=3),
+            mdl("tracked", 8.30, 3.52, 2.49, 0, 6, 5.30, 120, "large"), ("bv", "DA_Vehicle_DEU_Leopard2A7", {})),
+        veh("DA_Vehicle_GBR_Warrior", "DA_Vehicle_IFV", "Warrior FV510", "vehicles",
+            dict(mass_t=31, power_hp=550, speed_road_kmh=75, range_km=660, gradient_pct=60, **armor(60, 30, 20, 15),
+                 thermal=1, main_weapon="DA_Weapon_GBR_RARDEN"),
+            mdl("tracked", 6.34, 3.03, 2.65, 0, 6, 2.40, 30, "small"), ("bv3", "DA_Vehicle_DEU_Marder1A5", {}),
+            "Modellhoehe 2,65 m (real bis Turmdach 2,79 m)"),
+        veh("DA_Vehicle_GBR_Boxer", "DA_Vehicle_APC", "Boxer (UK)", "vehicles",
+            dict(mass_t=38, power_hp=815, speed_road_kmh=103, range_km=1000, gradient_pct=60, **armor(45, 35, 20, 15),
+                 thermal=1),
+            mdl("wheeled", 7.93, 2.99, 2.62, 4, 0, 0.0, 0, "station"), ("bv", "DA_Vehicle_USA_M1126", {}),
+            "Modell nach der 8x8-Familie (Stryker); Hoehe mit Waffenstation 2,62 m (Dach 2,37 m)"),
+        veh("DA_Vehicle_GBR_Ajax", "DA_Vehicle_Recon", "Ajax", "vehicles",
+            dict(mass_t=38, power_hp=805, speed_road_kmh=70, range_km=500, gradient_pct=60, **armor(80, 40, 25, 20),
+                 thermal=1, main_weapon="DA_Weapon_GBR_CT40", thermal_generation=3),
+            mdl("tracked", 7.62, 3.35, 3.00, 0, 7, 2.60, 40, "small"), ("bv5", "DA_Vehicle_USA_M3A3", {})),
+        veh("DA_Vehicle_GBR_Jackal", "DA_Vehicle_Humvee", "Jackal 2", "vehicles",
+            dict(mass_t=7.5, power_hp=185, speed_road_kmh=129, range_km=800, gradient_pct=60, **armor(8, 8, 6, 4)),
+            mdl("wheeled", 5.39, 2.00, 1.98, 2, 0, 0.0, 0, "station"), ("bv3", "DA_Vehicle_USA_M1151", {}),
+            "offenes Patrouillenfahrzeug; Waffe von der Vorlage (real HMG/GMG)"),
+        veh("DA_Vehicle_GBR_AS90", "DA_Vehicle_SPG", "AS90", "vehicles",
+            dict(mass_t=45, power_hp=660, speed_road_kmh=53, range_km=370, gradient_pct=60, **armor(17, 17, 12, 10), thermal=1),
+            mdl("tracked", 7.20, 3.40, 3.00, 0, 6, 6.00, 155, "large"), ("bv", "DA_Vehicle_DEU_PzH2000", {})),
+        veh("DA_Vehicle_GBR_M270A2", "DA_Vehicle_MLRS", "M270A2 MLRS", "vehicles",
+            dict(mass_t=25, power_hp=600, speed_road_kmh=64, range_km=480, gradient_pct=60, **armor(15, 12, 10, 8)),
+            mdl("tracked", 6.97, 2.97, 2.62, 0, 6, 0.0, 0, "station"), ("bg", "DA_Vehicle_MLRS", {}),
+            "Kettenfahrgestell; Modell aus der allgemeinen Raketenwerfer-Familie"),
+        veh("DA_Vehicle_GBR_MANSV", "DA_Vehicle_Truck", "MAN SV 6t", "vehicles",
+            dict(mass_t=12.5, power_hp=330, speed_road_kmh=89, range_km=700, gradient_pct=60, **armor(0, 0, 0, 0)),
+            mdl("wheeled", 7.30, 2.50, 3.20, 2, 0, 0.0, 0, "none"), ("bv3", "DA_Vehicle_DEU_HX58", {}),
+            "Modell nach dem HX58"),
+        veh("DA_Vehicle_GBR_StormerHVM", "DA_Vehicle_AAGun", "Stormer HVM", "vehicles",
+            dict(mass_t=13, power_hp=250, speed_road_kmh=80, range_km=650, gradient_pct=60, **armor(15, 12, 10, 8), thermal=1),
+            mdl("tracked", 5.93, 2.80, 2.53, 0, 5, 1.50, 20, "small"), ("bv3", "DA_Vehicle_DEU_Marder1A5", {}),
+            "Starstreak-Werfer NICHT nachgebildet (Modell: kleiner Turm mit Kanone, 5,93 m lang statt 5,27 m); Waffen der Vorlage (Flakkanone) als PLATZHALTER"),
+        veh("DA_Vehicle_GBR_AH64E", "DA_Vehicle_AttackHeli", "AH-64E Apache AH2", "aircraft",
+            dict(mass_t=8.0, speed_max_kmh=293, range_km=480, thermal=1),
+            mdl("heli", 15.06, 5.23, 3.87, 0, 0, 1.70, 30, "none"), ("bv", "DA_Vehicle_USA_AH64E", {}),
+            "Modell wie das US-Muster"),
+        veh("DA_Vehicle_GBR_Chinook", "DA_Vehicle_HeavyHeli", "Chinook HC6", "aircraft",
+            dict(mass_t=12.0, speed_max_kmh=300, range_km=740),
+            mdl("heli", 18.50, 4.92, 5.70, 0, 0, 0.0, 0, "none"), ("bg2", "DA_Vehicle_HeavyHeli", {}),
+            "Tandemrotoren NICHT nachgebildet (Modell der allgemeinen schweren Hubschrauber, Rumpf 18,5 statt 15,8 m)"),
+        veh("DA_Vehicle_GBR_Wildcat", "DA_Vehicle_TransportHeli", "Wildcat AH1", "aircraft",
+            dict(mass_t=4.5, speed_max_kmh=291, range_km=780, thermal=1),
+            mdl("heli", 13.50, 3.16, 4.01, 0, 0, 0.0, 0, "none"), ("bg", "DA_Vehicle_TransportHeli", {}),
+            "leichter Mehrzweckhubschrauber; als Transporthubschrauber gefuehrt; Modellmasse mit Fahrwerk und Rotorkopf"),
+    ],
+    "CHN": [],
+    "FRA": [],
+}
+VEHICLE_WEAPONS = {
+    "GBR": [("L55A1", "DA_Weapon_TankCannon", "L55A1 120 mm", "120", "", "1700", "", "", "700", "", "", "Durchschlag Schaetzung (Spielwert)"),
+            ("RARDEN", "DA_Weapon_Autocannon30", "L21A1 RARDEN 30 mm", "30", "", "1070", "90", "", "40", "", "", "Ladestreifen zu drei Schuss; Durchschlag Schaetzung"),
+            ("CT40", "DA_Weapon_Autocannon30", "CT40 40 mm", "40", "", "1500", "200", "", "140", "", "", "Teleskopmunition; Durchschlag Schaetzung")],
+    "CHN": [],
+    "FRA": [],
+}
+
+# generischer Typ -> nationale Kennung (erstes Fahrzeug je Typ)
+VEHICLES = {code: {} for code in ("GBR", "CHN", "FRA")}
+for _code, _rows in VEHICLE_ROWS.items():
+    for _v in _rows:
+        VEHICLES[_code].setdefault(_v["type"], _v["id"])
+
+
+def read(name):
+    path = DATA / name
+    raw = path.read_bytes().decode("utf-8")
+    nl = "\r\n" if "\r\n" in raw else "\n"
+    return path, raw, nl
+
+
+def rows_of(raw):
+    return list(csv.reader(io.StringIO(raw, newline="")))
+
+
+def to_line(cells):
+    out = io.StringIO(newline="")
+    csv.writer(out, lineterminator="").writerow(cells)
+    return out.getvalue()
+
+
+def rewrite(name, keep, new_lines, marker):
+    """Zeilen behalten, deren Zeile keep() erfuellt; neue Zeilen mit einer Kommentarzeile ans Ende."""
+    path, raw, nl = read(name)
+    lines = raw.split(nl)
+    while lines and lines[-1] == "":
+        lines.pop()
+    kept = [l for l in lines if keep(l)]
+    if marker:
+        kept.append(marker)
+    kept.extend(new_lines)
+    path.write_bytes((nl.join(kept) + nl).encode("utf-8"))
+
+
+def ours(line):
+    tags = [n["tag"] for n in NATIONS.values()]
+    return any(t in line for t in tags) or "Kapitel NE" in line and line.startswith("#")
+
+
+def nations():
+    lines = []
+    for code, n in NATIONS.items():
+        lines.append(to_line(["DA_Nation_" + n["tag"].split(".")[-1], n["tag"], "", n["name"], "2022", "eigene Festlegung",
+                              "Farben frei gewaehlt; keine Hoheitszeichen", code, n["primary"], n["secondary"], n["lang"],
+                              n["camo"], n["colors"], n["scale"]]))
+    rewrite("nations.csv", lambda l: not ours(l), lines, None)
+
+
+def tags():
+    path = ROOT / "Config" / "DefaultGameplayTags.ini"
+    raw = path.read_bytes().decode("utf-8")
+    nl = "\r\n" if "\r\n" in raw else "\n"
+    anchor = '+GameplayTagList=(Tag="MilSim.Nation.Russia",DevComment="Russland (Realdaten, Stand 2022)")'
+    assert anchor in raw
+    add = ""
+    for n in NATIONS.values():
+        line = '+GameplayTagList=(Tag="{}",DevComment="{}")'.format(n["tag"], n["comment"])
+        if line not in raw:
+            add += nl + line
+    if add:
+        raw = raw.replace(anchor, anchor + add, 1)
+        path.write_bytes(raw.encode("utf-8"))
+
+
+def branches():
+    lines = []
+    for code, table in BRANCHES.items():
+        for service, branch, name, native, echelons, order, role in table:
+            lines.append(to_line([NATIONS[code]["tag"], service, branch, name, native, echelons, str(order), role, SOURCE]))
+    rewrite("branches.csv", lambda l: not ours(l), lines, None)
+
+
+def weapon_id(code, key):
+    return "DA_Weapon_{}_{}".format(code, key)
+
+
+def weapons():
+    lines = []
+    for code in WEAPONS:
+        for key, template, name, cal, g, v0, rate, mag, pen, eff, mx, note in WEAPONS[code] + VEHICLE_WEAPONS[code]:
+            lines.append(to_line([weapon_id(code, key), NATIONS[code]["tag"], template, name, "2022", MEMORY, note,
+                                  cal, g, v0, "", pen, rate, mag, "", eff, mx]))
+    rewrite("weapons.csv", lambda l: not ours(l), lines, None)
+
+
+def soldier_id(code, key):
+    return "DA_Unit_{}_{}".format(code, key)
+
+
+def soldiers():
+    path, raw, nl = read("soldiers.csv")
+    header = rows_of(raw)[0]
+    lines = []
+    for code, entries in SOLDIERS.items():
+        rifle, mg, at = (weapon_id(code, WEAPONS[code][i][0]) for i in range(3))
+        pick = {"R": rifle, "M": mg, "A": at, "": ""}
+        for role, entry in zip(ROLES, entries):
+            key, name = entry.split(":", 1)
+            primary, secondary = WEAPON_OF_ROLE.get(role, ("", ""))
+            row = {h: "" for h in header}
+            row.update({"id": soldier_id(code, key), "nation": NATIONS[code]["tag"], "type": role, "designation": name,
+                        "year": "2022", "source": "eigene Ableitung (Kapitel NE)", "note": "Schutzklassen Spielwert",
+                        "primary_weapon": pick[primary], "secondary_weapon": pick[secondary],
+                        "helmet_class": "3", "vest_class": "5"})
+            lines.append(to_line([row[h] for h in header]))
+    rewrite("soldiers.csv", lambda l: not ours(l), lines, None)
+
+
+def replacements():
+    lines = []
+    for code, entries in SOLDIERS.items():
+        for role, entry in zip(ROLES, entries):
+            lines.append(to_line([NATIONS[code]["tag"], role, soldier_id(code, entry.split(":", 1)[0]), ""]))
+        for generic, national in VEHICLES[code].items():
+            lines.append(to_line([NATIONS[code]["tag"], generic, national, ""]))
+    rewrite("nation_replace.csv", lambda l: not ours(l), lines,
+            "# Kapitel NE (NE-M1): Ersetzung durch alle Ebenen fuer Grossbritannien, China und Frankreich")
+
+
+def designations():
+    """Kennung -> Bezeichnung aller realen Fahrzeuge, Flugzeuge und Schiffe."""
+    out = {}
+    for name in ("vehicles.csv", "aircraft.csv", "ships.csv"):
+        _, raw, _ = read(name)
+        rows = rows_of(raw)
+        idx = rows[0].index("designation")
+        for r in rows[1:]:
+            if r and not r[0].startswith("#"):
+                out[r[0]] = r[idx]
+    return out
+
+
+# US-Bezeichnungen, die in gespiegelten Gliederungsnamen nichts verloren haben
+US_TOKENS = {"M1A2", "SEPv3", "Abrams", "M2A3", "HMMWV", "M3A3", "M1127", "M-SHORAD", "F-35A", "F-16C", "B-1B", "A-10C",
+             "M109A7", "Stryker", "HIMARS", "Patriot", "M10", "Booker", "M142", "M1126", "AH-64E", "M1151", "UH-60M",
+             "M1083", "ABCT", "SBCT", "IBCT", "SGT", "Stout", "M903", "DDG", "51", "FFG", "62", "Arleigh", "Burke",
+             "Constellation", "M109A7/HIMARS", "ACV", "DESRON", "BSB", "HHC", "MPF", "ICV", "RV", "CFV"}
+
+
+# Anzeige fuer Gliederungen, deren Name nur noch die Ebene enthaelt
+TYPE_LABEL = {"DA_Org_MLRSCrew": "Rocket Artillery", "DA_Org_RakArtBttr": "Rocket Artillery", "DA_Org_FlaZg": "Air Defense",
+              "DA_Org_FlaBttr": "Air Defense", "DA_Org_FlaTrp": "Air Defense Team", "DA_Org_SAMLauncher": "Air Defense Launcher",
+              "DA_Org_SAMBttr": "Air Defense"}
+
+# Kampf- und Schuetzenpanzer: ohne nationales Gegenstueck keine Gliederung im Katalog
+MAIN_VEHICLES = {"DA_Vehicle_Tank", "DA_Vehicle_IFV"}
+
+# US-Sonderfaelle ohne Gegenstueck in anderen Staaten
+US_ONLY = {"DA_Org_USA_M10Crew", "DA_Org_USA_M10Platoon"}
+
+
+def clean(text, national_name):
+    words = [w for w in text.replace("(", " ( ").replace(")", " ) ").split() if w not in US_TOKENS]
+    out = " ".join(words).replace("( )", "").replace(" ( ", " (").replace(" ) ", ") ").replace(" )", ")")
+    out = " ".join(out.split())
+    if national_name and national_name not in out:
+        out = (out + " " + national_name).strip()
+    return out
+
+
+def organizations():
+    path, raw, nl = read("organizations.csv")
+    rows = rows_of(raw)
+    header = rows[0]
+    col = {h: i for i, h in enumerate(header)}
+    names = designations()
+    usa = [r for r in rows[1:] if len(r) > col["nation"] and r[col["nation"]] == "MilSim.Nation.USA"]
+    us_org_ids = {r[0] for r in usa}
+    lines = []
+    for code in NATIONS:
+        tag = NATIONS[code]["tag"]
+        soldier_of = {role: soldier_id(code, e.split(":", 1)[0]) for role, e in zip(ROLES, SOLDIERS[code])}
+        has_branch = {"MilSim.Branch." + b[1] for b in BRANCHES[code]}
+        branch_name = {"MilSim.Branch." + b[1]: b[2] for b in BRANCHES[code]}
+        seen = {}
+        alias = {}
+        missing_main = set()
+        produced = []
+        for r in usa:
+            r = list(r) + [""] * (len(header) - len(r))
+            branch = r[col["branch"]]
+            if branch and branch not in has_branch:
+                continue
+            if r[0] in US_ONLY:
+                continue
+            own_id = r[0].replace("_USA_", "_{}_".format(code))
+            pairs = []
+            national_name = ""
+            for pair in filter(None, r[col["replace"]].split(";")):
+                generic, us = pair.split("=", 1)
+                if us in us_org_ids:
+                    pairs.append("{}={}".format(generic, us.replace("_USA_", "_{}_".format(code))))
+                elif generic.startswith("DA_Unit_"):
+                    pairs.append("{}={}".format(generic, soldier_of.get(generic, generic)))
+                else:
+                    national = VEHICLES[code].get(generic)
+                    if not national and generic in MAIN_VEHICLES:
+                        missing_main.add(own_id)
+                    if national:
+                        pairs.append("{}={}".format(generic, national))
+                        national_name = national_name or names.get(national, "")
+            replace = ";".join(pairs)
+            designation = clean(r[col["designation"]], national_name)
+            if not designation or designation in ("Platoon", "Battery", "Section", "Company", "Squad", "Team", "Troop",
+                                                   "Battalion", "Launching Station", "Launcher Section"):
+                # nur noch die Ebene uebrig (z. B. "Battery"): Gattung des Staates davor
+                label = TYPE_LABEL.get(r[col["type"]]) or branch_name.get(branch) or r[col["type"]].replace("DA_Org_", "")
+                designation = (label + " " + designation).strip()
+            # gleicher Name bei anderer Vorlage (z. B. leichte Infanterie und Infanterie mit Transportpanzer): unterscheiden
+            if any(k[1] == designation and k[0] != r[col["type"]] for k in seen if len(k) == 3 and isinstance(k[1], str) and not "=" in k[1]):
+                light = "Jg" in r[col["type"]] or "Protected" in r[col["type"]]
+                designation = "Light " + designation if light else designation + " (" + r[col["type"]].replace("DA_Org_", "") + ")"
+            # gleich (Vorlage, Ersetzung) oder gleich benannt (Vorlage, Name): dieselbe Gliederung - auf die erste verweisen
+            keys = [(r[col["type"]], replace, branch), (r[col["type"]], designation, branch)]
+            known = next((seen[k] for k in keys if k in seen), None)
+            if known:
+                alias[own_id] = known
+                continue
+            for k in keys:
+                seen[k] = own_id
+            out = list(r)
+            out[0] = own_id
+            out[col["nation"]] = tag
+            out[col["designation"]] = designation
+            out[col["short_name"]] = clean(r[col["short_name"]], national_name.split(" ")[0] if national_name else "") if r[col["short_name"]] else ""
+            out[col["replace"]] = replace
+            out[col["source"]] = "Generator aus der US-Gliederung (Kapitel NE, Scripts/make_nation_data.py)"
+            out[col["note"]] = "Staerke und Gliederung generisch; Fahrzeuge ohne nationales Gegenstueck generisch"
+            produced.append(out)
+        # Katalog: Gliederungen, deren US-Vorbild einen Kampf- bzw. Schuetzenpanzer ersetzt, den der Staat (noch) nicht
+        # hat, und alle, die sie enthalten, nicht anbieten (sonst stuende ein allgemeiner Panzer in der Auswahl)
+        incomplete = {o[0] for o in produced if o[0] in missing_main}
+        changed = True
+        while changed:
+            changed = False
+            for o in produced:
+                if o[0] not in incomplete and any(p.split("=", 1)[1] in incomplete or alias.get(p.split("=", 1)[1]) in incomplete
+                                                  for p in filter(None, o[col["replace"]].split(";"))):
+                    incomplete.add(o[0])
+                    changed = True
+        for o in produced:
+            if o[0] in incomplete:
+                o[col["catalog"]] = "0"
+        # Bezuege: doppelte auf die behaltene Gliederung, entfallene zuruecknehmen (generische Vorlage)
+        ids = {o[0] for o in produced}
+        for o in produced:
+            pairs = []
+            for pair in filter(None, o[col["replace"]].split(";")):
+                generic, nat = pair.split("=", 1)
+                nat = alias.get(nat, nat)
+                if nat.startswith("DA_Org_") and nat not in ids:
+                    continue
+                pairs.append("{}={}".format(generic, nat))
+            o[col["replace"]] = ";".join(pairs)
+            lines.append(to_line(o))
+    rewrite("organizations.csv", lambda l: not ours(l), lines, None)
+    return len(lines)
+
+
+def vehicles():
+    for file in ("vehicles", "aircraft"):
+        path, raw, nl = read(file + ".csv")
+        header = rows_of(raw)[0]
+        lines = []
+        for code, rows in VEHICLE_ROWS.items():
+            for v in rows:
+                if v["file"] != file:
+                    continue
+                row = {h: "" for h in header}
+                note = "; ".join(filter(None, [v["note"], "Panzerung Schaetzung (Spielwert)" if file == "vehicles" else ""]))
+                row.update(id=v["id"], nation=NATIONS[code]["tag"], type=v["type"], designation=v["designation"],
+                           year="2022", source=MEMORY, note=note)
+                for k, val in v["data"].items():
+                    assert k in row, (file, k)
+                    row[k] = str(val)
+                lines.append(to_line([row[h] for h in header]))
+        rewrite(file + ".csv", lambda l: not ours(l), lines, None)
+    path = ROOT / "Data" / "Art" / "Vehicles" / "models.csv"
+    raw = path.read_bytes().decode("utf-8")
+    nl = "\r\n" if "\r\n" in raw else "\n"
+    lines = raw.split(nl)
+    while lines and lines[-1] == "":
+        lines.pop()
+    header = rows_of(lines[0])[0]
+    ids = {v["id"] for rows in VEHICLE_ROWS.values() for v in rows}
+    kept = [l for l in lines if not any(l.startswith(i + ",") for i in ids)]
+    for code, rows in VEHICLE_ROWS.items():
+        for v in rows:
+            row = {h: "" for h in header}
+            row.update({k: ("{:.2f}".format(val) if isinstance(val, float) else str(val)) for k, val in v["model"].items()})
+            row.update(id=v["id"], source=MEMORY, note="; ".join(filter(None, ["Masse aus dem Gedaechtnis (Kapitel NE)", v["note"]])))
+            kept.append(to_line([row[h] for h in header]))
+    path.write_bytes((nl.join(kept) + nl).encode("utf-8"))
+
+
+if __name__ == "__main__":
+    nations()
+    tags()
+    branches()
+    weapons()
+    vehicles()
+    soldiers()
+    replacements()
+    count = organizations()
+    print("Kapitel NE: Daten erzeugt ({} Gliederungen)".format(count))

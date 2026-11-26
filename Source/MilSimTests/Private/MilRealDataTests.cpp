@@ -211,7 +211,7 @@ bool FMilRealDataAssetsTest::RunTest(const FString& Parameters)
 	const UMilForceCatalog* Catalog = LoadObject<UMilForceCatalog>(nullptr, TEXT("/Game/MilSim/Data/DA_ForceCatalog.DA_ForceCatalog"));
 	TArray<const UMilNationDefinition*> NationDefs;
 	UMilForceCatalog::FindNations(NationDefs);
-	TestEqual(TEXT("drei Nationen auffindbar"), NationDefs.Num(), 3);
+	TestEqual(TEXT("sechs Nationen auffindbar (Kapitel NE: GB, China, Frankreich)"), NationDefs.Num(), 6);
 	if (TestNotNull(TEXT("Kraeftekatalog"), Catalog))
 	{
 		const FGameplayTag Blue = FGameplayTag::RequestGameplayTag(TEXT("MilSim.Faction.Blue"));

@@ -2,3 +2,6 @@ id,nation,type,designation,year,source,note,short_code,color_primary,color_secon
 DA_Nation_Germany,MilSim.Nation.Germany,,Deutschland,2022,eigene Festlegung,Farben frei gewaehlt; keine Hoheitszeichen,DEU,#5B6B4E,#D9D4C0,de,Dreifarb,#49543A;#5A4632;#262622,450
 DA_Nation_USA,MilSim.Nation.USA,,Vereinigte Staaten,2022,eigene Festlegung,Farben frei gewaehlt; keine Hoheitszeichen,USA,#6E6A4F,#C9B98F,en,Flecken,#55593E;#6B5A3E;#3B4530;#22221E,380
 DA_Nation_Russia,MilSim.Nation.Russia,,Russland,2022,eigene Festlegung,Farben frei gewaehlt; keine Hoheitszeichen,RUS,#4F5B3A,#B8B49A,ru,Digital,#4C5636;#8A7F5E;#33382A;#1F1F1B,300
+DA_Nation_UnitedKingdom,MilSim.Nation.UnitedKingdom,,Grossbritannien,2022,eigene Festlegung,Farben frei gewaehlt; keine Hoheitszeichen,GBR,#646A4C,#C8BC96,en,Flecken,#5E6347;#7A6A4C;#3E4434;#24251F,400
+DA_Nation_China,MilSim.Nation.China,,China,2022,eigene Festlegung,Farben frei gewaehlt; keine Hoheitszeichen,CHN,#58623F,#BFB58E,zh,Digital,#56603F;#7B7552;#3A4231;#232520,300
+DA_Nation_France,MilSim.Nation.France,,Frankreich,2022,eigene Festlegung,Farben frei gewaehlt; keine Hoheitszeichen,FRA,#5C6644,#CDBF98,fr,Flecken,#5A6441;#8A7854;#3C4530;#23241E,420

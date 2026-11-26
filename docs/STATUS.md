@@ -507,6 +507,11 @@ zusammengefasst. Build grün, 506/506 Tests grün. Als Nächstes: Gefechtsschnit
   Stichproben-Profiler (`FMilStackSampler`, `-dpcvars=MilSim.Perf.Sample=1`, Bericht `Saved/Benchmarks/Samples_*.md`).
   Raumraster mit dichter Zelltabelle und neuem `QuerySegment` (bitgleich): Fight ~6,0 ms, Mech ~8,1 ms (im Budget); 525/525 grün.
   Details `docs/PERFORMANCE.md`.
+- **Kapitel NE Großbritannien, China, Frankreich begonnen (2026-11-26, `docs/CONCEPT_NATIONAL_GBR_CHN_FRA.md`):**
+  NE-M1 umgesetzt – drei Nationen, Gattungstabellen, je 22 Soldaten und drei Handwaffen, Ersetzung durch alle Ebenen,
+  je 84 Gliederungen aus dem Generator `Scripts/make_nation_data.py` (Fahrzeuge noch generisch; Panzer und
+  Panzergrenadiere erst mit eigenen Fahrzeugen im Katalog). NE-M2 umgesetzt – zwölf britische Fahrzeuge mit
+  Modellen (`Scripts/Blender/build_vehicles10.py`). Als Nächstes NE-M3 Heer China.
 - **Kapitel AU Ausbildung abgeschlossen (2026-11-25, `docs/CONCEPT_TRAINING.md`):** neben der Erfahrung zwei Werte
   mit je fünf Stufen: Handwerk (Streuung, Nachladen, Bautempo, Bedienen; wächst durch Schüsse, Treffer, Bauen) und
   Körper (Tempo, Erschöpfung, Erholung, Nahkampf; im Gefecht fest). Treffsicherheit aus der Erfahrung ins Handwerk
