@@ -7,6 +7,7 @@
 #include "MilCombatData.h"
 #include "MilMorale.h"
 #include "MilExperience.h"
+#include "MilTraining.h"
 #include "MilFatigue.h"
 #include "MilWeaponDefinition.h"
 #include "MilUnitStore.generated.h"
@@ -92,6 +93,8 @@ struct MILSIMCORE_API FMilUnitStore
 	FMilUnitMorale* FindMoraleMutable(FMilUnitId Id);
 	const FMilUnitExperience* FindExperience(FMilUnitId Id) const;
 	FMilUnitExperience* FindExperienceMutable(FMilUnitId Id);
+	const FMilUnitTraining* FindTraining(FMilUnitId Id) const;	// Kapitel AU
+	FMilUnitTraining* FindTrainingMutable(FMilUnitId Id);
 	const FMilUnitSecondary* FindSecondary(FMilUnitId Id) const;
 	const FMilUnitFatigue* FindFatigue(FMilUnitId Id) const;
 	FMilUnitFatigue* FindFatigueMutable(FMilUnitId Id);
@@ -120,6 +123,7 @@ struct MILSIMCORE_API FMilUnitStore
 	TConstArrayView<FMilUnitCombat> GetCombat() const { return Combat; }
 	TConstArrayView<FMilUnitMorale> GetMorale() const { return Morale; }
 	TConstArrayView<FMilUnitExperience> GetExperience() const { return Experience; }
+	TConstArrayView<FMilUnitTraining> GetTraining() const { return Training; }
 	TConstArrayView<FMilUnitSecondary> GetSecondary() const { return Secondary; }
 	TConstArrayView<FMilUnitFatigue> GetFatigue() const { return Fatigue; }
 	TConstArrayView<FMilUnitWeaponState> GetWeaponStates() const { return WeaponStates; }
@@ -134,6 +138,7 @@ struct MILSIMCORE_API FMilUnitStore
 	TArrayView<FMilUnitCombat> GetCombatMutable() { return Combat; }
 	TArrayView<FMilUnitMorale> GetMoraleMutable() { return Morale; }
 	TArrayView<FMilUnitExperience> GetExperienceMutable() { return Experience; }
+	TArrayView<FMilUnitTraining> GetTrainingMutable() { return Training; }
 	TArrayView<FMilUnitSecondary> GetSecondaryMutable() { return Secondary; }
 	TArrayView<FMilUnitFatigue> GetFatigueMutable() { return Fatigue; }
 
@@ -174,6 +179,9 @@ private:
 
 	UPROPERTY(SaveGame)
 	TArray<FMilUnitExperience> Experience;	// Erfahrung (N-M1)
+
+	UPROPERTY(SaveGame)
+	TArray<FMilUnitTraining> Training;	// Ausbildung Handwerk/Koerper (Kapitel AU)
 
 	UPROPERTY(SaveGame)
 	TArray<FMilUnitSecondary> Secondary;	// Zusatzwaffe (E-M6)

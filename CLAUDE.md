@@ -147,6 +147,10 @@ Kein Multiplayer implementieren, aber nichts verbauen:
   `EMilNightDevice` in `FMilPerceptionParams`, Wärmesignatur `FMilVehicleState::Heat`, Mündungsfeuer/Leuchtkugel,
   Befehl `MilSim.Command.Lights`, Feuerdisziplin und Leuchtkugeln der KI, Mondlauf, Bildfilter Taste L, Lastfall
   `Night`; Daten `Scripts/Python/set_night_devices.py`, Spalte `night_device` in `soldiers.csv`).
+- **Kapitel AU Ausbildung abgeschlossen** (`docs/CONCEPT_TRAINING.md`: `MilTraining.h`, Fragment `FMilUnitTraining`,
+  `DA_Training_Default` aus `Scripts/Python/create_training_content.py`, `StartCraftLevel`/`StartPhysicalLevel`,
+  Spalten `craft_training`/`physical_training` in `soldiers.csv`; Treffsicherheit liegt im Handwerk, die Streuung der
+  Erfahrungsstufen ist 1,0).
 - **Inhalte (Realdaten, Grafik, Ton): `docs/CONCEPT_CONTENT.md`** – einziges Konzept für den Import realer
   Fahrzeug-/Soldatenwerte (CSV nach `Data/Real/`), für die Darstellung (Häuser, Vegetation, Bauwerke, Soldaten,
   Fahrzeuge über `UMilVisualSet` und `UMilVisualSubsystem::Resolve`) und für den Ton (`UMilSoundSubsystem` mit

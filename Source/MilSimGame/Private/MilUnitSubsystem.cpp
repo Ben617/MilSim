@@ -1,6 +1,7 @@
 #include "MilUnitSubsystem.h"
 #include "MilMedicalSubsystem.h"
 #include "MilUnitDefinition.h"
+#include "MilTraining.h"
 #include "MilSimLog.h"
 #include "MilGameplayTags.h"
 #include "MilWeaponDefinition.h"
@@ -39,6 +40,16 @@ FMilUnitId UMilUnitSubsystem::CreateUnit(const UMilUnitDefinition& Definition, c
 	const float WeightFactor = FMath::Clamp(1.f - 0.005f * Stats.Protection.WeightKg, 0.5f, 1.f);
 	Stats.MoveSpeed *= WeightFactor;
 	Stats.FastMoveSpeed *= WeightFactor;
+	// Kapitel AU: Koerperstufe auf Tempo und Erschoepfung (Regulaer = 1,0: Werte unveraendert)
+	const UMilTrainingDefinition* Training = GetTrainingDefinition();
+	int32 PhysicalLevel = INDEX_NONE;
+	if (Training && !Training->PhysicalLevels.IsEmpty())
+	{
+		PhysicalLevel = FMath::Clamp(Definition.StartPhysicalLevel >= 0 ? Definition.StartPhysicalLevel : Training->DefaultPhysicalLevel,
+			0, Training->PhysicalLevels.Num() - 1);
+		const FMilPhysicalFactors& Physical = Training->PhysicalLevels[PhysicalLevel].Factors;
+		ScalePhysicalStats(Stats, Physical.Speed, Physical.FatigueGain, Physical.Recovery);
+	}
 	const FMilUnitId Id = Store.Add(Definition.GetPrimaryAssetId(), Stats, FinalParams, Weapon, Definition.MagazineCount);
 	Definitions.FindOrAdd(Definition.GetPrimaryAssetId(), &Definition);
 	// Erfahrung und Handgranaten (N-M1/N-M4)
@@ -46,6 +57,13 @@ FMilUnitId UMilUnitSubsystem::CreateUnit(const UMilUnitDefinition& Definition, c
 	{
 		MilSim::Experience::SetLevel(*Store.FindExperienceMutable(Id), Experience->Levels,
 			Definition.StartExperienceLevel >= 0 ? Definition.StartExperienceLevel : Experience->DefaultLevel);
+	}
+	if (Training)
+	{
+		FMilUnitTraining& UnitTraining = *Store.FindTrainingMutable(Id);
+		MilSim::Training::SetCraftLevel(UnitTraining, Training->CraftLevels,
+			Definition.StartCraftLevel >= 0 ? Definition.StartCraftLevel : Training->DefaultCraftLevel);
+		MilSim::Training::SetPhysicalLevel(UnitTraining, Training->PhysicalLevels, PhysicalLevel);
 	}
 	Store.FindCombatMutable(Id)->Grenades = Definition.GrenadeCount;
 	Store.FindCombatMutable(Id)->SmokeGrenades = Definition.SmokeGrenadeCount;
@@ -129,6 +147,99 @@ bool UMilUnitSubsystem::AddExperience(FMilUnitId Id, float Points)
 	UE_LOG(LogMilSim, Log, TEXT("Einheit %s steigt auf: %s (%.0f Punkte)"), *Id.ToString(), *Experience->Levels[Unit->Level].DisplayName.ToString(), Unit->Points);
 	OnExperienceLevelUp.Broadcast(Id, Unit->Level);
 	return true;
+}
+
+const UMilTrainingDefinition* UMilUnitSubsystem::GetTrainingDefinition() const
+{
+	if (!bTrainingLoaded)
+	{
+		bTrainingLoaded = true;
+		TrainingDefinition = GetDefault<UMilSimSettings>()->TrainingDefinition.LoadSynchronous();
+	}
+	return TrainingDefinition;
+}
+
+void UMilUnitSubsystem::ScalePhysicalStats(FMilUnitStats& Stats, float Speed, float FatigueGain, float Recovery)
+{
+	if (Speed != 1.f)
+	{
+		Stats.MoveSpeed *= Speed;
+		Stats.FastMoveSpeed *= Speed;
+	}
+	if (FatigueGain != 1.f)
+	{
+		Stats.Fatigue.PerSecondWalking *= FatigueGain;
+		Stats.Fatigue.PerSecondRunning *= FatigueGain;
+		Stats.Fatigue.PerDegreeSlope *= FatigueGain;
+	}
+	if (Recovery != 1.f)
+	{
+		Stats.Fatigue.RecoveryPerSecond *= Recovery;
+	}
+}
+
+void UMilUnitSubsystem::SetCraftLevel(FMilUnitId Id, int32 Level)
+{
+	const UMilTrainingDefinition* Training = GetTrainingDefinition();
+	if (FMilUnitTraining* Unit = Store.FindTrainingMutable(Id); Unit && Training)
+	{
+		MilSim::Training::SetCraftLevel(*Unit, Training->CraftLevels, Level);
+	}
+}
+
+void UMilUnitSubsystem::SetPhysicalLevel(FMilUnitId Id, int32 Level)
+{
+	const UMilTrainingDefinition* Training = GetTrainingDefinition();
+	FMilUnitTraining* Unit = Store.FindTrainingMutable(Id);
+	FMilUnitStats* Stats = Store.FindStatsMutable(Id);
+	if (!Unit || !Stats || !Training || Training->PhysicalLevels.IsEmpty())
+	{
+		return;
+	}
+	const FMilPhysicalFactors Before = Unit->Physical;
+	MilSim::Training::SetPhysicalLevel(*Unit, Training->PhysicalLevels, Level);
+	const FMilPhysicalFactors& After = Unit->Physical;
+	// Verhaeltnis neu/alt: die Werte enthalten schon die bisherige Stufe
+	ScalePhysicalStats(*Stats, After.Speed / FMath::Max(Before.Speed, 0.01f), After.FatigueGain / FMath::Max(Before.FatigueGain, 0.01f),
+		After.Recovery / FMath::Max(Before.Recovery, 0.01f));
+}
+
+bool UMilUnitSubsystem::AddCraftPoints(FMilUnitId Id, float Points)
+{
+	const UMilTrainingDefinition* Training = GetTrainingDefinition();
+	FMilUnitTraining* Unit = Store.FindTrainingMutable(Id);
+	if (!Training || !Unit || Points <= 0.f || !MilSim::Training::AddCraftPoints(*Unit, Training->CraftLevels, Points))
+	{
+		return false;
+	}
+	UE_LOG(LogMilSim, Log, TEXT("Einheit %s: Handwerk steigt auf %s (%.1f Punkte)"), *Id.ToString(),
+		*Training->CraftLevels[Unit->CraftLevel].DisplayName.ToString(), Unit->CraftPoints);
+	OnCraftLevelUp.Broadcast(Id, Unit->CraftLevel);
+	return true;
+}
+
+FString UMilUnitSubsystem::GetCraftName(FMilUnitId Id, bool bShort) const
+{
+	const UMilTrainingDefinition* Training = GetTrainingDefinition();
+	const FMilUnitTraining* Unit = Store.FindTraining(Id);
+	if (!Training || !Unit || !Training->CraftLevels.IsValidIndex(Unit->CraftLevel))
+	{
+		return FString();
+	}
+	const FMilCraftLevel& Level = Training->CraftLevels[Unit->CraftLevel];
+	return bShort ? Level.ShortName : Level.DisplayName.ToString();
+}
+
+FString UMilUnitSubsystem::GetPhysicalName(FMilUnitId Id, bool bShort) const
+{
+	const UMilTrainingDefinition* Training = GetTrainingDefinition();
+	const FMilUnitTraining* Unit = Store.FindTraining(Id);
+	if (!Training || !Unit || !Training->PhysicalLevels.IsValidIndex(Unit->PhysicalLevel))
+	{
+		return FString();
+	}
+	const FMilPhysicalLevel& Level = Training->PhysicalLevels[Unit->PhysicalLevel];
+	return bShort ? Level.ShortName : Level.DisplayName.ToString();
 }
 
 FString UMilUnitSubsystem::GetExperienceName(FMilUnitId Id, bool bShort) const

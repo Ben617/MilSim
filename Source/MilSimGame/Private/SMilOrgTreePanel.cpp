@@ -585,6 +585,17 @@ FText SMilOrgTreePanel::GetDetailsText() const
 		{
 			Text += FString::Printf(TEXT("\nErfahrung: %s (%.0f Punkte)"), *Experience, Store.FindExperience(Unit)->Points);
 		}
+		// Kapitel AU: Ausbildung Handwerk und Koerper
+		const FString Craft = Units->GetCraftName(Unit);
+		if (!Craft.IsEmpty())
+		{
+			Text += FString::Printf(TEXT("\nHandwerk: %s (%.1f Punkte)"), *Craft, Store.FindTraining(Unit)->CraftPoints);
+		}
+		const FString Physical = Units->GetPhysicalName(Unit);
+		if (!Physical.IsEmpty())
+		{
+			Text += FString::Printf(TEXT("\nKoerper: %s"), *Physical);
+		}
 		if (const FMilUnitCombat* Combat = Store.FindCombat(Unit))
 		{
 			Text += FString::Printf(TEXT("\nHandgranaten: %d%s"), Combat->Grenades, Combat->CloseCombatTarget.IsValid() ? TEXT(" - im Nahkampf") : TEXT(""));

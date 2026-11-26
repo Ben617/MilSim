@@ -8,6 +8,8 @@
 #include "MilSimSettings.h"
 #include "MilVehicleSystemsSubsystem.h"
 #include "MilPerception.h"
+#include "MilTraining.h"
+#include "MilUnitDefinition.h"
 #include "MilPerceptionSubsystem.h"
 #include "MilSmokeSubsystem.h"
 #include "MilCombatSubsystem.h"
@@ -1422,6 +1424,71 @@ bool FMilThermalGlareTest::RunTest(const FString& Parameters)
 		Perception->RefreshGlareSources();
 		TestTrue(TEXT("am brennenden Haus geblendet"), Perception->IsThermalGlare(At + FVector(1500.f, 0.f, 0.f)));
 		TestFalse(TEXT("100 m weiter nicht"), Perception->IsThermalGlare(At + FVector(10000.f, 0.f, 0.f)));
+		return true;
+	}));
+	ADD_LATENT_AUTOMATION_COMMAND(FEndPlayMapCommand());
+	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([]() { MilTest::SetCombatEnabled(true); MilTest::SetAIEnabled(true); return true; }));
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMilTrainingIntegrationTest, "MilSim.Game.Integration.Training",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+// Kapitel AU: Ausgangsstufen aus den Daten, Koerperstufe rechnet Tempo und Erschoepfung um, Handwerk waechst durch Tun
+bool FMilTrainingIntegrationTest::RunTest(const FString& Parameters)
+{
+	using namespace MilLandTest;
+	if (!OpenMap(*this, false))
+	{
+		return false;
+	}
+	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([this]()
+	{
+		FContext C;
+		if (!C.Init())
+		{
+			return false;
+		}
+		const UMilTrainingDefinition* Training = C.Units->GetTrainingDefinition();
+		if (!TestNotNull(TEXT("Ausbildungsdefinition"), Training) || !TestEqual(TEXT("fuenf Handwerksstufen"), Training->CraftLevels.Num(), 5))
+		{
+			return true;
+		}
+		const FMilOrgId Team = C.Spawn(TEXT("DA_Org_Fireteam"), C.Blue, FVector(-20000.f, 520000.f, 0.f), 0.f);
+		const TArray<FMilUnitId> Units = C.UnitsOf(Team);
+		if (!TestTrue(TEXT("Trupp"), Units.Num() >= 2))
+		{
+			return true;
+		}
+		FMilUnitStore& Store = C.Units->GetStoreMutable();
+		// Ein Schuetze des Trupps ist regulaer (Faktoren 1,0)
+		const FMilUnitId* Regular = Units.FindByPredicate([&](FMilUnitId U) { return Store.FindTraining(U)->CraftLevel == Training->DefaultCraftLevel; });
+		if (!TestNotNull(TEXT("regulaerer Soldat"), Regular))
+		{
+			return true;
+		}
+		const FMilUnitId Unit = *Regular;
+		TestEqual(TEXT("regulaer: Streuung 1,0"), Store.FindTraining(Unit)->Craft.Dispersion, 1.f);
+		TestFalse(TEXT("Name der Handwerksstufe"), C.Units->GetCraftName(Unit).IsEmpty());
+		// Koerper: Elite laeuft schneller und ermuedet langsamer, zurueck auf regulaer stellt die Werte wieder her
+		const float Fast = Store.FindStats(Unit)->FastMoveSpeed;
+		const float Running = Store.FindStats(Unit)->Fatigue.PerSecondRunning;
+		C.Units->SetPhysicalLevel(Unit, 4);
+		TestTrue(TEXT("Elite schneller"), Store.FindStats(Unit)->FastMoveSpeed > Fast * 1.05f);
+		TestTrue(TEXT("Elite ermuedet langsamer"), Store.FindStats(Unit)->Fatigue.PerSecondRunning < Running);
+		C.Units->SetPhysicalLevel(Unit, Training->DefaultPhysicalLevel);
+		TestTrue(TEXT("zurueck auf regulaer"), FMath::IsNearlyEqual(Store.FindStats(Unit)->FastMoveSpeed, Fast, 0.01f));
+		// Handwerk waechst durch Tun bis zur naechsten Stufe
+		const int32 Before = Store.FindTraining(Unit)->CraftLevel;
+		for (int32 k = 0; k < 400 && Store.FindTraining(Unit)->CraftLevel == Before; ++k)
+		{
+			C.Units->AddCraftPoints(Unit, Training->Gain.PerHit);
+		}
+		TestEqual(TEXT("durch Treffer eine Stufe hoeher"), Store.FindTraining(Unit)->CraftLevel, Before + 1);
+		TestTrue(TEXT("treffsicherer"), Store.FindTraining(Unit)->Craft.Dispersion < 1.f);
+		// Scharfschuetzen beginnen mit Handwerk Elite (Daten)
+		const UMilUnitDefinition* Sniper = LoadObject<UMilUnitDefinition>(nullptr, TEXT("/Game/MilSim/Data/Units/DA_Unit_Sniper.DA_Unit_Sniper"));
+		TestTrue(TEXT("Scharfschuetze: Handwerk Elite"), Sniper && Sniper->StartCraftLevel == 4);
 		return true;
 	}));
 	ADD_LATENT_AUTOMATION_COMMAND(FEndPlayMapCommand());

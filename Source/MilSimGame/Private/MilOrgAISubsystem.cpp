@@ -1,4 +1,5 @@
 ﻿#include "MilEngineeringSubsystem.h"
+#include "MilTraining.h"
 #include "MilScenarioSubsystem.h"
 #include "MilOrgAISubsystem.h"
 #include "NavigationSystem.h"
@@ -67,7 +68,7 @@ float UMilOrgAISubsystem::ComputeOwnValue(TConstArrayView<FMilUnitId> Active, TC
 		}
 		if (const FMilUnitExperience* Experience = Store.FindExperience(Unit))
 		{
-			Soldier.ExperienceFactor = 1.f / FMath::Max(0.1f, Experience->Factors.Dispersion);
+			Soldier.ExperienceFactor = 1.f / FMath::Max(0.1f, Experience->Factors.Dispersion * Store.FindTraining(Unit)->Craft.Dispersion);	// Kapitel AU
 		}
 		if (const FMilUnitFatigue* Fatigue = Store.FindFatigue(Unit))
 		{
@@ -501,7 +502,7 @@ void UMilOrgAISubsystem::DecideFor(FMilOrgId Org, FMilOrgAIMemory& Memory, float
 		float Sum = 0.f;
 		for (const FMilUnitId Unit : Active)
 		{
-			Sum += 1.f / FMath::Max(0.1f, Store.FindExperience(Unit)->Factors.Dispersion);
+			Sum += 1.f / FMath::Max(0.1f, Store.FindExperience(Unit)->Factors.Dispersion * Store.FindTraining(Unit)->Craft.Dispersion);	// Kapitel AU
 		}
 		Perception.ExperienceFactor = Sum / Active.Num();
 	}

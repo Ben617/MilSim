@@ -37,6 +37,16 @@ public:
 	DECLARE_MULTICAST_DELEGATE_TwoParams(FMilExperienceEvent, FMilUnitId /*Unit*/, int32 /*NewLevel*/);
 	FMilExperienceEvent OnExperienceLevelUp;
 
+	// Kapitel AU: Ausbildung Handwerk und Koerper. Die Koerperstufe wirkt ueber die Werte der Einheit (Tempo,
+	// Erschoepfung) und wird bei einem Wechsel umgerechnet; das Handwerk ueber die Faktoren im Speicher.
+	const class UMilTrainingDefinition* GetTrainingDefinition() const;
+	void SetCraftLevel(FMilUnitId Id, int32 Level);
+	void SetPhysicalLevel(FMilUnitId Id, int32 Level);
+	bool AddCraftPoints(FMilUnitId Id, float Points);
+	FString GetCraftName(FMilUnitId Id, bool bShort = false) const;
+	FString GetPhysicalName(FMilUnitId Id, bool bShort = false) const;
+	FMilExperienceEvent OnCraftLevelUp;
+
 	// Aufgeben (N-M6): Soldat gilt als gefangen (nicht mehr handlungsfaehig, kein Ziel mehr)
 	void CaptureUnit(FMilUnitId Id);
 	// Zusatzwaffe zuweisen (E-M6; nullptr = ablegen), z. B. Ausruestung im Spiel bzw. in Tests
@@ -77,4 +87,9 @@ private:
 	// Erzeugte Einheitentypen (Asset-ID -> Definition), fuer Faehigkeiten und Anzeige
 	UPROPERTY(Transient) TMap<FPrimaryAssetId, TObjectPtr<const UMilUnitDefinition>> Definitions;
 	mutable bool bExperienceLoaded = false;
+	UPROPERTY(Transient)
+	mutable TObjectPtr<const class UMilTrainingDefinition> TrainingDefinition;
+	mutable bool bTrainingLoaded = false;
+	// Koerperfaktoren auf die Werte einer Einheit anwenden (Faktor bzw. Verhaeltnis neu/alt)
+	static void ScalePhysicalStats(FMilUnitStats& Stats, float Speed, float FatigueGain, float Recovery);
 };

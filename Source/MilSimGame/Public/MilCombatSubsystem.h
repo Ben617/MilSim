@@ -321,6 +321,8 @@ private:
 	TArray<float> PostureVisibility;
 	// Im Kampfschritt koennen Einheiten hinzukommen (aussteigende Besatzung): deren Index liegt hinter dem Feld
 	float PostureVisibilityOf(int32 Index) const;
+	// Kapitel AU: Handwerkspunkte fuer einen Schuss bzw. Treffer
+	void AddCraftForShot(int32 UnitIndex, bool bHit);
 	// Teildeckung (KA-M3): Deckungspunkt je Einheit, die an einer Deckung angekommen ist (Schutzrichtung,
 	// freier Anteil, Schussfeld), dazu ein Arbeitsfeld fuer die Trefferrechnung (Vorgabe 1 = voller Koerper)
 	TArray<FMilCoverPoint> CoverShields;

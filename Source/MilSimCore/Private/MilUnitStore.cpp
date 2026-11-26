@@ -28,6 +28,7 @@ FMilUnitId FMilUnitStore::Add(const FPrimaryAssetId& DefinitionId, const FMilUni
 	Postures.Add(MilSim::Posture::MakeInitial(Params.Posture.IsValid() ? Params.Posture : MilSimTags::Posture_Standing.GetTag()));
 	Morale.AddDefaulted();
 	Experience.AddDefaulted();
+	Training.AddDefaulted();
 	Secondary.AddDefaulted();
 	Fatigue.AddDefaulted();
 	FMilUnitCombat& UnitCombat = Combat.AddDefaulted_GetRef();
@@ -67,6 +68,7 @@ bool FMilUnitStore::Remove(FMilUnitId Id)
 	Combat.RemoveAtSwap(Index, EAllowShrinking::No);
 	Morale.RemoveAtSwap(Index, EAllowShrinking::No);
 	Experience.RemoveAtSwap(Index, EAllowShrinking::No);
+	Training.RemoveAtSwap(Index, EAllowShrinking::No);
 	Secondary.RemoveAtSwap(Index, EAllowShrinking::No);
 	Fatigue.RemoveAtSwap(Index, EAllowShrinking::No);
 	WeaponStats.RemoveAtSwap(Index, EAllowShrinking::No);
@@ -94,6 +96,7 @@ void FMilUnitStore::Reset()
 	Combat.Reset();
 	Morale.Reset();
 	Experience.Reset();
+	Training.Reset();
 	Secondary.Reset();
 	Fatigue.Reset();
 	WeaponStats.Reset();
@@ -128,6 +131,7 @@ void FMilUnitStore::RebuildAfterLoad()
 	Fit(Combat, TEXT("Combat"));
 	Fit(Morale, TEXT("Morale"));
 	Fit(Experience, TEXT("Experience"));
+	Fit(Training, TEXT("Training"));
 	Fit(Secondary, TEXT("Secondary"));
 	Fit(Fatigue, TEXT("Fatigue"));
 	Fit(WeaponStates, TEXT("WeaponStates"));
@@ -236,7 +240,7 @@ SIZE_T FMilUnitStore::GetAllocatedSize() const
 	SIZE_T Size = Identities.GetAllocatedSize() + Transforms.GetAllocatedSize() + PreviousTransforms.GetAllocatedSize()
 		+ Movements.GetAllocatedSize() + OrderStates.GetAllocatedSize() + Paths.GetAllocatedSize()
 		+ FormationSlots.GetAllocatedSize() + Health.GetAllocatedSize() + Postures.GetAllocatedSize()
-		+ Combat.GetAllocatedSize() + Morale.GetAllocatedSize() + Experience.GetAllocatedSize() + Secondary.GetAllocatedSize() + WeaponStates.GetAllocatedSize() + WeaponStats.GetAllocatedSize()
+		+ Combat.GetAllocatedSize() + Morale.GetAllocatedSize() + Experience.GetAllocatedSize() + Training.GetAllocatedSize() + Secondary.GetAllocatedSize() + WeaponStates.GetAllocatedSize() + WeaponStats.GetAllocatedSize()
 		+ Stats.GetAllocatedSize() + IdToIndex.GetAllocatedSize();
 	for (const FMilUnitPath& Path : Paths)
 	{
@@ -334,6 +338,18 @@ FMilUnitExperience* FMilUnitStore::FindExperienceMutable(FMilUnitId Id)
 {
 	const int32 Index = IndexOf(Id);
 	return Index != INDEX_NONE ? &Experience[Index] : nullptr;
+}
+
+const FMilUnitTraining* FMilUnitStore::FindTraining(FMilUnitId Id) const
+{
+	const int32 Index = IndexOf(Id);
+	return Index != INDEX_NONE ? &Training[Index] : nullptr;
+}
+
+FMilUnitTraining* FMilUnitStore::FindTrainingMutable(FMilUnitId Id)
+{
+	const int32 Index = IndexOf(Id);
+	return Index != INDEX_NONE ? &Training[Index] : nullptr;
 }
 
 const FMilUnitSecondary* FMilUnitStore::FindSecondary(FMilUnitId Id) const

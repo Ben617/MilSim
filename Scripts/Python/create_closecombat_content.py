@@ -46,11 +46,12 @@ def save(asset):
 
 # (Tag, Name, Kurz, Schwelle, Streuung, Reaktion, Unterdrueckung, Moralverlust, Erkennung, Nahkampf)
 LEVELS = [
-    ("Recruit", "Rekrut", "R", 0.0, 1.4, 1.5, 1.3, 1.3, 0.9, 0.7),
+    # Kapitel AU (2026-11-25): Streuung 1,0 - Treffsicherheit steht jetzt im Handwerk (create_training_content.py)
+    ("Recruit", "Rekrut", "R", 0.0, 1.0, 1.5, 1.3, 1.3, 0.9, 0.7),
     ("Regular", "Regulär", "G", 10.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0),
-    ("Experienced", "Erfahren", "E", 30.0, 0.85, 0.85, 0.85, 0.85, 1.03, 1.15),
-    ("Veteran", "Veteran", "V", 70.0, 0.7, 0.75, 0.7, 0.7, 1.06, 1.3),
-    ("Elite", "Elite", "X", 150.0, 0.6, 0.7, 0.6, 0.6, 1.1, 1.5),
+    ("Experienced", "Erfahren", "E", 30.0, 1.0, 0.85, 0.85, 0.85, 1.03, 1.15),
+    ("Veteran", "Veteran", "V", 70.0, 1.0, 0.75, 0.7, 0.7, 1.06, 1.3),
+    ("Elite", "Elite", "X", 150.0, 1.0, 0.7, 0.6, 0.6, 1.1, 1.5),
 ]
 
 

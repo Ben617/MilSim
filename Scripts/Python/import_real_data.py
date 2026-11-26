@@ -46,7 +46,7 @@ COLUMNS = {
     "ships": ["mass_t", "speed_kn", "range_km", "crew_complement", "sight_range_m", "length_m", "width_m", "height_m",
               "main_weapon", "main_ammo", "draft_m"],
     "soldiers": ["primary_weapon", "secondary_weapon", "magazines", "grenades", "helmet_class", "vest_class",
-                 "protection_weight_kg", "night_device"],
+                 "protection_weight_kg", "night_device", "craft_training", "physical_training"],
     # Gliederung je Nation: generische Gliederung mit ersetzten Typen ("alt=neu;alt=neu"), auch Unterverbaende
     # branch (optional): Truppengattung, wenn die generische Vorlage keine hat (sonst kein vollstaendiger Katalogeintrag)
     "organizations": ["replace", "short_name", "catalog", "branch"],
@@ -437,6 +437,11 @@ def apply_soldier(asset, row, info):
     if protection_set:
         stats.set_editor_property("protection", protection)
         asset.set_editor_property("stats", stats)
+    # Kapitel AU: Ausbildungsstufen 0..4 (Handwerk, Koerper); leer = von der Typvorlage geerbt
+    for key, prop, label in (("craft_training", "start_craft_level", "Handwerk"), ("physical_training", "start_physical_level", "Koerper")):
+        if num(row, key) is not None:
+            asset.set_editor_property(prop, int(max(0, min(4, num(row, key)))))
+            info.put(label, int(num(row, key)))
     # NA-M1: Nachtsichtgeraet (none / intensifier / thermal); leer = von der Typvorlage geerbt
     if text(row, "night_device"):
         devices = {"none": unreal.MilNightDevice.NONE, "intensifier": unreal.MilNightDevice.INTENSIFIER,

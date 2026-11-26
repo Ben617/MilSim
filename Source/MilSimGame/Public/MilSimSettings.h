@@ -56,6 +56,10 @@ public:
 	UPROPERTY(Config, EditAnywhere, Category = "Organization")
 	TSoftObjectPtr<class UMilExperienceDefinition> ExperienceDefinition;
 
+	// Kapitel AU: Ausbildungsstufen Handwerk und Koerper
+	UPROPERTY(Config, EditAnywhere, Category = "Organization")
+	TSoftObjectPtr<class UMilTrainingDefinition> TrainingDefinition;
+
 	// Kampfwert der Fuehrungs-KI (Kapitel KA, KA-M6), PLATZHALTER-Werte: Bewaffnung, Panzerung, Munition,
 	// Moral, Erfahrung, Erschoepfung, Deckung und Erhoehung. Ein Data Asset hat Vorrang, wenn eines gesetzt ist.
 	UPROPERTY(Config, EditAnywhere, Category = "Combat")

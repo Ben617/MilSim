@@ -1,6 +1,7 @@
 // Zusatzwaffen (Kapitel Ausruestung und Spezialisierung, E-M6): Panzerfaust (Hohlladung), Granatpistole (Splitter),
 // Signal- und Leuchtpistole, Sprengladung. Teil von UMilCombatSubsystem (gleiche Schrittdaten: Bases, Raster, Fahrzeugraster).
 #include "MilBattery.h"
+#include "MilTraining.h"
 #include "MilCombatSubsystem.h"
 #include "MilVehicleSystemsSubsystem.h"
 #include "MilCloseCombat.h"
@@ -110,7 +111,8 @@ bool UMilCombatSubsystem::OrderSecondary(int32 UnitIndex, const FVector& Locatio
 	else
 	{
 		Secondary.Phase = EMilSecondaryPhase::Aim;
-		Secondary.PhaseSeconds = P.ReadySeconds * Store.GetExperience()[UnitIndex].Factors.Reaction;
+		Secondary.PhaseSeconds = P.ReadySeconds * Store.GetExperience()[UnitIndex].Factors.Reaction
+			* Store.GetTraining()[UnitIndex].Craft.Handling;	// Kapitel AU
 	}
 	return true;
 }
@@ -400,7 +402,7 @@ bool UMilCombatSubsystem::FireSecondary(int32 UnitIndex)
 		: Secondary.TargetLocation;
 	const FMilUnitId Shooter = Store.GetIdentities()[UnitIndex].Id;
 	const FGameplayTag Faction = Store.GetIdentities()[UnitIndex].Faction;
-	if (!LaunchShell(Muzzle, Aim, *Secondary.Weapon, Store.GetExperience()[UnitIndex].Factors.Dispersion, Store.GetCombatMutable()[UnitIndex].RandomSeed, Shooter, Faction))
+	if (!LaunchShell(Muzzle, Aim, *Secondary.Weapon, Store.GetExperience()[UnitIndex].Factors.Dispersion * Store.GetTraining()[UnitIndex].Craft.Dispersion, Store.GetCombatMutable()[UnitIndex].RandomSeed, Shooter, Faction))
 	{
 		return false; // ausser Reichweite
 	}
@@ -541,7 +543,8 @@ void UMilCombatSubsystem::UpdateMortar(int32 UnitIndex, float StepSeconds)
 	const FMilUnitId Shooter = Store.GetIdentities()[UnitIndex].Id;
 	const FGameplayTag Faction = Store.GetIdentities()[UnitIndex].Faction;
 	const FVector Muzzle = Store.GetTransforms()[UnitIndex].Location + FVector(0.f, 0.f, 80.f);
-	const float Dispersion = MissionDispersion(Mission, P, Faction) * Store.GetExperience()[UnitIndex].Factors.Dispersion;
+	const float Dispersion = MissionDispersion(Mission, P, Faction) * Store.GetExperience()[UnitIndex].Factors.Dispersion
+		* Store.GetTraining()[UnitIndex].Craft.Dispersion;	// Kapitel AU
 	if (!LaunchShell(Muzzle, Mission.Target, *Secondary.Weapon, Dispersion, Store.GetCombatMutable()[UnitIndex].RandomSeed, Shooter, Faction, FMilVehicleId(), Mission.bSmoke))
 	{
 		Mission.RoundsLeft = 0; // ausser Reichweite

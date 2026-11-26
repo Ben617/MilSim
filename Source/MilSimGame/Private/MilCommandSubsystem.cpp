@@ -1,4 +1,5 @@
 #include "MilCommandSubsystem.h"
+#include "MilTraining.h"
 #include "MilWorldSubsystem.h"
 #include "MilTacticalProfile.h"
 #include "MilVehicleDefinition.h"
@@ -2613,7 +2614,8 @@ void UMilCommandSubsystem::ExecuteReload(TConstArrayView<FMilUnitId> Units)
 	{
 		if (MilSim::Weapons::StartReload(*Store.FindWeaponStateMutable(Unit), *Store.FindWeaponStats(Unit)))
 		{
-			Store.FindWeaponStateMutable(Unit)->ReloadRemaining *= Store.FindExperience(Unit)->Factors.Reaction; // Erfahrung (N-M2)
+			Store.FindWeaponStateMutable(Unit)->ReloadRemaining *= Store.FindExperience(Unit)->Factors.Reaction // Erfahrung (N-M2)
+				* Store.FindTraining(Unit)->Craft.Reload;	// Handwerk (Kapitel AU)
 			++Started;
 		}
 	}

@@ -1,4 +1,5 @@
 #include "MilCombatSubsystem.h"
+#include "MilTraining.h"
 #include "MilScenarioSubsystem.h"
 #include "MilBallisticShell.h"
 #include "MilTacticalProfile.h"
@@ -112,7 +113,8 @@ void UMilCombatSubsystem::SimulateStep(float StepSeconds, const FMilSpatialGrid&
 			MilSim::Weapons::Tick(Weapons[i], WeaponStats[i], StepSeconds);
 			if (!bWasReloading && Weapons[i].IsReloading())
 			{
-				Weapons[i].ReloadRemaining *= Store.GetExperience()[i].Factors.Reaction; // Nachladen nach Erfahrung (N-M2)
+				Weapons[i].ReloadRemaining *= Store.GetExperience()[i].Factors.Reaction // Nachladen nach Erfahrung (N-M2)
+					* Store.GetTraining()[i].Craft.Reload;	// und Handwerk (Kapitel AU)
 			}
 		}
 	}
@@ -166,6 +168,16 @@ void UMilCombatSubsystem::SimulateStep(float StepSeconds, const FMilSpatialGrid&
 	MILSIM_PROFILE_COUNT(Profiler, TargetSearches, NumTargetSearches);
 	MILSIM_PROFILE_COUNT(Profiler, TargetSearchesDeferred, NumTargetSearchesDeferred);
 	NumLineOfSightTraces = NumShotTraces = NumTargetSearches = NumTargetSearchesDeferred = 0;
+}
+
+void UMilCombatSubsystem::AddCraftForShot(int32 UnitIndex, bool bHit)
+{
+	const UMilTrainingDefinition* Training = UnitSubsystem->GetTrainingDefinition();
+	const FMilUnitStore& Store = UnitSubsystem->GetStore();
+	if (Training && Store.GetIdentities().IsValidIndex(UnitIndex))
+	{
+		UnitSubsystem->AddCraftPoints(Store.GetIdentities()[UnitIndex].Id, bHit ? Training->Gain.PerHit : Training->Gain.PerShot);
+	}
 }
 
 float UMilCombatSubsystem::PostureVisibilityOf(int32 Index) const
@@ -958,12 +970,14 @@ void UMilCombatSubsystem::ResolveShot(int32 Shooter, const FVector& Aim, const F
 	const FGameplayTag Faction = Store.GetIdentities()[Shooter].Faction;
 	FMilUnitCombat& UnitCombat = Store.GetCombatMutable()[Shooter];
 	Stats.FindOrAdd(Faction).ShotsFired++;
+	AddCraftForShot(Shooter, false);	// Kapitel AU: Handwerk waechst durch Schiessen
 
 	// Streuung: Waffe x Haltung x Bewegung x Verwundung
 	float Dispersion = Weapon.DispersionDegrees
 		* MilSim::Posture::FindModifiers(Store.GetStats()[Shooter], Store.GetPostures()[Shooter].Current).DispersionFactor
 		* MilSim::Morale::DispersionMultiplier(Store.GetMorale()[Shooter], Store.GetStats()[Shooter].Morale) // Unterdrueckung (P4-M6)
-		* Store.GetExperience()[Shooter].Factors.Dispersion // Treffsicherheit nach Erfahrung (N-M2)
+		* Store.GetExperience()[Shooter].Factors.Dispersion // Erfahrung (N-M2; seit Kapitel AU in den Daten 1,0)
+		* Store.GetTraining()[Shooter].Craft.Dispersion // Treffsicherheit nach Handwerk (Kapitel AU)
 		* MilSim::Fatigue::DispersionFactor(Store.GetFatigue()[Shooter], Store.GetStats()[Shooter].Fatigue); // UT-M4
 	if (Store.GetMovements()[Shooter].Velocity.Size2D() > 10.f)
 	{
@@ -1296,7 +1310,8 @@ void UMilCombatSubsystem::UpdateStations(float StepSeconds, const FMilSpatialGri
 					continue;
 				}
 				const FMilSecondaryWeaponParams& P = StationDef.Weapon->Secondary;
-				const float Dispersion = MissionDispersion(Mission, P, Faction) * Store.GetExperience()[GunnerIndex].Factors.Dispersion;
+				const float Dispersion = MissionDispersion(Mission, P, Faction) * Store.GetExperience()[GunnerIndex].Factors.Dispersion
+					* Store.GetTraining()[GunnerIndex].Craft.Dispersion;	// Kapitel AU
 				if (!LaunchShell(Muzzle, Mission.Target, *StationDef.Weapon, Dispersion, Station.RandomSeed, Store.GetIdentities()[GunnerIndex].Id, Faction, Identity.Id, Mission.bSmoke))
 				{
 					Mission.RoundsLeft = 0;
@@ -1635,6 +1650,7 @@ bool UMilCombatSubsystem::TraceAndHit(const FVector& Origin, const FVector& Dire
 		{
 			UnitSubsystem->AddExperience(Store.GetIdentities()[ExcludeIndex].Id, Experience->Gain.PerHit);
 		}
+		AddCraftForShot(ExcludeIndex, true);	// Kapitel AU
 	}
 	// Trefferzone/Schutz (E-M2), Stellung (ENG-M1); Deckungssektor der Stellung (S-M6): Feuer von hinten trifft ungedeckt
 	const float StructureFactor = EngineeringSubsystem->DamageFactor(Hit.Index, MilSim::Structure::ThreatFor(WeaponClass, false),
@@ -1808,7 +1824,8 @@ bool UMilCombatSubsystem::ThrowGrenade(int32 ThrowerIndex, const FVector& Target
 	}
 	// Wurfstreuung (reproduzierbar je Einheit) nach Weite und Erfahrung
 	FRandomStream Random(Combat.RandomSeed);
-	const float Deviation = Distance / 100.f * Params.DeviationPerMeter * Store.GetExperience()[ThrowerIndex].Factors.Dispersion;
+	const float Deviation = Distance / 100.f * Params.DeviationPerMeter * Store.GetExperience()[ThrowerIndex].Factors.Dispersion
+		* Store.GetTraining()[ThrowerIndex].Craft.Dispersion;	// Kapitel AU
 	const float Angle = Random.FRandRange(0.f, 2.f * UE_PI);
 	const float Radius = Deviation * Random.FRand();
 	Combat.RandomSeed = Random.GetCurrentSeed();
@@ -2215,9 +2232,9 @@ int32 UMilCombatSubsystem::ResolveCloseCombat(int32 i, int32 j, int32 Attackers,
 	{
 		const FMilUnitMorale& AttackerMorale = Store.GetMorale()[i];
 		const FMilUnitMorale& DefenderMorale = Store.GetMorale()[j];
-		const float Base = MilSim::CloseCombat::Strength(Store.GetExperience()[i].Factors.CloseCombat, AttackerMorale.Morale, AttackerMorale.Suppression, PostureFactor(i));
+		const float Base = MilSim::CloseCombat::Strength(Store.GetExperience()[i].Factors.CloseCombat * Store.GetTraining()[i].Physical.CloseCombat, AttackerMorale.Morale, AttackerMorale.Suppression, PostureFactor(i));
 		const float Attacker = MilSim::CloseCombat::AttackerStrength(Params, Base, bFlank, FMath::Max(1, Attackers));
-		const float Defender = DefenderFactor * MilSim::CloseCombat::Strength(Store.GetExperience()[j].Factors.CloseCombat, DefenderMorale.Morale, DefenderMorale.Suppression, PostureFactor(j));
+		const float Defender = DefenderFactor * MilSim::CloseCombat::Strength(Store.GetExperience()[j].Factors.CloseCombat * Store.GetTraining()[j].Physical.CloseCombat, DefenderMorale.Morale, DefenderMorale.Suppression, PostureFactor(j));
 		FRandomStream Random(Combat.RandomSeed);
 		const EMilCloseCombatOutcome Outcome = MilSim::CloseCombat::Resolve(Attacker, Defender, Random);
 		Combat.RandomSeed = Random.GetCurrentSeed();

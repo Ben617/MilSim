@@ -1,4 +1,5 @@
 #include "MilEngineeringSubsystem.h"
+#include "MilTraining.h"
 #include "MilTerrainActor.h"
 #include "MilCoverBuild.h"
 #include "MilSaveGame.h"
@@ -2573,9 +2574,14 @@ void UMilEngineeringSubsystem::UpdateConstruction()
 			{
 				continue;
 			}
-			Rate += UnitSubsystem->HasAnyAbility(Unit, Fortify) ? BuildRateFortify : 1.f;
+			// Kapitel AU: Arbeitsleistung nach Handwerk; Bauen bildet aus
+			Rate += (UnitSubsystem->HasAnyAbility(Unit, Fortify) ? BuildRateFortify : 1.f) * Store.GetTraining()[i].Craft.BuildSpeed;
 			++OnSite;
 			WorkersOnSite.Add(Unit);
+			if (const UMilTrainingDefinition* Training = UnitSubsystem->GetTrainingDefinition())
+			{
+				UnitSubsystem->AddCraftPoints(Unit, Training->Gain.PerBuildSecond * UpdateSeconds);
+			}
 		}
 		Task.WorkersOnSite = OnSite;
 		if (Rate <= 0.f)
@@ -5087,7 +5093,7 @@ bool UMilEngineeringSubsystem::StepRoomClearing(FClearTask& Task, const TArray<i
 			float Sum = 0.f;
 			for (const int32 i : Side)
 			{
-				Sum += 1.f / FMath::Max(0.2f, Store.GetExperience()[i].Factors.Dispersion);
+				Sum += 1.f / FMath::Max(0.2f, Store.GetExperience()[i].Factors.Dispersion * Store.GetTraining()[i].Craft.Dispersion);	// Kapitel AU
 			}
 			return Side.IsEmpty() ? 1.f : Sum / Side.Num();
 		};

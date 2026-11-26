@@ -123,6 +123,12 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Unit")
 	int32 StartExperienceLevel = -1;
 
+	// Kapitel AU: Ausbildungsstufen beim Erzeugen (Index in UMilTrainingDefinition; -1 = Vorgabe der Definition)
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Unit")
+	int32 StartCraftLevel = -1;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Unit")
+	int32 StartPhysicalLevel = -1;
+
 	// Handgranaten je Soldat (N-M4)
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Unit", meta = (ClampMin = "0"))
 	int32 GrenadeCount = 2;
