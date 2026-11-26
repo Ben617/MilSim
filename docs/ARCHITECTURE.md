@@ -1821,6 +1821,18 @@ Teile und unbekannter Schlüssel liefern `false`, damit der einfache Platzhalter
   Persistenz-/Overlaybudgets ab. Fronten bleiben freie Linien durch Verwaltungsregionen, niemals Hex- oder
   Polygonkacheln.
 
+## WK8-M1 – Freies-Spiel-Vertrag (2026-11-26)
+
+- `FMilFreePlayScenarioPackage` ist eine reine Definitionsebene über den bestehenden WK2–WK7-Paketen. Jede
+  Bindung enthält Paket-ID und Revision; Szenarien referenzieren ausschließlich stabile Akteur-, Regions- und
+  Infrastruktur-IDs.
+- `FMilFreePlaySessionContract` liegt als laufender Zustand in `FMilWorldMapSession`. Definition und Zustand
+  werden nicht vermischt: Schwierigkeit und Siegbedingungen stammen aus dem Paket, die konkrete Auswahl und der
+  Seed aus der Session.
+- Format 17 ergänzt den Vertrag additiv. Die 16→17-Migration setzt ausschließlich den leeren
+  `LegacySandbox`-Standard und erfindet keine Benutzerentscheidung.
+- Das Freies-Spiel-Paket bleibt JSON und benötigt weder `UWorld` noch taktische Binärassets.
+
 ## GS-M6 – Atomarer End-to-End-Rücklauf (2026-11-26)
 
 - `MilSimWorldMap` bleibt unabhängig von `MilSimGame`. `SMilWorldMenu` im Spielmodul reicht Start- und

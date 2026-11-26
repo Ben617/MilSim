@@ -4,6 +4,7 @@
 #include "MilStrategicLogistics.h"
 #include "MilStrategicPolitics.h"
 #include "MilStrategicOperations.h"
+#include "MilStrategicFreePlay.h"
 #include "MilWorldMapData.h"
 #include "MilStrategicSimulation.generated.h"
 
@@ -393,7 +394,7 @@ struct MILSIMWORLDMAP_API FMilWorldMapSession
 {
 	GENERATED_BODY()
 
-	static constexpr int32 LatestFormatVersion = 16;
+	static constexpr int32 LatestFormatVersion = 17;
 
 	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") int32 FormatVersion = LatestFormatVersion;
 	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FName MapPackageId;
@@ -410,6 +411,7 @@ struct MILSIMWORLDMAP_API FMilWorldMapSession
 	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FString OperationsPackageRevision;
 	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FDateTime CurrentTime;
 	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") bool bPaused = false;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FMilFreePlaySessionContract FreePlay;
 	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") TArray<FMilFrontLine> FrontLines;
 	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") TArray<FMilStrategicFrontSection> FrontSections;
 	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") TArray<FMilStrategicFrontSectionRevision> FrontSectionRevisions;

@@ -521,6 +521,13 @@ externen Berichtimport. Offene Pakete und abgeschlossene Rückläufe bestehen Sa
 25-Berichte-Roundtrip benötigt 179,89 ms bei 0,999 MB, die Overlay-Ableitung 1,029 ms. WK7 / Version 0.5.6
 ist abgeschlossen; als Nächstes wird WK8 konzipiert.
 
+**Konzept und Umsetzung 2026-11-26:** WK8 „Freies Spiel und regionaler Sandbox-Abschluss“ ist als WK8-M1 bis
+WK8-M8 in `docs/CONCEPT_WORLDMAP8.md` festgelegt. **WK8-M1** ist umgesetzt: ein versioniertes, textbasiertes
+Szenariopaket bindet WK2–WK7 und definiert spielbare Akteure, Schwierigkeit, Zeitraum und Siegbedingungen.
+Sessionformat 17 persistiert die konkrete Auswahl; Format 16 migriert ohne erfundenen Spielerzustand zur
+Legacy-Sandbox. Build, 1/1 WK8- und 67/67 Weltkartentests sind grün. Als Nächstes folgt WK8-M2 „Neues Spiel und
+Akteurswahl“.
+
 Die vollständige Vorgabe samt Einordnung des heutigen Standes steht in `docs/VISION_LONGTERM.md`. Die dortigen
 Grundsätze (dauerhafte IDs über alle Ebenen, ein Zustand in mehreren Auflösungen, datengetrieben ohne Sonderwerte im
 Kerncode, See/Luft außerhalb des Gefechtsraums aggregiert, gekennzeichnete Platzhalter) gelten **ab sofort** für

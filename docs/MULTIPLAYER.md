@@ -190,6 +190,15 @@ späteren serverautoritativen Multiplayer ermöglichen und welche Systeme dafür
 - Save/Load und Retry nutzen stabile Paket-, Bericht- und Vorgangs-IDs. Offene Pakete bleiben wiederaufnehmbar,
   angewendete Berichte werden durch die append-only Anwendungshistorie dedupliziert.
 
+## WK8-M1 Freies-Spiel-Vertrag (2026-11-26)
+
+- Der autoritative Server wählt und signiert später Szenario, Session-ID, Spielerakteur, Schwierigkeit und Seed.
+  Clients dürfen diese Werte beim Beitritt anfordern, aber nicht nach Sitzungsbeginn verändern.
+- Paket-ID und Revision binden alle Szenarioregeln. Der persistierte Seed und stabile IDs bilden die Grundlage
+  für reproduzierbare Serverentscheidungen und Worker-Retries.
+- Legacy-Sessions werden nicht automatisch zu laufenden Freien Spielen; dadurch entstehen bei Migration weder
+  Eigentümerschaft noch Spielerrechte aus fehlenden Daten.
+
 ## GS-M6 Atomarer End-to-End-Rücklauf (2026-11-26)
 
 - Der spätere autoritative Server übernimmt die Rolle des heutigen Spielinstanz-/Weltkarten-Delegates. Ein

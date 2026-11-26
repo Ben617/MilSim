@@ -336,6 +336,7 @@ void FMilWorldMapSession::Initialize(const FMilWorldMapDocument& Map, int32 Form
 	PoliticsPackageRevision.Reset();
 	CurrentTime = FDateTime(2022, 1, 1, 6, 0);
 	bPaused = false;
+	FreePlay = FMilFreePlaySessionContract();
 	FrontLines = Map.FrontLines;
 	TerritorialClaims = Map.TerritorialClaims;
 	ControlAreas = Map.ControlAreas;
@@ -863,6 +864,7 @@ bool FMilWorldMapSession::AddFictionalTrainingOverlay(const FMilWorldMapDocument
 bool FMilWorldMapSession::Validate(const FMilWorldMapDocument& Map, TArray<FString>& OutErrors) const
 {
 	OutErrors.Reset();
+	FreePlay.ValidateBasic(OutErrors);
 	if (MapPackageId != Map.PackageId || MapPackageRevision != Map.PackageRevision)
 	{
 		OutErrors.Add(TEXT("Session verweist auf ein anderes Weltkartenpaket oder eine andere Revision"));
@@ -975,6 +977,16 @@ bool FMilWorldMapSession::Validate(const FMilWorldMapDocument& Map, const FMilSt
 	{
 		if (!ActorIds.Contains(Actor.Id))
 			OutErrors.Add(FString::Printf(TEXT("Session besitzt keinen Zustand fuer Akteur %s"), *Actor.Id.ToString()));
+	}
+	if (FreePlay.bEnabled)
+	{
+		const FMilStrategicActorDefinition* PlayerActor = Forces.FindActor(FreePlay.PlayerActorId);
+		const FMilStrategicActorState* PlayerState = FindActorState(FreePlay.PlayerActorId);
+		if (!PlayerActor || !PlayerActor->bPlayable || !PlayerState
+			|| PlayerState->ControlMode != EMilStrategicControlMode::Human)
+		{
+			OutErrors.Add(TEXT("Freies-Spiel-Spielerakteur ist nicht spielbar oder nicht menschlich gesteuert"));
+		}
 	}
 	for (const FMilStrategicFormation& Formation : Formations)
 	{
@@ -2435,6 +2447,12 @@ bool FMilWorldMapSession::MigrateToLatest(const FMilWorldMapDocument& Map,
 			OperationsPackageId = Operations->PackageId;
 			OperationsPackageRevision = Operations->PackageRevision;
 		}
+	}
+	if (FormatVersion <= 16)
+	{
+		// WK8-M1: Alte Sessions bleiben beobachtbare Legacy-Sandboxes. Eine Migration darf weder Spielerakteur,
+		// Schwierigkeit noch Siegbedingungen erfinden; nur ein bewusst gestartetes Freies Spiel aktiviert den Vertrag.
+		FreePlay = FMilFreePlaySessionContract();
 	}
 	FormatVersion = LatestFormatVersion;
 	return true;

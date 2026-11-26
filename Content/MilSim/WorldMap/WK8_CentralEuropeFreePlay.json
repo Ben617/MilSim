@@ -1,0 +1,103 @@
+{
+  "formatVersion": 1,
+  "packageId": "freeplay-package:central-europe-pilot",
+  "packageRevision": "wk8-m1-regional-contract-v1",
+  "mapPackageId": "package:central-europe-pilot",
+  "mapPackageRevision": "wk2-m5-natural-earth-ca96624a-tol-0.015",
+  "forcePackageId": "force-package:central-europe-pilot",
+  "forcePackageRevision": "wk3-m7-regional-5df2e2f44b4b",
+  "politicsPackageId": "politics-package:central-europe-pilot",
+  "politicsPackageRevision": "wk4-m1-b1ccca77b48b",
+  "logisticsPackageId": "logistics-package:central-europe-pilot",
+  "logisticsPackageRevision": "wk5-m1-42f22e1a624f",
+  "unitValuesPackageId": "unit-values-package:central-europe-pilot",
+  "unitValuesPackageRevision": "wk6-m8-4d3b87e6a219",
+  "operationsPackageId": "operations-package:central-europe-pilot",
+  "operationsPackageRevision": "wk7-m8-regional-slice-7a31d9e4",
+  "difficulties": [
+    {
+      "id": "difficulty:easy",
+      "displayName": "Leicht",
+      "aiPlanningMultiplier": 0.75,
+      "playerSupplyMultiplier": 1.25
+    },
+    {
+      "id": "difficulty:normal",
+      "displayName": "Normal",
+      "aiPlanningMultiplier": 1.0,
+      "playerSupplyMultiplier": 1.0
+    },
+    {
+      "id": "difficulty:hard",
+      "displayName": "Schwer",
+      "aiPlanningMultiplier": 1.25,
+      "playerSupplyMultiplier": 0.8
+    }
+  ],
+  "scenarios": [
+    {
+      "id": "scenario:regional-exercise-2022",
+      "displayName": "Regionale Übung 2022",
+      "description": "Fiktiver regionaler Konflikt zum Prüfen des zusammenhängenden strategischen Freien Spiels.",
+      "startsAt": "2022-01-01T06:00:00.000Z",
+      "endsAt": "2022-01-31T06:00:00.000Z",
+      "playableActorIds": [
+        "actor:exercise:blue",
+        "actor:exercise:red"
+      ],
+      "defaultPlayerActorId": "actor:exercise:blue",
+      "difficultyIds": [
+        "difficulty:easy",
+        "difficulty:normal",
+        "difficulty:hard"
+      ],
+      "defaultDifficultyId": "difficulty:normal",
+      "victoryConditions": [
+        {
+          "id": "victory:blue:control-de",
+          "type": "ControlRegions",
+          "beneficiaryActorId": "actor:exercise:blue",
+          "targetActorId": "actor:exercise:red",
+          "targetIds": [
+            "region:de"
+          ],
+          "threshold": 0.6,
+          "bRequired": true,
+          "description": "Blau kontrolliert mindestens 60 Prozent des Übungsraums Deutschland."
+        },
+        {
+          "id": "victory:red:control-de",
+          "type": "ControlRegions",
+          "beneficiaryActorId": "actor:exercise:red",
+          "targetActorId": "actor:exercise:blue",
+          "targetIds": [
+            "region:de"
+          ],
+          "threshold": 0.6,
+          "bRequired": true,
+          "description": "Rot kontrolliert mindestens 60 Prozent des Übungsraums Deutschland."
+        },
+        {
+          "id": "victory:blue:survive",
+          "type": "SurviveUntil",
+          "beneficiaryActorId": "actor:exercise:blue",
+          "targetActorId": "",
+          "targetIds": [],
+          "threshold": 1.0,
+          "bRequired": false,
+          "description": "Blau bleibt bis zum Ende des Szenariozeitraums handlungsfähig."
+        },
+        {
+          "id": "victory:red:survive",
+          "type": "SurviveUntil",
+          "beneficiaryActorId": "actor:exercise:red",
+          "targetActorId": "",
+          "targetIds": [],
+          "threshold": 1.0,
+          "bRequired": false,
+          "description": "Rot bleibt bis zum Ende des Szenariozeitraums handlungsfähig."
+        }
+      ]
+    }
+  ]
+}

@@ -484,6 +484,17 @@ Regression besteht mit 511/511 `MilSim.`-Tests (277 ohne und 234 mit erwarteten 
 0 nicht ausgeführt; 2026-11-26). Ein erster Lauf überschritt unter konkurrierender Editorlast einmalig das
 bestehende WK5-Roundtripbudget (1054 ms statt 1000 ms); isoliert 922 ms, vollständiger Wiederholungslauf 700 ms.
 
+**WK8-M1 abgeschlossen 2026-11-26 – Freies-Spiel-Vertrag und Sessionmigration:**
+`FMilFreePlayScenarioPackage` bindet alle WK2–WK7-Pakete revisionssicher und definiert Szenarien, spielbare
+Akteure, drei Schwierigkeitsstufen, Zeitraum und Siegbedingungen. Der aktive
+`FMilFreePlaySessionContract` persistiert Session-/Szenario-ID, Spielerakteur, Schwierigkeit und Seed in
+Sessionformat 17. Format 16 bleibt nach Migration ausdrücklich eine Legacy-Sandbox und erhält keine erfundene
+Spielerauswahl. Das erste fiktive Paket liegt als `WK8_CentralEuropeFreePlay.json` vor. Editor-Build und 1/1
+WK8-Test sowie 67/67 Weltkartentests sind grün. Die vollständige Suite bestand 511/512; nur das bestehende
+WK3-Interaktivitätsbudget überschritt unter dem langen Lauf einmalig 2788 ms, isoliert bestand derselbe Test in
+0,009 s. Keine fachlichen Fehler, keine Binärassets geändert. Nächster Schritt: WK8-M2 – Neues Spiel und
+Akteurswahl.
+
 **Zusammenführung (2026-11-19):** Branch `zusammenfuehrung` = `korrekturen-ortschaft-wasser` + `weltkarte` (bis
 WK7-M8). Konflikte nur in `MilSimGame.Build.cs`, `MilSimTests.Build.cs` (Modullisten vereinigt), `ARCHITECTURE.md`,
 `PERFORMANCE.md` (beide Abschnitte behalten); doppelter Abschnitt `ProjectPackagingSettings` in `DefaultGame.ini`

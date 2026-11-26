@@ -567,3 +567,12 @@ Grund und Hinweise für spätere Merges mit Claude oder anderen Branches.
 - **Merge-Hinweis:** `MilStrategicBattleRequest`, `SMilWorldMap`, `SMilWorldMenu` und `SMilShell` gemeinsam
   übernehmen; sonst fehlen entweder atomare Anwendung oder Spielinstanz-Delegates. Keine Dateien aus `Saved`,
   keine `.uasset`- und keine `.umap`-Datei übernehmen.
+
+## 2026-11-26 – WK8-M1, Branch `weltkarte`
+
+- **Binärdateien verändert:** keine.
+- **Warum:** Freies-Spiel-Vertrag, Szenariopaket, Sessionformat-17-Migration, Test und Dokumentation bestehen
+  ausschließlich aus C++-, JSON- und Markdown-Dateien.
+- **Merge-Hinweis:** `MilStrategicFreePlay`, das neue Sessionfeld samt 16→17-Migration und
+  `WK8_CentralEuropeFreePlay.json` gemeinsam übernehmen. Keine Dateien aus `Saved`, keine `.uasset`- und keine
+  `.umap`-Datei auswählen.
