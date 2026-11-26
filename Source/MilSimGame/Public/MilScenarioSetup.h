@@ -128,6 +128,14 @@ struct MILSIMGAME_API FMilScenarioForce
 	// nur mit Count = 1 sinnvoll
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Scenario")
 	FName OriginId;
+
+	// Kapitel AU im Menue (2026-11-26): Ausbildungsstufen fuer alle Soldaten dieser Kraft (Index in
+	// UMilTrainingDefinition::CraftLevels bzw. PhysicalLevels); -1 = Vorgabe der Einheitendefinition
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Scenario", meta = (ClampMin = "-1"))
+	int32 CraftLevel = -1;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Scenario", meta = (ClampMin = "-1"))
+	int32 PhysicalLevel = -1;
 };
 
 // Kapitel KE (KE-M5): vorbereitete Stellungen im eigenen Aufstellungsraum (MilSim::Prepared::Generate)
@@ -344,6 +352,13 @@ namespace MilSim::Scenario
 	// hat - und der Spieler ohne KI-Auftrag, wenn die Gegenseite verteidigt. Eine Stelle fuer Menue und
 	// Strategie-Subsystem, damit sie nicht auseinanderlaufen.
 	MILSIMGAME_API EMilStrategyRole StrategyRole(const FMilScenarioSetup& Setup, int32 Side);
+
+	// Ausbildungsstufe einer Kraft im Menue (Kapitel AU): naechste Wahl im Umlauf Vorgabe -> 0 .. NumLevels-1 -> Vorgabe
+	MILSIMGAME_API int32 NextTrainingLevel(int32 Level, int32 NumLevels);
+	// Beschriftung der Schaltflaeche, z. B. "Hw: Vorgabe" oder "Hw: Elite"; bCraft = Handwerk, sonst Koerper
+	MILSIMGAME_API FString TrainingLabel(int32 Level, bool bCraft);
+	// Anzahl der Stufen der Ausbildungsdefinition aus den Projekteinstellungen (0 = keine Definition)
+	MILSIMGAME_API int32 NumTrainingLevels(bool bCraft);
 
 	// JSON (FJsonObjectConverter): Aufstellung bzw. eigene Gliederung speichern/laden
 	MILSIMGAME_API bool ToJson(const FMilScenarioSetup& Setup, FString& OutJson);

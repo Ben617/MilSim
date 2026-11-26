@@ -123,6 +123,7 @@ bool UMilScenarioSubsystem::BuildScenario(const FMilScenarioSetup& InSetup, cons
 		// Templates (Anzahl ausgerollt) und Platzbedarf; Reihenfolge nach Gattung (F1-M6): Kampftruppen vorn, Versorgung hinten
 		TArray<const UMilOrgTemplate*> Templates;
 		TArray<bool> Mounted;
+		TArray<FIntPoint> TrainingLevels;	// Kapitel AU im Menue: (Handwerk, Koerper), -1 = Vorgabe
 		TArray<FName> OriginIds;	// Kapitel GS: Herkunft auf der Weltkarte
 		TArray<FVector2D> Footprints;
 		TArray<FGameplayTag> Formations;
@@ -200,6 +201,7 @@ bool UMilScenarioSubsystem::BuildScenario(const FMilScenarioSetup& InSetup, cons
 			{
 				Templates.Add(Template);
 				Mounted.Add(Force->bMounted);
+				TrainingLevels.Add(FIntPoint(Force->CraftLevel, Force->PhysicalLevel));
 				OriginIds.Add(k == 0 ? Force->OriginId : NAME_None);
 				Footprints.Add(Footprint);
 				Formations.Add(Formation);
@@ -250,6 +252,26 @@ bool UMilScenarioSubsystem::BuildScenario(const FMilScenarioSetup& InSetup, cons
 			if (Mounted[k] && Crew)
 			{
 				Crew->MountImmediately(Org);
+			}
+			// Kapitel AU im Menue: gewaehlte Ausbildungsstufen fuer alle Soldaten der Kraft
+			if (TrainingLevels[k].X >= 0 || TrainingLevels[k].Y >= 0)
+			{
+				if (UMilUnitSubsystem* UnitSubsystem = World->GetSubsystem<UMilUnitSubsystem>())
+				{
+					TArray<FMilUnitId> Units;
+					Orgs->GetModel().CollectUnitsRecursive(Org, Units);
+					for (const FMilUnitId Unit : Units)
+					{
+						if (TrainingLevels[k].X >= 0)
+						{
+							UnitSubsystem->SetCraftLevel(Unit, TrainingLevels[k].X);
+						}
+						if (TrainingLevels[k].Y >= 0)
+						{
+							UnitSubsystem->SetPhysicalLevel(Unit, TrainingLevels[k].Y);
+						}
+					}
+				}
 			}
 			// Jede Einheit und jedes Fahrzeug auf die Gelaendehoehe setzen (die Formation verteilt sie in der Ebene)
 			if (const UMilWorldSubsystem* Heights = World->GetSubsystem<UMilWorldSubsystem>(); Heights && Heights->HasRelief())

@@ -7,6 +7,7 @@
 #include "MilOrganizationModel.h"
 #include "MilOrgTemplate.h"
 #include "MilSimSettings.h"
+#include "MilTraining.h"
 #include "MilVehicleDefinition.h"
 
 FMilScenarioSetup FMilScenarioSetup::MakeDefault(const FString& MapInfoPath)
@@ -22,6 +23,41 @@ FMilScenarioSetup FMilScenarioSetup::MakeDefault(const FString& MapInfoPath)
 
 namespace MilSim::Scenario
 {
+	int32 NextTrainingLevel(int32 Level, int32 NumLevels)
+	{
+		if (NumLevels <= 0)
+		{
+			return -1;
+		}
+		return Level + 1 >= NumLevels ? -1 : FMath::Max(Level + 1, 0);
+	}
+
+	int32 NumTrainingLevels(bool bCraft)
+	{
+		const UMilTrainingDefinition* Training = GetDefault<UMilSimSettings>()->TrainingDefinition.LoadSynchronous();
+		return Training ? (bCraft ? Training->CraftLevels.Num() : Training->PhysicalLevels.Num()) : 0;
+	}
+
+	FString TrainingLabel(int32 Level, bool bCraft)
+	{
+		const TCHAR* Prefix = bCraft ? TEXT("Hw") : TEXT("Kp");
+		const UMilTrainingDefinition* Training = Level >= 0 ? GetDefault<UMilSimSettings>()->TrainingDefinition.LoadSynchronous() : nullptr;
+		FString Name;
+		if (Training && bCraft && Training->CraftLevels.IsValidIndex(Level))
+		{
+			Name = Training->CraftLevels[Level].DisplayName.ToString();
+		}
+		else if (Training && !bCraft && Training->PhysicalLevels.IsValidIndex(Level))
+		{
+			Name = Training->PhysicalLevels[Level].DisplayName.ToString();
+		}
+		else if (Level >= 0)
+		{
+			Name = FString::Printf(TEXT("Stufe %d"), Level + 1);
+		}
+		return FString::Printf(TEXT("%s: %s"), Prefix, Level < 0 ? TEXT("Vorgabe") : *Name);
+	}
+
 	EMilStrategyRole StrategyRole(const FMilScenarioSetup& Setup, int32 Side)
 	{
 		if (!Setup.Sides.IsValidIndex(Side))

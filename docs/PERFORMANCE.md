@@ -186,6 +186,22 @@ liegt am selben Tag bei 7,59 ms.
 - TA-M1 (Sichtbarkeit der Fahrzeuge) rechnet einmal je Durchlauf ohne zusätzliche Abfragen.
 - Offen, wie die Grundlast insgesamt.
 
+## Grundlast Teil 3 (2026-11-26)
+
+- **Ruckler der Pionier-KI behoben:** Laut Stichproben-Profiler kostete `UMilEngineeringSubsystem::FindDefinition`
+  0,35 ms je Schritt, fast die ganze Zeit von `UpdateAIEngineering`. Diese Funktion läuft aber nur alle paar Sekunden.
+  - Ursache: Ihr erster Aufruf lud alle Bauwerksdefinitionen mit `LoadSynchronous` von der Platte. Das war ein
+    einmaliger Ruckler von etwa 200 ms mitten im Gefecht, im Lastfall auf alle Schritte verteilt.
+  - Die Einordnung als Messfehler in Teil 2 war falsch: Gemessen wurde dort der Mittelwert ohne diesen ersten Aufruf.
+  - Jetzt lädt `OnWorldBeginPlay` die Definitionen vor. Danach taucht die Funktion im Profil nicht mehr auf.
+- **Sichtlinie vorab parallel – verworfen:**
+  - Versuch: Die Sichtlinien der Zielverfolgung („bisheriges Ziel behalten“) wurden vor der Zielsuche parallel
+    gerechnet und nur bei bitgleichen Punkten genutzt. Die Ergebnisse blieben gleich.
+  - Im Wechsel ein/aus (je zwei Läufe) kein messbarer Unterschied: 5,93 und 6,29 ms gegen 5,88 und 6,26 ms, Kampf
+    jeweils 2,9 bis 3,2 ms. Wieder entfernt.
+  - Die Sichtlinie bleibt der größte Einzelposten mit etwa 240 Strahlen je Schritt.
+- Fight bitgleich: 11 984 Schüsse / 2 313 Treffer.
+
 ## Grundlast Teil 2 (2026-11-25)
 
 - **Stichproben-Profiler berichtigt:** Ruecksprungadressen werden um 1 zurueckgesetzt (in den Aufruf hinein). Vorher

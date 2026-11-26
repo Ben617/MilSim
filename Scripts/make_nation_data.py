@@ -14,6 +14,7 @@ Aufruf:  python Scripts/make_nation_data.py
 """
 
 import csv
+import nation_org_names
 import io
 import pathlib
 
@@ -165,8 +166,10 @@ BRANCHES = {
 # Fahrzeuge je Staat (NE-M2 bis NE-M6). Je Eintrag: Kennung, Vorlage, Bezeichnung, Datei (vehicles/aircraft),
 # Kennwerte (Spaltenname -> Wert), Modellmasse (models.csv) und Modellvorlage fuer Blender (Modul, Stil, Abweichungen).
 # Werte aus allgemein veroeffentlichten Angaben aus dem Gedaechtnis, nicht einzeln belegt; Panzerung Schaetzung.
-def veh(mid, template, name, file, data, model, style, note=""):
-    return dict(id=mid, type=template, designation=name, file=file, data=data, model=model, style=style, note=note)
+def veh(mid, template, name, file, data, model, style, note="", src=None, year="2022"):
+    """src: Quelle mit Abrufdatum (Websuche); ohne src gilt MEMORY (aus dem Gedaechtnis, nicht einzeln belegt)."""
+    return dict(id=mid, type=template, designation=name, file=file, data=data, model=model, style=style, note=note,
+                src=src or MEMORY, model_src=src or MEMORY, year=year)
 
 
 def mdl(layout, l, w, h, axles=0, wheels=0, gun_l=0.0, gun_cal=0, turret="none"):
@@ -223,12 +226,50 @@ VEHICLE_ROWS = {
             "Modell wie das US-Muster"),
         veh("DA_Vehicle_GBR_Chinook", "DA_Vehicle_HeavyHeli", "Chinook HC6", "aircraft",
             dict(mass_t=12.0, speed_max_kmh=300, range_km=740),
-            mdl("heli", 18.50, 4.92, 5.70, 0, 0, 0.0, 0, "none"), ("bg2", "DA_Vehicle_HeavyHeli", {}),
-            "Tandemrotoren NICHT nachgebildet (Modell der allgemeinen schweren Hubschrauber, Rumpf 18,5 statt 15,8 m)"),
+            mdl("heli", 15.80, 4.50, 5.70, 0, 0, 0.0, 0, "none"),
+            ("bg2", "DA_Vehicle_HeavyHeli", dict(
+                sections=[(0.0, 0.45, 1.1, 2.0), (1.6, 1.55, 0.55, 3.2), (4.0, 1.85, 0.45, 3.5), (13.5, 1.85, 0.45, 3.5),
+                          (15.8, 1.5, 1.5, 3.4)],
+                canopy=(0.5, 2.6), canopy_w=1.25, canopy_z=(2.4, 3.05, 3.3), engines=(13.2, 1.9),
+                gear=[(3.2, 1.55, 0.45), (11.8, 1.55, 0.45)], mast_x=1.9, hub_z=4.3, rotor_r=9.1, blades=3,
+                no_tail=True, tandem=(14.2, 3.0, 1.6), gun=(3.0, 1.9, 2.0), door_mg=True, doors=[(3.2, 1.1, 0.6, 2.4)],
+                seats=[(1.2, -0.6, 2.0), (1.2, 0.6, 2.0), (2.6, 0, 1.6)] + [(4.2 + 0.55 * (k // 2), (-1.35 if k % 2 else 1.35), 1.0)
+                                                                            for k in range(33)])),
+            "Tandemrotoren (Kapitel NR): vorderer Rotor tiefer, hinterer auf dem Pylon; Breite ueber die Triebwerke 4,5 m"),
         veh("DA_Vehicle_GBR_Wildcat", "DA_Vehicle_TransportHeli", "Wildcat AH1", "aircraft",
             dict(mass_t=4.5, speed_max_kmh=291, range_km=780, thermal=1),
             mdl("heli", 13.50, 3.16, 4.01, 0, 0, 0.0, 0, "none"), ("bg", "DA_Vehicle_TransportHeli", {}),
             "leichter Mehrzweckhubschrauber; als Transporthubschrauber gefuehrt; Modellmasse mit Fahrwerk und Rotorkopf"),
+        # Kapitel NR: Unterstuetzungsfahrzeuge (Werte per Websuche belegt, Quelle je Zeile)
+        veh("DA_Vehicle_GBR_CRARRV", "DA_Vehicle_Recovery", "CRARRV", "vehicles",
+            dict(mass_t=61.2, power_hp=1200, speed_road_kmh=59, range_km=500, gradient_pct=60, **armor(500, 150, 60, 50)),
+            mdl("tracked", 9.61, 3.62, 3.13, 0, 6, 0.0, 0, "none"), ("bv4", "DA_Vehicle_DEU_Bueffel", {}),
+            "Kran und Winden frei gestaltet (Bueffel-Familie)", src="army.mod.uk (CRARRV); en.wikipedia.org/wiki/Challenger_Armoured_Repair_and_Recovery_Vehicle (Abruf 2026-11-26)"),
+        veh("DA_Vehicle_GBR_FV432Mortar", "DA_Vehicle_MortarCarrier", "FV432 Bulldog Moerser 81 mm", "vehicles",
+            dict(mass_t=15.3, power_hp=240, speed_road_kmh=52, range_km=580, gradient_pct=60, **armor(14, 12, 10, 8)),
+            mdl("tracked", 5.25, 2.80, 2.50, 0, 5, 0.0, 0, "station"), ("bv6", "DA_Vehicle_USA_M1064", {}),
+            "Modellhoehe der M1064-Familie (real 2,28 m); Moerser 81 mm L16 real; Waffe der Vorlage (120 mm) als PLATZHALTER; Leistung, Geschwindigkeit, Reichweite aus dem Gedaechtnis",
+            src="army.mod.uk (Bulldog); en.wikipedia.org/wiki/FV432 (Abruf 2026-11-26)"),
+        veh("DA_Vehicle_GBR_SkySabre", "DA_Vehicle_SAMLauncher", "Sky Sabre Startgeraet (MAN SV 8x8)", "vehicles",
+            dict(mass_t=26, power_hp=440, speed_road_kmh=90, range_km=750, gradient_pct=60, **armor(0, 0, 0, 0)),
+            mdl("wheeled", 10.00, 2.55, 3.50, 3, 0, 0.0, 0, "station"), ("bv6", "DA_Vehicle_USA_M903", {}),
+            "CAMM-Starter (8 Flugkoerper) auf MAN 8x8; Masse geschaetzt (nicht gefunden); Modell nach der Patriot-Familie",
+            src="armyrecognition.com (CAMM, Sky Sabre); truck-encyclopedia.com (MAN SX45 Sky Sabre) (Abruf 2026-11-26)"),
+        veh("DA_Vehicle_GBR_EPLS", "DA_Vehicle_SupplyTruck", "MAN SV 15t EPLS", "vehicles",
+            dict(mass_t=32, power_hp=440, speed_road_kmh=89, range_km=480, gradient_pct=60, **armor(0, 0, 0, 0)),
+            mdl("wheeled", 10.30, 2.55, 3.30, 4, 0, 0.0, 0, "none"), ("bv4", "DA_Vehicle_DEU_HX2Vers", {}),
+            "Wechsellader, Nutzlast 16 t, Reichweite 300 mi belegt; Masse, Leistung, Abmessungen wie HX2-Familie (Schaetzung)",
+            src="army.mod.uk (Enhanced Pallet Loading System) (Abruf 2026-11-26)"),
+        veh("DA_Vehicle_GBR_UST", "DA_Vehicle_FuelTruck", "MAN SV 9t Unit Support Tanker", "vehicles",
+            dict(mass_t=26, power_hp=440, speed_road_kmh=89, range_km=650, gradient_pct=60, **armor(0, 0, 0, 0)),
+            mdl("wheeled", 10.30, 2.55, 3.30, 4, 0, 0.0, 0, "none"), ("bv4", "DA_Vehicle_DEU_HX2Tank", {}),
+            "real 6x6; Tankinhalt nicht gefunden; Werte und Abmessungen Schaetzung nach der HX2-Familie",
+            src="joint-forces.com (MAN Support Vehicle in UK Service) (Abruf 2026-11-26)"),
+        veh("DA_Vehicle_GBR_BoxerAmb", "DA_Vehicle_Ambulance", "Boxer Ambulance (UK)", "vehicles",
+            dict(mass_t=38.5, power_hp=815, speed_road_kmh=103, range_km=1000, gradient_pct=60, **armor(45, 35, 20, 15)),
+            mdl("wheeled", 7.90, 2.99, 2.94, 4, 0, 0.0, 0, "none"), ("bv4", "DA_Vehicle_DEU_BoxerSan", {}),
+            "Hochdach real 3,82 m; Modellhoehe der deutschen Sanitaetsausfuehrung",
+            src="army.mod.uk (Boxer); forcesnews.com (Abruf 2026-11-26)"),
         # NE-M5 Marine, NE-M6 Luftwaffe
         veh("DA_Vehicle_GBR_Type45", "DA_Vehicle_Destroyer", "Zerstoerer Type 45", "ships",
             dict(mass_t=8500, speed_kn=30, range_km=13000, crew_complement=191, length_m=152.4, width_m=21.2, draft_m=7.4),
@@ -293,6 +334,42 @@ VEHICLE_ROWS = {
             dict(mass_t=5.5, speed_max_kmh=300, range_km=900),
             mdl("heli", 15.27, 4.20, 3.80, 0, 0, 0.0, 0, "none"), ("bv3", "DA_Vehicle_USA_UH60M", {}),
             "Modell nach der UH-60-Familie"),
+        # Kapitel NR: Unterstuetzungsfahrzeuge (Werte per Websuche belegt, Quelle je Zeile)
+        veh("DA_Vehicle_CHN_PLL05", "DA_Vehicle_MortarCarrier", "PLL-05 120 mm", "vehicles",
+            dict(mass_t=16.5, power_hp=320, speed_road_kmh=85, range_km=800, gradient_pct=60, **armor(20, 15, 10, 8)),
+            mdl("wheeled", 6.63, 2.80, 2.50, 3, 0, 0.0, 0, "station"), ("bv3", "DA_Vehicle_DEU_Fuchs1A8", {}),
+            "6x6 (WZ551) mit Turm; Turm NICHT nachgebildet (Fuchs-Familie, Hoehe real 3,2 m); Geschwindigkeit/Reichweite nicht gefunden (Schaetzung)",
+            src="en.wikipedia.org/wiki/PLL-05; armyrecognition.com (PLL-05) (Abruf 2026-11-26)"),
+        veh("DA_Vehicle_CHN_ZBL08Amb", "DA_Vehicle_Ambulance", "ZBL-08 Sanitaet", "vehicles",
+            dict(mass_t=21, power_hp=440, speed_road_kmh=100, range_km=800, gradient_pct=60, **armor(40, 25, 15, 10)),
+            mdl("wheeled", 8.00, 3.00, 2.94, 4, 0, 0.0, 0, "none"), ("bv4", "DA_Vehicle_DEU_BoxerSan", {}),
+            "Werte der ZBL-08-Familie; Modell nach der Boxer-Sanitaetsfamilie (Hoehe der Familie)",
+            src="globalmilitary.net (ZBL-08); armyrecognition.com (PLA armored ambulance, 2021) (Abruf 2026-11-26)"),
+        veh("DA_Vehicle_CHN_HQ9", "DA_Vehicle_SAMLauncher", "HQ-9 Startgeraet (TAS5380)", "vehicles",
+            dict(mass_t=24, power_hp=517, speed_road_kmh=65, range_km=650, gradient_pct=60, **armor(0, 0, 0, 0)),
+            mdl("wheeled", 11.00, 3.00, 3.50, 3, 0, 0.0, 0, "station"), ("bv6", "DA_Vehicle_USA_M903", {}),
+            "4 Flugkoerper; Fahrgestell 18 t leer + 4 x 1,3 t (Gesamtmasse Schaetzung); Leistung/Geschwindigkeit aus dem Gedaechtnis; Modellhoehe der Patriot-Familie",
+            src="en.wikipedia.org/wiki/TAS5380; army-technology.com (HQ-9) (Abruf 2026-11-26)"),
+        veh("DA_Vehicle_CHN_AFT10", "DA_Vehicle_ATGMCarrier", "AFT-10 (HJ-10)", "vehicles",
+            dict(mass_t=24, power_hp=590, speed_road_kmh=60, range_km=500, gradient_pct=60, **armor(50, 30, 20, 15), thermal=1),
+            mdl("tracked", 7.20, 3.20, 2.50, 0, 6, 2.60, 30, "small"), ("bv", "DA_Vehicle_RUS_BMP3", {}),
+            "ZBD-04A-Fahrgestell mit 8 HJ-10; Starter NICHT nachgebildet (Modell wie ZBD-04A)",
+            src="en.wikipedia.org/wiki/HJ-10; armsnet (AFT-10) (Abruf 2026-11-26)"),
+        veh("DA_Vehicle_CHN_Type90ARV", "DA_Vehicle_Recovery", "Bergepanzer Type 90-II", "vehicles",
+            dict(mass_t=48, power_hp=1200, speed_road_kmh=69, range_km=500, gradient_pct=60, **armor(400, 120, 50, 40)),
+            mdl("tracked", 8.82, 3.40, 2.56, 0, 6, 0.0, 0, "none"), ("bv4", "DA_Vehicle_DEU_Bueffel", {}),
+            "Modellhoehe der Bueffel-Familie (real 2,4 m); Werte aus einem Liebhaber-Blog ohne Quellen (unbestaetigt); Bezeichnung unsicher",
+            src="tanknutdave.com (Type 90-II ARV, unbestaetigt) (Abruf 2026-11-26)"),
+        veh("DA_Vehicle_CHN_SX2306", "DA_Vehicle_SupplyTruck", "Shaanxi SX2306 8x8", "vehicles",
+            dict(mass_t=25, power_hp=450, speed_road_kmh=100, range_km=800, gradient_pct=60, **armor(5, 5, 5, 3)),
+            mdl("wheeled", 10.30, 2.55, 3.30, 4, 0, 0.0, 0, "none"), ("bv4", "DA_Vehicle_DEU_HX2Vers", {}),
+            "gepanzertes Fahrerhaus; Nutzlast 10-12 t; Masse und Abmessungen Schaetzung (HX2-Familie)",
+            src="en.wikipedia.org/wiki/Shaanxi_HMV3; armsnet (SX2306) (Abruf 2026-11-26)"),
+        veh("DA_Vehicle_CHN_SX2306Tank", "DA_Vehicle_FuelTruck", "Shaanxi SX2306 Tankwagen", "vehicles",
+            dict(mass_t=25, power_hp=450, speed_road_kmh=100, range_km=800, gradient_pct=60, **armor(5, 5, 5, 3)),
+            mdl("wheeled", 10.30, 2.55, 3.30, 4, 0, 0.0, 0, "none"), ("bv4", "DA_Vehicle_DEU_HX2Tank", {}),
+            "Tankausfuehrung der Familie genannt, fuer das 8x8 NICHT bestaetigt; Masse Schaetzung",
+            src="defence-blog.com (Chinese next generation heavy military trucks); en.wikipedia.org/wiki/Shaanxi_HMV3 (Abruf 2026-11-26)"),
         # NE-M5 Marine, NE-M6 Luftwaffe
         veh("DA_Vehicle_CHN_Type055", "DA_Vehicle_Destroyer", "Zerstoerer Type 055", "ships",
             dict(mass_t=12000, speed_kn=30, range_km=9000, crew_complement=300, length_m=180.0, width_m=20.0, draft_m=6.6),
@@ -312,6 +389,11 @@ VEHICLE_ROWS = {
             dict(mass_t=37, speed_max_kmh=1050, range_km=6000, length_m=34.8, width_m=36.2, height_m=10.4),
             mdl("plane", 34.80, 36.20, 10.40), ("bn", "DA_Vehicle_Bomber", {}),
             "Modell der allgemeinen Bomber-Familie"),
+        veh("DA_Vehicle_CHN_Z8L", "DA_Vehicle_HeavyHeli", "Z-8L", "aircraft",
+            dict(mass_t=15.0, speed_max_kmh=273, range_km=800),
+            mdl("heli", 23.00, 4.92, 6.70, 0, 0, 0.0, 0, "none"), ("bg2", "DA_Vehicle_HeavyHeli", {}),
+            "Modellbreite 4,92 m (Familie); 15-t-Klasse belegt; Geschwindigkeit/Reichweite des Z-8A; Abmessungen aus dem Gedaechtnis (Z-8)",
+            src="armyrecognition.com (Z-8L 15 ton-class); globalmilitary.net (Z-8) (Abruf 2026-11-26)"),
     ],
     "FRA": [
         veh("DA_Vehicle_FRA_LeclercXLR", "DA_Vehicle_Tank", "Leclerc XLR", "vehicles",
@@ -340,7 +422,7 @@ VEHICLE_ROWS = {
         veh("DA_Vehicle_FRA_CAESAR", "DA_Vehicle_SPG", "CAESAR", "vehicles",
             dict(mass_t=17.7, power_hp=215, speed_road_kmh=100, range_km=600, gradient_pct=60, **armor(5, 5, 5, 3)),
             mdl("wheeled", 8.68, 2.55, 3.40, 3, 0, 0.0, 0, "none"), ("bv3", "DA_Vehicle_DEU_HX58", {}),
-            "Radhaubitze 155 mm auf Lkw; Geschuetz NICHT nachgebildet (Lkw-Modell der HX58-Familie, Waffenplaetze nur als Socket); Haubitze der Vorlage"),
+            "Radhaubitze 155 mm auf Lkw (HX58-Familie); Haubitze in Marschlage mit Erdsporn gattungstypisch (Kapitel NR), schiesst im Spiel nach vorn; Haubitze der Vorlage"),
         veh("DA_Vehicle_FRA_LRU", "DA_Vehicle_MLRS", "LRU", "vehicles",
             dict(mass_t=25, power_hp=600, speed_road_kmh=64, range_km=480, gradient_pct=60, **armor(15, 12, 10, 8)),
             mdl("tracked", 6.97, 2.97, 2.62, 0, 6, 0.0, 0, "station"), ("bg", "DA_Vehicle_MLRS", {}),
@@ -357,6 +439,42 @@ VEHICLE_ROWS = {
             dict(mass_t=11.0, speed_max_kmh=300, range_km=800),
             mdl("heli", 16.13, 3.06, 4.20, 0, 0, 0.0, 0, "none"), ("bv3", "DA_Vehicle_DEU_NH90", {}),
             "Modell nach der NH90-Familie"),
+        # Kapitel NR: Unterstuetzungsfahrzeuge (Werte per Websuche belegt, Quelle je Zeile)
+        veh("DA_Vehicle_FRA_SDSA", "DA_Vehicle_AAGun", "Serval DSA (Mistral 3)", "vehicles",
+            dict(mass_t=17, power_hp=380, speed_road_kmh=100, range_km=600, gradient_pct=60, **armor(20, 15, 10, 6), thermal=1),
+            mdl("wheeled", 6.80, 2.20, 2.40, 2, 0, 0.0, 0, "station"), ("bv3", "DA_Vehicle_DEU_EagleV", {}),
+            "Turm mit 2 Mistral 3 NICHT nachgebildet; Waffen der Vorlage (Flakkanone) als PLATZHALTER; Zulauf ab 2024",
+            src="en.wikipedia.org/wiki/VBMR-L_Serval; janes.com (France orders air defence systems) (Abruf 2026-11-26)", year="2024"),
+        veh("DA_Vehicle_FRA_GriffonSAN", "DA_Vehicle_Ambulance", "Griffon SAN", "vehicles",
+            dict(mass_t=24.5, power_hp=400, speed_road_kmh=90, range_km=800, gradient_pct=60, **armor(35, 25, 15, 10)),
+            mdl("wheeled", 7.80, 2.98, 2.26, 3, 0, 0.0, 0, "station"), ("bv3", "DA_Vehicle_DEU_Fuchs1A8", {}),
+            "Modell nach der Fuchs-Familie (wie Griffon), Modellhoehe ohne Waffenstation 2,26 m",
+            src="armyrecognition.com (Griffon ambulance, Eurosatory 2024); defensenews.com (2022) (Abruf 2026-11-26)"),
+        veh("DA_Vehicle_FRA_MEPAC", "DA_Vehicle_MortarCarrier", "Griffon MEPAC 120 mm", "vehicles",
+            dict(mass_t=24.5, power_hp=400, speed_road_kmh=90, range_km=800, gradient_pct=60, **armor(35, 25, 15, 10)),
+            mdl("wheeled", 7.80, 2.98, 2.50, 3, 0, 0.0, 0, "station"), ("bv3", "DA_Vehicle_DEU_Fuchs1A8", {}),
+            "Moerser 2R2M NICHT nachgebildet (Fuchs-Familie); Zulauf ab 2024",
+            src="armyrecognition.com (Griffon MEPAC); en.wikipedia.org/wiki/MEPAC (Abruf 2026-11-26)", year="2024"),
+        veh("DA_Vehicle_FRA_DCL", "DA_Vehicle_Recovery", "DCL (Depanneur Leclerc)", "vehicles",
+            dict(mass_t=59, power_hp=1500, speed_road_kmh=65, range_km=700, gradient_pct=60, **armor(500, 150, 60, 50)),
+            mdl("tracked", 9.15, 3.40, 2.60, 0, 6, 0.0, 0, "none"), ("bv4", "DA_Vehicle_DEU_Bueffel", {}),
+            "Quellen 56-59 t, Hoehe 2,6-3,0 m",
+            src="en.wikipedia.org/wiki/Char_de_depannage_DNG/DCL; altair.com.pl (Abruf 2026-11-26)"),
+        veh("DA_Vehicle_FRA_PPLOG", "DA_Vehicle_SupplyTruck", "PPLOG 8x8", "vehicles",
+            dict(mass_t=33, power_hp=450, speed_road_kmh=90, range_km=800, gradient_pct=60, **armor(0, 0, 0, 0)),
+            mdl("wheeled", 9.60, 2.50, 3.70, 4, 0, 0.0, 0, "none"), ("bv4", "DA_Vehicle_DEU_HX2Vers", {}),
+            "Gesamtmasse 33 t und Abmessungen belegt; Leistung, Geschwindigkeit, Reichweite Schaetzung",
+            src="soframe.com (PPLOG Datenblatt); defense.gouv.fr (Porteur polyvalent logistique) (Abruf 2026-11-26)"),
+        veh("DA_Vehicle_FRA_CCP10", "DA_Vehicle_FuelTruck", "Scania CCP10 Tankwagen", "vehicles",
+            dict(mass_t=30, power_hp=420, speed_road_kmh=90, range_km=800, gradient_pct=60, **armor(0, 0, 0, 0)),
+            mdl("wheeled", 10.30, 2.55, 3.30, 4, 0, 0.0, 0, "none"), ("bv4", "DA_Vehicle_DEU_HX2Tank", {}),
+            "seit 2005 im Dienst, Nachfolger Arquus Armis; Werte und Abmessungen Schaetzung (HX2-Familie)",
+            src="armyrecognition.com (Arquus tanker contract 2024) (Abruf 2026-11-26)"),
+        veh("DA_Vehicle_FRA_SAMPT", "DA_Vehicle_SAMLauncher", "SAMP/T Startgeraet (Kerax 8x8)", "vehicles",
+            dict(mass_t=27.5, power_hp=440, speed_road_kmh=85, range_km=600, gradient_pct=60, **armor(0, 0, 0, 0)),
+            mdl("wheeled", 10.00, 3.00, 3.50, 3, 0, 0.0, 0, "station"), ("bv6", "DA_Vehicle_USA_M903", {}),
+            "8 Aster 30 belegt; Masse nur aus Spieldaten (unsicher); Leistung/Geschwindigkeit Schaetzung; Modellhoehe der Patriot-Familie",
+            src="army-technology.com (SAMP/T); armyrecognition.com (SAMP/T) (Abruf 2026-11-26)"),
         # NE-M5 Marine, NE-M6 Luftwaffe
         veh("DA_Vehicle_FRA_Horizon", "DA_Vehicle_Destroyer", "Fregatte Horizon (Luftverteidigung)", "ships",
             dict(mass_t=7050, speed_kn=29, range_km=13000, crew_complement=195, length_m=153.0, width_m=20.3, draft_m=5.4),
@@ -382,11 +500,86 @@ VEHICLE_WEAPONS = {
             ("CTA40", "DA_Weapon_Autocannon30", "CTA 40 mm", "40", "", "1500", "200", "", "140", "", "", "Teleskopmunition; Durchschlag Schaetzung")],
 }
 
+# Kapitel NR (2026-11-26): Werte der Fahrzeuge aus Kapitel NE per Websuche geprueft. Je Kennung: Quelle (mit
+# Abrufdatum) und berichtigte Kennwerte (nur abweichende). Nicht aufgefuehrte Fahrzeuge bleiben "aus dem Gedaechtnis".
+_A = " (Abruf 2026-11-26)"
+CHECKED = {
+    "DA_Vehicle_GBR_Challenger3": ("army.mod.uk (Challenger 3); calibredefence.co.uk" + _A,
+                                   dict(power_hp=1200, range_km=500), "Leistung: CV12-9A genannt, Wert umstritten"),
+    "DA_Vehicle_GBR_Warrior": ("globalmilitary.net (FV510 Warrior); en.wikipedia.org/wiki/Warrior_tracked_armoured_vehicle" + _A,
+                               dict(mass_t=25.5), ""),
+    "DA_Vehicle_GBR_Boxer": ("army.mod.uk (Boxer); forcesnews.com" + _A, dict(mass_t=38.5, power_hp=710, range_km=1100), ""),
+    "DA_Vehicle_GBR_Ajax": ("globalmilitary.net (Ajax vs FV510 Warrior)" + _A, dict(power_hp=800), ""),
+    "DA_Vehicle_GBR_Jackal": ("en.wikipedia.org/wiki/Jackal_(vehicle); army.mod.uk (Jackal 2)" + _A, dict(mass_t=6.75), ""),
+    "DA_Vehicle_GBR_AS90": ("army.mod.uk (AS90); defenseadvancement.com" + _A, dict(), ""),
+    "DA_Vehicle_GBR_M270A2": ("armyrecognition.com (M270A2); en.wikipedia.org/wiki/M270" + _A, dict(mass_t=27.5), ""),
+    "DA_Vehicle_GBR_MANSV": ("Datenblatt DESA (MAN SV 6t, scribd, inoffiziell)" + _A, dict(range_km=800),
+                             "nur Reichweite belegt"),
+    "DA_Vehicle_GBR_StormerHVM": ("armyrecognition.com (Stormer HVM); en.wikipedia.org/wiki/Alvis_Stormer" + _A,
+                                  dict(mass_t=13.5), ""),
+    "DA_Vehicle_GBR_AH64E": ("des.mod.uk (Apache AH-64E); gov.uk" + _A, dict(speed_max_kmh=300, range_km=475), ""),
+    "DA_Vehicle_GBR_Chinook": ("boeing.com (CH-47F); army.mil" + _A, dict(mass_t=11.1, speed_max_kmh=302), "Leermasse"),
+    "DA_Vehicle_GBR_Wildcat": ("globalmilitary.net (AW159); aerocorner.com" + _A, dict(mass_t=6.0, range_km=777), "Hoechstmasse"),
+    "DA_Vehicle_GBR_Type45": ("en.wikipedia.org/wiki/Type_45_destroyer; baesystems.com" + _A, dict(speed_kn=32), ""),
+    "DA_Vehicle_GBR_Type23": ("en.wikipedia.org/wiki/Type_23_frigate; ukdefencejournal.org.uk" + _A, dict(range_km=13900), ""),
+    "DA_Vehicle_GBR_Typhoon": ("globalmilitary.net (Typhoon); eurofighter.com" + _A, dict(speed_max_kmh=2495), "Reichweite = Einsatzradius"),
+    "DA_Vehicle_GBR_F35B": ("thedefensewatch.com (Typhoon FGR4 vs F-35B)" + _A, dict(), "Masse und Abmessungen NICHT belegt"),
+    "DA_Vehicle_CHN_ZTZ99A": ("en.wikipedia.org/wiki/Type_99_tank; armyrecognition.com (Type 99A)" + _A,
+                              dict(speed_road_kmh=76, range_km=600), ""),
+    "DA_Vehicle_CHN_ZBD04A": ("en.wikipedia.org/wiki/ZBD-04" + _A, dict(mass_t=24, power_hp=670), ""),
+    "DA_Vehicle_CHN_ZBL08": ("globalmilitary.net (ZBL-08); en.wikipedia.org/wiki/Type_08" + _A, dict(), ""),
+    "DA_Vehicle_CHN_ZTL11": ("deagel.com; armyrecognition.com (ZTL-11)" + _A, dict(mass_t=21), ""),
+    "DA_Vehicle_CHN_CSK131": ("en.wikipedia.org/wiki/Dongfeng_Mengshi" + _A, dict(mass_t=6.3), "Leistung NICHT belegt"),
+    "DA_Vehicle_CHN_PLZ05": ("en.wikipedia.org/wiki/PLZ-05; armyrecognition.com" + _A, dict(power_hp=800, range_km=550), ""),
+    "DA_Vehicle_CHN_PHL03": ("globalmilitary.net (PHL-03)" + _A, dict(), ""),
+    "DA_Vehicle_CHN_SX2190": ("en.wikipedia.org/wiki/Shaanxi_SX2190; auto-che.com (ziviles Fahrgestell)" + _A,
+                              dict(power_hp=349, speed_road_kmh=92), "Masse NICHT belegt"),
+    "DA_Vehicle_CHN_PGZ09": ("en.wikipedia.org/wiki/PGZ-09" + _A, dict(power_hp=800, speed_road_kmh=55), "Masse NICHT belegt (rund 35 t abgeleitet)"),
+    "DA_Vehicle_CHN_Z10": ("vtol.org (Avicopter); globalmilitary.net (Z-10)" + _A, dict(mass_t=7.0, range_km=1120), ""),
+    "DA_Vehicle_CHN_Z20": ("vtol.org (Avicopter); globalmilitary.net (Z-20)" + _A, dict(mass_t=10.0, range_km=560),
+                           "Geschwindigkeit NICHT belegt"),
+    "DA_Vehicle_CHN_Type055": ("en.wikipedia.org/wiki/Type_055_destroyer; thediplomat.com" + _A,
+                               dict(mass_t=13000, range_km=9260), ""),
+    "DA_Vehicle_CHN_Type054A": ("globalmilitary.net (Type 054A)" + _A, dict(draft_m=4.5, crew_complement=180), ""),
+    "DA_Vehicle_CHN_J20": ("mitchellaerospacepower.org (J-20); globalmilitary.net" + _A, dict(), ""),
+    "DA_Vehicle_CHN_J16": ("mitchellaerospacepower.org (J-16); en.wikipedia.org/wiki/Shenyang_J-16" + _A, dict(), ""),
+    "DA_Vehicle_CHN_H6K": ("aerocorner.com (Xian H-6)" + _A, dict(), "Werte der H-6-Familie; Einsatzradius H-6K 3500 km"),
+    "DA_Vehicle_FRA_LeclercXLR": ("armyrecognition.com (Leclerc XLR)" + _A, dict(speed_road_kmh=72), "Masse der XLR unsicher"),
+    "DA_Vehicle_FRA_VBCI": ("globalmilitary.net (Griffon vs VBCI)" + _A, dict(mass_t=32, power_hp=600), "eine Quelle"),
+    "DA_Vehicle_FRA_Griffon": ("en.wikipedia.org/wiki/VBMR_Griffon; armyrecognition.com" + _A, dict(), ""),
+    "DA_Vehicle_FRA_Jaguar": ("globalmilitary.net (EBRC Jaguar); armyrecognition.com" + _A, dict(), ""),
+    "DA_Vehicle_FRA_Serval": ("en.wikipedia.org/wiki/VBMR-L_Serval" + _A, dict(speed_road_kmh=100, range_km=600), ""),
+    "DA_Vehicle_FRA_CAESAR": ("knds.com (CAESAR 6x6 Datenblatt)" + _A, dict(speed_road_kmh=80), ""),
+    "DA_Vehicle_FRA_LRU": ("armyrecognition.com (LRU); defense.gouv.fr" + _A, dict(mass_t=27.1, power_hp=500, speed_road_kmh=65), ""),
+    "DA_Vehicle_FRA_TigreHAD": ("airbus.com (Tiger HAD Datenblatt)" + _A, dict(range_km=740), "Masse NICHT belegt"),
+    "DA_Vehicle_FRA_Caiman": ("airbus.com (NH90 technical information); globalmilitary.net" + _A, dict(mass_t=10.6), "Hoechstmasse"),
+    "DA_Vehicle_FRA_Horizon": ("seaforces.org (Forbin); shipshub.com" + _A, dict(range_km=11300, crew_complement=190), ""),
+    "DA_Vehicle_FRA_FREMM": ("seaforces.org (Aquitaine); globalsecurity.org (DCNS 2010)" + _A, dict(), ""),
+    "DA_Vehicle_FRA_Rafale": ("dassault-aviation.com (Rafale specifications)" + _A, dict(speed_max_kmh=1912), ""),
+}
+for _rows in VEHICLE_ROWS.values():
+    for _v in _rows:
+        if _v["id"] in CHECKED and _v["src"] == MEMORY:
+            _src, _fix, _note = CHECKED[_v["id"]]
+            _v["model_note"] = _v["note"]
+            _v["src"] = _src
+            _v["data"].update(_fix)
+            _v["note"] = "; ".join(filter(None, [_v["note"], _note,
+                                                 "geprueft (Kapitel NR)" + (": berichtigt " + ", ".join(sorted(_fix)) if _fix else "")]))
+_UNCHECKED = [_v["id"] for _r in VEHICLE_ROWS.values() for _v in _r if _v["src"] == MEMORY]
+
+
 # generischer Typ -> nationale Kennung (erstes Fahrzeug je Typ)
 VEHICLES = {code: {} for code in ("GBR", "CHN", "FRA")}
 for _code, _rows in VEHICLE_ROWS.items():
     for _v in _rows:
         VEHICLES[_code].setdefault(_v["type"], _v["id"])
+# Rollen, die ein Staat mit einem Fahrzeug einer anderen Rolle abdeckt (Kapitel NR, belegt):
+# Frankreich - der Jaguar loest den VAB HOT als Panzerabwehrtraeger ab (janes.com, armyrecognition.com, Abruf 2026-11-26)
+EXTRA_REPLACE = {"FRA": {"DA_Vehicle_ATGMCarrier": "DA_Vehicle_FRA_Jaguar"}}
+for _code, _extra in EXTRA_REPLACE.items():
+    for _generic, _national in _extra.items():
+        VEHICLES[_code].setdefault(_generic, _national)
 
 
 def read(name):
@@ -628,6 +821,28 @@ def organizations():
         for o in produced:
             if o[0] in incomplete:
                 o[col["catalog"]] = "0"
+        # Kapitel NR: Grundname in der Sprache bzw. Begriffswelt des Staates (Scripts/nation_org_names.py)
+        vehicle_names = sorted({v["designation"] for v in VEHICLE_ROWS[code]}, key=len, reverse=True)
+        used = {}
+        for o in produced:
+            d = o[col["designation"]]
+            base, suffix = d, ""
+            for n in vehicle_names:
+                if d == n:
+                    base, suffix = "", n
+                    break
+                if d.endswith(" " + n):
+                    base, suffix = d[:-len(n) - 1], n
+                    break
+            t = nation_org_names.native(code, base) if base else None
+            if base and not t:
+                print("  ohne Landesnamen ({}): {}".format(code, base))
+            if t:
+                o[col["designation"]] = (t[0] + " " + suffix).strip()
+                if o[col["short_name"]]:
+                    o[col["short_name"]] = (t[1] + (" " + suffix.split(" ")[0] if suffix else "")).strip()
+            assert o[col["designation"]] not in used, (code, o[col["designation"]], used.get(o[col["designation"]]), o[0])
+            used[o[col["designation"]]] = o[0]
         # Bezuege: doppelte auf die behaltene Gliederung, entfallene zuruecknehmen (generische Vorlage)
         ids = {o[0] for o in produced}
         for o in produced:
@@ -656,7 +871,7 @@ def vehicles():
                 row = {h: "" for h in header}
                 note = "; ".join(filter(None, [v["note"], "Panzerung Schaetzung (Spielwert)" if file == "vehicles" else ""]))
                 row.update(id=v["id"], nation=NATIONS[code]["tag"], type=v["type"], designation=v["designation"],
-                           year="2022", source=MEMORY, note=note)
+                           year=v["year"], source=v["src"], note=note)
                 for k, val in v["data"].items():
                     assert k in row, (file, k)
                     row[k] = str(val)
@@ -675,7 +890,8 @@ def vehicles():
         for v in rows:
             row = {h: "" for h in header}
             row.update({k: ("{:.2f}".format(val) if isinstance(val, float) else str(val)) for k, val in v["model"].items()})
-            row.update(id=v["id"], source=MEMORY, note="; ".join(filter(None, ["Masse aus dem Gedaechtnis (Kapitel NE)", v["note"]])))
+            first = "Masse aus dem Gedaechtnis (Kapitel NE)" if v["model_src"] == MEMORY else "Masse nach Quelle (Kapitel NR)"
+            row.update(id=v["id"], source=v["model_src"], note="; ".join(filter(None, [first, v.get("model_note", v["note"])])))
             kept.append(to_line([row[h] for h in header]))
     path.write_bytes((nl.join(kept) + nl).encode("utf-8"))
 
@@ -689,4 +905,4 @@ if __name__ == "__main__":
     soldiers()
     replacements()
     count = organizations()
-    print("Kapitel NE: Daten erzeugt ({} Gliederungen)".format(count))
+    print("Kapitel NE/NR: Daten erzeugt ({} Gliederungen); ohne Beleg: {}".format(count, ", ".join(_UNCHECKED) or "-"))

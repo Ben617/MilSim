@@ -507,6 +507,18 @@ zusammengefasst. Build grün, 506/506 Tests grün. Als Nächstes: Gefechtsschnit
   Stichproben-Profiler (`FMilStackSampler`, `-dpcvars=MilSim.Perf.Sample=1`, Bericht `Saved/Benchmarks/Samples_*.md`).
   Raumraster mit dichter Zelltabelle und neuem `QuerySegment` (bitgleich): Fight ~6,0 ms, Mech ~8,1 ms (im Budget); 525/525 grün.
   Details `docs/PERFORMANCE.md`.
+- **Kapitel NR Nationen abrunden (2026-11-26, `docs/CONCEPT_NATIONAL_GBR_CHN_FRA.md` §6):**
+  - 21 Unterstützungsfahrzeuge mit Modell: Berge- und Sanitätsfahrzeuge, Mörser, Versorgung und Tank,
+    SAM-Startgeräte, AFT-10, Z-8L, Serval DSA.
+  - Chinook mit Tandemrotoren (Socket `Rotor_1`, zweiter Rotor gegenläufig), CAESAR mit Haubitze.
+  - Gliederungsnamen in Landessprache (`Scripts/nation_org_names.py`).
+  - Alle Werte der NE-Fahrzeuge per Websuche belegt bzw. berichtigt, Tabelle `CHECKED` im Generator.
+  - Modellprüfung 224/224.
+- **Ausbildung im Menü (2026-11-26):** Handwerk und Körper je gewählter Kraft in der Aufstellung wählbar
+  (`FMilScenarioForce::CraftLevel`/`PhysicalLevel`), gilt für alle Soldaten der Kraft (`docs/CONCEPT_TRAINING.md` §4).
+- **Grundlast Teil 3 (2026-11-26):** Ruckler der Pionier-KI behoben (Bauwerksdefinitionen zu Spielbeginn laden).
+  Das Vorab-Rechnen der Sichtlinien brachte nichts messbar und ist wieder entfernt. Fight bitgleich
+  (`docs/PERFORMANCE.md`).
 - **Kapitel NE Großbritannien, China, Frankreich abgeschlossen (2026-11-26, `docs/CONCEPT_NATIONAL_GBR_CHN_FRA.md`):**
   NE-M1 umgesetzt – drei Nationen, Gattungstabellen, je 22 Soldaten und drei Handwaffen, Ersetzung durch alle Ebenen,
   je 84 Gliederungen aus dem Generator `Scripts/make_nation_data.py` (Fahrzeuge noch generisch; Panzer und

@@ -68,8 +68,21 @@ Keine pauschalen Nationsunterschiede. Je Soldat überschreibbar mit den Spalten 
 - Einheitenpanel: Zeilen „Handwerk“ und „Körper“.
 - Tests: `MilSim.Core.Training.Levels`, `MilSim.Game.Integration.Training`.
 
-## 4. Offen
+## 4. Ausbildung im Menü (2026-11-26)
 
-- Ausbildungsstufe im Menü der Aufstellung wählbar machen (heute nur über die Daten).
+- **Felder:** `FMilScenarioForce::CraftLevel` und `PhysicalLevel` (−1 = Vorgabe der Einheitendefinition, sonst
+  Index der Stufe). Sie werden mit der Aufstellung als JSON gespeichert; alte Aufstellungen behalten die Vorgabe.
+- **Menü:** In der Liste der gewählten Kräfte gibt es zwei Schaltflächen je Kraft, sowohl in der Einheitenauswahl
+  (`SMilForceSelect`) als auch im Gefechtsmenü (`SMilMainMenu`).
+  - Beschriftung „Hw: …“ (Handwerk) und „Kp: …“ (Körper).
+  - Ein Klick schaltet weiter: Vorgabe, Stufe 1 bis 5, wieder Vorgabe.
+  - Die Stufennamen kommen aus `DA_Training_Default`.
+- **Wirkung:** Beim Aufbau des Gefechts setzt `UMilScenarioSubsystem` die Stufen für alle Soldaten der Kraft (alle
+  Ebenen darunter) über `UMilUnitSubsystem::SetCraftLevel`/`SetPhysicalLevel`.
+- **Tests:** `MilSim.Game.Scenario.TrainingSetup` (Umlauf, Beschriftung, JSON) und
+  `MilSim.Game.Integration.TrainingSetup` (gewählte Stufen bei allen Soldaten der Kraft, Gegenseite mit Vorgabe).
+
+## 5. Offen
+
 - Körper wächst nicht (Entscheidung); ein Wachstum durch Märsche wäre leicht nachzurüsten.
 - Werte sind PLATZHALTER.

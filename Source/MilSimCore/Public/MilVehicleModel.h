@@ -46,6 +46,8 @@ struct MILSIMCORE_API FMilVehicleModel
 	bool IsSet() const { return !Hull.IsNull(); }
 
 	static FName RotorSocket() { return FName(TEXT("Rotor")); }
+	// Kapitel NR: zweiter Rotor (Tandem, z. B. Chinook) - dasselbe Rotorteil im Socket "Rotor_1", gegenlaeufig
+	static FName SecondRotorSocket() { return FName(TEXT("Rotor_1")); }
 	static FName ElevationSocket(int32 Station) { return FName(*FString::Printf(TEXT("Elevation_%d"), Station)); }
 
 	// Name des Drehpunkt-Sockets der Station in der Wanne

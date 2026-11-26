@@ -153,7 +153,9 @@ Kein Multiplayer implementieren, aber nichts verbauen:
   Erfahrungsstufen ist 1,0).
 - **Kapitel NE Großbritannien, China, Frankreich abgeschlossen** (`docs/CONCEPT_NATIONAL_GBR_CHN_FRA.md`: alle Daten
   der drei Staaten aus dem Generator `Scripts/make_nation_data.py` (danach `import_real_data.py`), Modelle
-  `Scripts/Blender/build_vehicles10.py`; Gliederungen gespiegelt aus den US-Gliederungen).
+  `Scripts/Blender/build_vehicles10.py`; Gliederungen gespiegelt aus den US-Gliederungen). **Kapitel NR** (§6):
+  Unterstützungsfahrzeuge, Tandemrotor-Socket `Rotor_1`, Gliederungsnamen `Scripts/nation_org_names.py`, Werte belegt
+  (Tabelle `CHECKED`).
 - **Inhalte (Realdaten, Grafik, Ton): `docs/CONCEPT_CONTENT.md`** – einziges Konzept für den Import realer
   Fahrzeug-/Soldatenwerte (CSV nach `Data/Real/`), für die Darstellung (Häuser, Vegetation, Bauwerke, Soldaten,
   Fahrzeuge über `UMilVisualSet` und `UMilVisualSubsystem::Resolve`) und für den Ton (`UMilSoundSubsystem` mit

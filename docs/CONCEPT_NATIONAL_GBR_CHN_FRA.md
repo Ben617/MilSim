@@ -186,3 +186,77 @@ für GB. Das ist in der Spalte `note` gekennzeichnet.
   fehlen noch.
 - **Werte:** aus dem Gedächtnis, nicht einzeln belegt. Vor einer Veröffentlichung belegen (Spalte `source`).
 
+
+## 6. Kapitel NR – Nationen abrunden (2026-11-26)
+
+Auftrag: die Einschränkungen aus NE-M7 abarbeiten, also Unterstützungsfahrzeuge, Modelllücken, Namen und belegte
+Werte.
+
+### NR-1 Unterstützungsfahrzeuge (21 neue Fahrzeuge mit Modell)
+- **Belege:** Werte per Websuche, Quelle mit Abrufdatum je Zeile (Spalte `source`). Was nicht gefunden wurde, ist in
+  `note` als Schätzung gekennzeichnet.
+- **Großbritannien:**
+  - CRARRV (Bergepanzer);
+  - FV432 Bulldog mit 81-mm-Mörser (Waffe der Vorlage 120 mm als PLATZHALTER);
+  - Sky Sabre (CAMM-Startgerät auf MAN 8x8);
+  - MAN SV 15t EPLS (Versorgung) und MAN SV 9t Unit Support Tanker;
+  - Boxer Ambulance.
+  - Panzerabwehrträger: keiner, die Javelin wird abgesessen geführt. Hier bleibt das allgemeine Fahrzeug.
+- **China:**
+  - PLL-05 (Mörser 120 mm);
+  - ZBL-08 Sanitätsausführung;
+  - HQ-9-Startgerät (TAS5380);
+  - AFT-10 (HJ-10 auf ZBD-04A);
+  - Bergepanzer Type 90-II (Werte unbestätigt);
+  - Shaanxi SX2306 als Versorgungs- und Tankwagen;
+  - Z-8L (schwerer Hubschrauber).
+- **Frankreich:**
+  - Serval DSA (Mistral 3, als Flakpanzer geführt; Waffen der Vorlage als PLATZHALTER);
+  - Griffon SAN, Griffon MEPAC;
+  - DCL (Bergepanzer Leclerc);
+  - PPLOG, Scania CCP10 (Tank);
+  - SAMP/T-Startgerät.
+  - Panzerabwehr übernimmt der Jaguar, der den VAB HOT ablöst (`EXTRA_REPLACE` im Generator).
+- **Modelle** stammen aus vorhandenen Familien, `build_vehicles10.py` kennt jetzt auch `bv4`, `bv6` und `bv7`:
+  - Bergepanzer aus der Büffel-Familie;
+  - Sanität aus der Boxer-Sanitäts- bzw. Fuchs-Familie;
+  - Mörser aus der M1064- bzw. Fuchs-Familie;
+  - Versorgung und Tank aus der HX2-Familie;
+  - Startgeräte aus der Patriot-Familie.
+
+### NR-2 Modelllücken
+- **Chinook mit Tandemrotoren:**
+  - `heli()` in `build_vehicles.py` hat neue Optionen: `no_tail` (ohne Heck), `hub_z` (Höhe des vorderen Rotors) und
+    `tandem` (hinterer Pylon mit Socket `Rotor_1`).
+  - Das Spiel setzt dasselbe Rotorteil auch in `Rotor_1` ein und lässt es gegenläufig drehen, um 60 Grad versetzt.
+    Dafür gibt es `FMilVehicleModel::SecondRotorSocket()` und `AMilVehicleRepresentationActor::ModelRotor2`; auch das
+    Studio zeigt den zweiten Rotor.
+  - Modelle ohne den Socket bleiben unverändert.
+- **CAESAR mit Haubitze:**
+  - `EXTRA_PARTS` in `build_vehicles10.py` baut Rohr (155 mm, Mündungsbremse), Wiege, Lafette und Erdsporn.
+  - Das Rohr steht in Marschlage über dem Fahrerhaus. Im Spiel schießt es nach vorn, real wird nach hinten
+    abgestützt gefeuert.
+- **Weiter offen:** Entenflügel des J-20, Türme von VBCI, Jaguar und ZTL-11, Starstreak-Werfer am Stormer.
+
+### NR-3 Gliederungsnamen in Landessprache
+- **Umsetzung:** `Scripts/nation_org_names.py` enthält Name und Kurzname je Grundname und Staat. Der Generator ersetzt
+  den Grundnamen; der Fahrzeugname am Ende bleibt.
+- **Regel wie bei Russland:**
+  - Großbritannien: britisches Englisch (Section, Troop, Armoured Squadron, Field Regiment RA, Commando).
+  - Frankreich: Französisch ohne Akzente (Groupe de combat, Section, Compagnie, Escadron, Batterie, Régiment).
+  - China: deutsch, denn chinesische Schrift und Pinyin wären im Spiel nicht lesbar.
+- Doppelte Namen innerhalb eines Staates bricht der Generator mit einer Meldung ab.
+
+### NR-4 Werte belegt
+- **Prüfung:** Alle 45 Fahrzeuge aus Kapitel NE sind per Websuche geprüft; Tabelle `CHECKED` im Generator mit Quelle
+  und berichtigten Werten.
+- **Größere Berichtigungen:**
+  - Z-20: 10 t statt 5,5 t.
+  - Typhoon: 2495 statt 1530 km/h. Rafale: 1912 statt 1390 km/h.
+  - VBCI: 32 t und 600 PS. Warrior: 25,5 t. Boxer (UK): 710 PS, 1100 km.
+  - ZTZ-99A: 76 km/h, 600 km. PLZ-05: 800 PS, 550 km. ZBD-04A: 670 PS.
+  - LRU: 27,1 t, 500 PS. Z-10: 7 t, 1120 km. Type 055: 13 000 t.
+- **Ohne Beleg:** nur noch PPT Kerax. Teilweise ohne Beleg (in `note` vermerkt):
+  - Masse von F-35B, PGZ-09, SX2190 und Tigre;
+  - Geschwindigkeit des Z-20.
+- Die Modellmaße der NE-Fahrzeuge bleiben aus dem Gedächtnis. Belegt wurden die Kennwerte, nicht die Abmessungen.

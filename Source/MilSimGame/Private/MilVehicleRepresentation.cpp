@@ -275,6 +275,12 @@ void AMilVehicleRepresentationActor::BuildModel(const FMilVehicleModel& Entry, U
 		UE_CLOG(!Hub, LogMilSimVisual, Warning, TEXT("Modell %s: Socket Rotor fehlt - Rotor am Ursprung."), *HullMesh->GetName());
 		ModelRotor = AddModelPart(RotorMesh, TEXT("ModelRotor"));
 		ModelRotor->SetRelativeLocation((Hub ? Hub->RelativeLocation : FVector::ZeroVector) + FVector(0.f, 0.f, Entry.ZOffset));
+		// Kapitel NR: Tandemrotor - nur wenn das Modell den Socket Rotor_1 hat
+		if (const UStaticMeshSocket* Hub2 = HullMesh->FindSocket(FMilVehicleModel::SecondRotorSocket()))
+		{
+			ModelRotor2 = AddModelPart(RotorMesh, TEXT("ModelRotor2"));
+			ModelRotor2->SetRelativeLocation(Hub2->RelativeLocation + FVector(0.f, 0.f, Entry.ZOffset));
+		}
 	}
 	// Eigener Anstrich (Schiffe, Flugzeuge): kein Tarnmuster, feste Farbe
 	if (Entry.PaintColor.A > 0.f)
@@ -349,6 +355,11 @@ void AMilVehicleRepresentationActor::UpdateRotor(float DeltaSeconds)
 	// Zwei Umdrehungen je Sekunde: schnell genug fuer den Eindruck, langsam genug gegen Flimmern bei 60 Bildern/s
 	RotorAngle = FMath::Fmod(RotorAngle + 720.f * DeltaSeconds, 360.f);
 	ModelRotor->SetRelativeRotation(FRotator(0.f, RotorAngle, 0.f));
+	if (ModelRotor2)
+	{
+		// gegenlaeufig, um ein halbes Blattintervall (drei Blaetter: 60 Grad) versetzt, damit sich die Blaetter nicht treffen
+		ModelRotor2->SetRelativeRotation(FRotator(0.f, 60.f - RotorAngle, 0.f));
+	}
 }
 
 void AMilVehicleRepresentationActor::SetLookScalar(FName Name, float Value)

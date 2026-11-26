@@ -512,28 +512,30 @@ def heli(kit, mid, p):
         for s in S:
             pts += [(nose - dx, s * hw, top - 0.55), (nose - dx, s * hw * 0.75, top)]
     kit.hull("Kanzel", pts, 0.03, 3, mat=mk.GLASS)
-    # Heckausleger, Seitenleitwerk, Hoehenleitwerk
-    bx, br, tail_r = p["boom"]
-    bz = p["boom_z"]
-    kit.cylinder("Heckausleger", ((nose - bx + (-hl)) * 0.5 + 0.2, 0, bz), br, nose - bx + hl - 0.4, "X", 24, 0.01,
-                 radius2=None)
-    kit.cylinder("Auslegerende", (-hl + 0.4, 0, bz), br, 0.8, "X", 24, 0.01, radius2=br * 0.6)
-    fin_h = p.get("fin_h", 1.5)
-    if p.get("twin_fins"):
-        for s in S:
-            kit.box("Seitenleitwerk", (-hl + 0.5, s * p["stab_span"] * 0.5, bz + fin_h * 0.3), (0.9, 0.08, fin_h), 0.02,
-                    rot=mk.rot("Y", 15))
-    else:
-        kit.box("Seitenleitwerk", (-hl + 0.6, 0, bz + fin_h * 0.5), (1.0, 0.12, fin_h), 0.02, rot=mk.rot("Y", 25))
-        # Heckrotor (steht still, klein)
-        # Nabe so, dass die Blaetter weder hinter das Heck noch ueber die Hoehe ragen
-        hr = p.get("tail_rotor_r", 1.3)
-        hub = Vector((-hl + hr + 0.05, -0.22, min(bz + fin_h * 0.7, H - 0.15 - hr)))
-        kit.cylinder("Heckrotornabe", hub, 0.1, 0.12, "Y", 12, 0.0)
-        for k in range(4):
-            r = mk.rot("Y", 45 + 90 * k)
-            kit.box("Heckrotorblatt", hub + r @ Vector((hr * 0.5, 0, 0)), (hr, 0.03, 0.18), 0.004, rot=r)
-    kit.box("Hoehenleitwerk", (-hl + p.get("stab_x", 1.4), 0, bz + p.get("stab_dz", 0.0)), (0.7, p["stab_span"], 0.08), 0.02)
+    # Heckausleger, Seitenleitwerk, Hoehenleitwerk (Kapitel NR: no_tail - Tandemhubschrauber ohne Heck)
+    bz, br = p.get("boom_z", 1.0), p.get("boom", (0.0, 0.3, 0.0))[1]
+    if not p.get("no_tail"):
+        bx, br, tail_r = p["boom"]
+        bz = p["boom_z"]
+        kit.cylinder("Heckausleger", ((nose - bx + (-hl)) * 0.5 + 0.2, 0, bz), br, nose - bx + hl - 0.4, "X", 24, 0.01,
+                     radius2=None)
+        kit.cylinder("Auslegerende", (-hl + 0.4, 0, bz), br, 0.8, "X", 24, 0.01, radius2=br * 0.6)
+        fin_h = p.get("fin_h", 1.5)
+        if p.get("twin_fins"):
+            for s in S:
+                kit.box("Seitenleitwerk", (-hl + 0.5, s * p["stab_span"] * 0.5, bz + fin_h * 0.3), (0.9, 0.08, fin_h), 0.02,
+                        rot=mk.rot("Y", 15))
+        else:
+            kit.box("Seitenleitwerk", (-hl + 0.6, 0, bz + fin_h * 0.5), (1.0, 0.12, fin_h), 0.02, rot=mk.rot("Y", 25))
+            # Heckrotor (steht still, klein)
+            # Nabe so, dass die Blaetter weder hinter das Heck noch ueber die Hoehe ragen
+            hr = p.get("tail_rotor_r", 1.3)
+            hub = Vector((-hl + hr + 0.05, -0.22, min(bz + fin_h * 0.7, H - 0.15 - hr)))
+            kit.cylinder("Heckrotornabe", hub, 0.1, 0.12, "Y", 12, 0.0)
+            for k in range(4):
+                r = mk.rot("Y", 45 + 90 * k)
+                kit.box("Heckrotorblatt", hub + r @ Vector((hr * 0.5, 0, 0)), (hr, 0.03, 0.18), 0.004, rot=r)
+        kit.box("Hoehenleitwerk", (-hl + p.get("stab_x", 1.4), 0, bz + p.get("stab_dz", 0.0)), (0.7, p["stab_span"], 0.08), 0.02)
     # Triebwerke beiderseits oben
     ex, ew = p["engines"]
     for s in S:
@@ -566,8 +568,8 @@ def heli(kit, mid, p):
             kit.box("Kabinentuer", (nose - dx, s * (root_y + 0.01), (z0 + z1) * 0.5), (ln, 0.03, z1 - z0), 0.008)
             kit.box("Kabinenfenster", (nose - dx, s * (root_y + 0.025), z1 - 0.3), (ln * 0.5, 0.01, 0.3), 0.0, mat=mk.GLASS)
     # Rotor: Mast in der Zelle, Nabe und Blaetter als drehendes Teil
-    hub = Vector((nose - p["mast_x"], 0, H - 0.12))
-    mast_len = H - 0.12 - p["sections"][2][3]
+    hub = Vector((nose - p["mast_x"], 0, p.get("hub_z", H - 0.12)))
+    mast_len = hub.z - p["sections"][2][3]
     chord = min(max(p["rotor_r"] * 0.055, 0.28), 0.75)    # Blatttiefe etwa 5,5 % des Radius (vorher fest 0,55 m)
     mk.rotor(kit, "Rotor", hub, p["rotor_r"], p.get("blades", 4), chord, mast=mast_len + 0.1)
     if p.get("coaxial"):
@@ -575,11 +577,25 @@ def heli(kit, mid, p):
             mk.rotor(kit, "UntererRotor", hub - Vector((0, 0, 0.95)), p["rotor_r"], 3, chord, start_deg=0.0, mast=0.0)
     if p.get("mast_radar"):
         kit.cylinder("Mastradar", hub + Vector((0, 0, -0.05)), 0.48, 0.30, "Z", 24, 0.04)
+    # Kapitel NR: Tandem - hinterer Rotor auf einem Pylon; Socket Rotor_1, das Spiel setzt dasselbe Rotorteil dort ein
+    rear_hub = None
+    if p.get("tandem"):
+        rx, pylon_len, pylon_w = p["tandem"]
+        rear_hub = Vector((nose - rx, 0, H - 0.12))
+        top = p["sections"][2][3]
+        kit.hull("Heckpylon", [(nose - rx + sx, s * w, z) for sx, w, z in
+                               ((pylon_len * 0.5, pylon_w * 0.5, top - 0.1), (-pylon_len * 0.5, pylon_w * 0.5, top - 0.1),
+                                (pylon_len * 0.25, pylon_w * 0.3, rear_hub.z - 0.25), (-pylon_len * 0.35, pylon_w * 0.3, rear_hub.z - 0.25))
+                               for s in S], 0.04, 2)
+        kit.cylinder("Heckmast", rear_hub - Vector((0, 0, 0.18)), 0.16, 0.36, "Z", 16, 0.01)
+        kit.box("Bugpylon", hub - Vector((0, 0, mast_len * 0.5 + 0.1)), (1.6, 0.9, mast_len * 0.6), 0.05)
 
     # Waffen: Station 0 Kanone (Kinn oder Rumpfseite), Station 1 Werfer am linken Fluegel
     g = p["gun"]
     gun_o = Vector((nose - g[0], g[1], g[2]))
     sockets = {"Exhaust": Vector((nose - ex - 1.2, ew + 0.2, p["sections"][2][3] - 0.05)), "Rotor": hub}
+    if rear_hub is not None:
+        sockets["Rotor_1"] = rear_hub
     if p.get("door_mg"):
         # Tuer-MG: Lafette an der Kabinenseite, Rohr nach vorn
         kit.box("MGLafette", gun_o + Vector((-0.35, 0, -0.1)), (0.1, 0.1, 0.25), 0.004)

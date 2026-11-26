@@ -48,6 +48,12 @@ void UMilEngineeringSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 	CoverSubsystem = Collection.InitializeDependency<UMilCoverSubsystem>();
 }
 
+void UMilEngineeringSubsystem::OnWorldBeginPlay(UWorld& InWorld)
+{
+	Super::OnWorldBeginPlay(InWorld);
+	GetBuildableDefinitions();
+}
+
 void UMilEngineeringSubsystem::StructureGridCells(const FVector& Location, const FVector2D& Half, TArray<FIntPoint>& OutCells)
 {
 	OutCells.Reset();

@@ -92,6 +92,8 @@ private:
 	// FM-3: PLATZHALTER-Erkennungszeichen in Fraktionsfarbe auf dem Dach (das Modell selbst traegt keine Fraktion)
 	// FM-5: Rotor (Hubschrauber), dreht um die Hochachse
 	UPROPERTY(Transient) TObjectPtr<UStaticMeshComponent> ModelRotor;
+	// Kapitel NR: zweiter Rotor (Tandem) im Socket Rotor_1, dreht gegenlaeufig
+	UPROPERTY(Transient) TObjectPtr<UStaticMeshComponent> ModelRotor2;
 	float RotorAngle = 0.f;
 	// Eigener Anstrich des Modells (kein Tarnmuster) - der Anstrich der Nation wird dann nicht gesetzt
 	bool bOwnPaint = false;

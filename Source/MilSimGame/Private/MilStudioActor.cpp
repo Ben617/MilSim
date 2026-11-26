@@ -264,6 +264,19 @@ void AMilStudioActor::Build()
 				Rotor->RegisterComponent();
 				Rotor->SetMaterial(0, Model->GetMaterial(0));
 			}
+			// Kapitel NR: Tandemrotor im Socket Rotor_1
+			if (const UStaticMeshSocket* Hub2 = Mesh->FindSocket(FMilVehicleModel::SecondRotorSocket()))
+			{
+				UStaticMeshComponent* Rotor2 = NewObject<UStaticMeshComponent>(this, *FString::Printf(TEXT("Model%dRotor2"), i));
+				Rotor2->SetStaticMesh(RotorMesh);
+				Rotor2->SetupAttachment(Model);
+				Rotor2->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+				Rotor2->SetCanEverAffectNavigation(false);
+				Rotor2->SetRelativeLocation(Hub2->RelativeLocation);
+				Rotor2->SetRelativeRotation(FRotator(0.f, 60.f, 0.f));
+				Rotor2->RegisterComponent();
+				Rotor2->SetMaterial(0, Model->GetMaterial(0));
+			}
 		}
 	}
 	// Dritte Reihe: Bauwerke (fertig gebaut, ohne Fraktion)

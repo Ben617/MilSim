@@ -199,6 +199,9 @@ class MILSIMGAME_API UMilEngineeringSubsystem : public UWorldSubsystem
 public:
 	virtual bool DoesSupportWorldType(const EWorldType::Type WorldType) const override;
 	virtual void Initialize(FSubsystemCollectionBase& Collection) override;
+	// Grundlast Teil 3: Bauwerksdefinitionen zu Spielbeginn laden - vorher lud sie der erste Aufruf der Pionier-KI
+	// (nach AIEngineeringSeconds) mitten im Gefecht synchron von der Platte (einmaliger Ruckler)
+	virtual void OnWorldBeginPlay(UWorld& InWorld) override;
 
 	void SimulateStep(float StepSeconds);
 

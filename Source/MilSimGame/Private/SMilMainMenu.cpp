@@ -1312,6 +1312,9 @@ void SMilMainMenu::RefreshForces(int32 Side)
 			+ SHorizontalBox::Slot().AutoWidth()[Button(TEXT("-"), [this, Side, i]() { auto& F = Setup.Sides[Side].Forces; if (F.IsValidIndex(i)) { F[i].Count = FMath::Max(1, F[i].Count - 1); } RefreshForces(Side); }, 24.f)]
 			+ SHorizontalBox::Slot().AutoWidth()[Button(TEXT("+"), [this, Side, i]() { auto& F = Setup.Sides[Side].Forces; if (F.IsValidIndex(i)) { F[i].Count = FMath::Min(20, F[i].Count + 1); } RefreshForces(Side); }, 24.f)]
 			+ SHorizontalBox::Slot().AutoWidth()[Button(Forces[i].bMounted ? TEXT("aufges.") : TEXT("abges."), [this, Side, i]() { auto& F = Setup.Sides[Side].Forces; if (F.IsValidIndex(i)) { F[i].bMounted = !F[i].bMounted; } RefreshForces(Side); }, 60.f)]
+			// Kapitel AU im Menue: Handwerk und Koerper fuer alle Soldaten der Kraft
+			+ SHorizontalBox::Slot().AutoWidth()[Button(MilSim::Scenario::TrainingLabel(Forces[i].CraftLevel, true), [this, Side, i]() { auto& F = Setup.Sides[Side].Forces; if (F.IsValidIndex(i)) { F[i].CraftLevel = MilSim::Scenario::NextTrainingLevel(F[i].CraftLevel, MilSim::Scenario::NumTrainingLevels(true)); } RefreshForces(Side); }, 110.f)]
+			+ SHorizontalBox::Slot().AutoWidth()[Button(MilSim::Scenario::TrainingLabel(Forces[i].PhysicalLevel, false), [this, Side, i]() { auto& F = Setup.Sides[Side].Forces; if (F.IsValidIndex(i)) { F[i].PhysicalLevel = MilSim::Scenario::NextTrainingLevel(F[i].PhysicalLevel, MilSim::Scenario::NumTrainingLevels(false)); } RefreshForces(Side); }, 110.f)]
 			+ SHorizontalBox::Slot().AutoWidth()[Button(TEXT("X"), [this, Side, i]() { auto& F = Setup.Sides[Side].Forces; if (F.IsValidIndex(i)) { F.RemoveAt(i); } RefreshForces(Side); }, 24.f)]
 		];
 	}
