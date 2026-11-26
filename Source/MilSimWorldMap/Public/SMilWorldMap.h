@@ -1,6 +1,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "MilBattleContract.h"
 #include "MilStrategicSimulation.h"
 #include "MilWorldMapData.h"
 #include "MilWorldMapTools.h"
@@ -168,15 +169,25 @@ class MILSIMWORLDMAP_API SMilWorldMap : public SCompoundWidget
 {
 public:
 	DECLARE_DELEGATE(FOnBack)
+	DECLARE_DELEGATE_RetVal_TwoParams(bool, FOnStartBattle, const FMilBattleRequest&, FString&)
+	DECLARE_DELEGATE(FOnReturnedBattleConsumed)
 
 	SLATE_BEGIN_ARGS(SMilWorldMap) {}
 		SLATE_EVENT(FOnBack, OnBack)
+		SLATE_EVENT(FOnStartBattle, OnStartBattle)
+		SLATE_EVENT(FOnReturnedBattleConsumed, OnReturnedBattleConsumed)
+		SLATE_ARGUMENT(TOptional<FMilBattleRequest>, ReturnedBattleRequest)
+		SLATE_ARGUMENT(TOptional<FMilBattleResult>, ReturnedBattleResult)
 	SLATE_END_ARGS()
 
 	void Construct(const FArguments& InArgs);
 
 private:
 	FOnBack OnBack;
+	FOnStartBattle OnStartBattle;
+	FOnReturnedBattleConsumed OnReturnedBattleConsumed;
+	TOptional<FMilBattleRequest> ReturnedBattleRequest;
+	TOptional<FMilBattleResult> ReturnedBattleResult;
 	FMilWorldMapDocument Document;
 	FMilStrategicForcePackage ForcePackage;
 	FMilStrategicPoliticsPackage PoliticsPackage;
@@ -219,6 +230,7 @@ private:
 	void RunContactCheck();
 	void DecideFirstEngagement(EMilStrategicBattleResolutionMode Mode);
 	void MaterializeFirstBattlePackage();
+	void StartFirstTacticalBattle();
 	void ResolveFirstBattlePackage();
 	void ExportFirstBattlePackage();
 	void ImportBattleReport();
@@ -235,4 +247,6 @@ private:
 	FString SessionFilePath() const;
 	FString BattlePackageFilePath() const;
 	FString BattleReportFilePath() const;
+	FString BattleReturnSessionFilePath() const;
+	bool ApplyReturnedBattle();
 };

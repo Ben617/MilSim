@@ -1,4 +1,5 @@
 #include "SMilWorldMap.h"
+#include "MilStrategicBattleRequest.h"
 
 #include "InputCoreTypes.h"
 #include "HAL/FileManager.h"
@@ -937,6 +938,10 @@ void SMilWorldMapView::SetLogisticsData(const FMilStrategicLogisticsPackage& Log
 void SMilWorldMap::Construct(const FArguments& InArgs)
 {
 	OnBack = InArgs._OnBack;
+	OnStartBattle = InArgs._OnStartBattle;
+	OnReturnedBattleConsumed = InArgs._OnReturnedBattleConsumed;
+	ReturnedBattleRequest = InArgs._ReturnedBattleRequest;
+	ReturnedBattleResult = InArgs._ReturnedBattleResult;
 	const FString DataFile = FPaths::ProjectContentDir() / TEXT("MilSim/WorldMap/WK2_CentralEurope.json");
 	FString LoadError;
 	if (!FMilWorldMapDocument::LoadJsonFile(DataFile, Document, &LoadError))
@@ -1033,6 +1038,10 @@ void SMilWorldMap::Construct(const FArguments& InArgs)
 	{
 		IssueVerticalSliceOrders();
 		Status += FString::Printf(TEXT(" Streitkraeftepaket nicht geladen: %s"), *FString::Join(ForceErrors, TEXT("; ")));
+	}
+	if (ReturnedBattleRequest.IsSet() || ReturnedBattleResult.IsSet())
+	{
+		ApplyReturnedBattle();
 	}
 
 	ChildSlot
@@ -1296,6 +1305,10 @@ void SMilWorldMap::Construct(const FArguments& InArgs)
 						+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 6)
 						[
 							ToolButton(TEXT("Battle-Paket erstellen"), [this]() { MaterializeFirstBattlePackage(); })
+						]
+						+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 6)
+						[
+							ToolButton(TEXT("Taktisches Gefecht starten"), [this]() { StartFirstTacticalBattle(); })
 						]
 						+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 6)
 						[
@@ -1699,6 +1712,11 @@ FString SMilWorldMap::BattleReportFilePath() const
 	return FPaths::ProjectSavedDir() / TEXT("WorldMap/WK7_BattleReport.json");
 }
 
+FString SMilWorldMap::BattleReturnSessionFilePath() const
+{
+	return FPaths::ProjectSavedDir() / TEXT("WorldMap/GS_ActiveBattleSession.json");
+}
+
 void SMilWorldMap::SaveSession()
 {
 	IFileManager::Get().MakeDirectory(*(FPaths::ProjectSavedDir() / TEXT("WorldMap")), true);
@@ -2040,6 +2058,106 @@ void SMilWorldMap::MaterializeFirstBattlePackage()
 		Transition.bRequiresLevelLoad ? TEXT("Leveluebergang") : TEXT("Resolver-Uebergabe"),
 		*Transition.MapAssetPath);
 	RefreshMapView();
+}
+
+void SMilWorldMap::StartFirstTacticalBattle()
+{
+	if (!bOperationsPackageLoaded || !OnStartBattle.IsBound())
+	{
+		Status = TEXT("Taktischer Leveluebergang ist nicht verfuegbar.");
+		return;
+	}
+	const FMilStrategicBattlePackageRecord* Package = Session.BattlePackages.FindByPredicate(
+		[this](const auto& Candidate)
+		{
+			const FMilStrategicEngagement* Engagement = Session.FindEngagement(Candidate.EngagementId);
+			return Candidate.bActive && Candidate.ResolutionMode == EMilStrategicBattleResolutionMode::TacticalPlayer
+				&& Engagement && (Engagement->SideAActorId == SelectedActorId
+					|| Engagement->SideBActorId == SelectedActorId);
+		});
+	const FMilStrategicEngagement* Engagement = Package ? Session.FindEngagement(Package->EngagementId) : nullptr;
+	if (!Package || !Engagement)
+	{
+		Status = TEXT("Kein aktives Spieler-Battle-Package zum Starten vorhanden.");
+		return;
+	}
+	FMilBattleRequest Request;
+	TArray<FString> Problems;
+	if (!MilSim::WorldMap::MakeBattleRequest(*Package, *Engagement, ForcePackage, OperationsPackage,
+		SelectedActorId, Request, Problems))
+	{
+		Status = Problems.IsEmpty() ? TEXT("Battle-Package konnte nicht in eine Gefechtsanfrage umgewandelt werden.")
+			: FString::Join(Problems, TEXT("; "));
+		return;
+	}
+	IFileManager::Get().MakeDirectory(*(FPaths::ProjectSavedDir() / TEXT("WorldMap")), true);
+	FString Error;
+	if (!Session.SaveJsonFile(BattleReturnSessionFilePath(), &Error))
+	{
+		Status = Error;
+		return;
+	}
+	const FString PackageId = Package->Id.ToString();
+	Status = FString::Printf(TEXT("GS-M6: %s gespeichert; taktischer Levelwechsel wird gestartet."), *PackageId);
+	if (!OnStartBattle.Execute(Request, Error))
+	{
+		Status = Error.IsEmpty() ? TEXT("Taktisches Gefecht konnte nicht gestartet werden.") : Error;
+		return;
+	}
+}
+
+bool SMilWorldMap::ApplyReturnedBattle()
+{
+	if (!ReturnedBattleRequest.IsSet() || !ReturnedBattleResult.IsSet())
+	{
+		Status = TEXT("GS-M6: Rueckkehrpaket ist unvollstaendig; Weltkartenzustand blieb unveraendert.");
+		return false;
+	}
+	if (!bOperationsPackageLoaded)
+	{
+		Status = TEXT("GS-M6: Operationsdaten fehlen; Rueckkehrpaket wurde nicht quittiert.");
+		return false;
+	}
+	FMilWorldMapSession Candidate;
+	FString Error;
+	if (!FMilWorldMapSession::LoadJsonFile(BattleReturnSessionFilePath(), Document, ForcePackage,
+		PoliticsPackage, LogisticsPackage, UnitValuesPackage, OperationsPackage, Candidate, &Error))
+	{
+		Status = FString::Printf(TEXT("GS-M6: gespeicherte Gefechtssession konnte nicht geladen werden: %s"), *Error);
+		return false;
+	}
+	const FMilBattleRequest& Request = ReturnedBattleRequest.GetValue();
+	const FMilBattleResult& Result = ReturnedBattleResult.GetValue();
+	const FMilStrategicBattlePackageRecord* Package = Candidate.FindBattlePackage(Request.PackageId);
+	if (!Package)
+	{
+		Status = TEXT("GS-M6: Battle-Package der Rueckgabe fehlt; Session blieb unveraendert.");
+		return false;
+	}
+	const FName ApplicationId(*FString::Printf(TEXT("battle-application:tactical:%s"), *Request.RequestId.ToString()));
+	FMilStrategicBattleReportRecord Report;
+	FMilStrategicBattleReportApplication Application;
+	TArray<FString> Problems;
+	if (!MilSim::WorldMap::ApplyBattleResult(Result, Request, *Package, Document, ForcePackage,
+		PoliticsPackage, LogisticsPackage, UnitValuesPackage, OperationsPackage, ApplicationId,
+		TEXT("GS-M6 taktischer End-to-End-Ruecklauf"), Candidate, Report, Application, Problems, &Error))
+	{
+		Status = Error.IsEmpty() ? FString::Join(Problems, TEXT("; ")) : Error;
+		return false;
+	}
+	if (!Candidate.SaveJsonFile(BattleReturnSessionFilePath(), &Error))
+	{
+		Status = FString::Printf(TEXT("GS-M6: angewendete Session konnte nicht sicher gespeichert werden: %s"), *Error);
+		return false;
+	}
+	Session = MoveTemp(Candidate);
+	OnReturnedBattleConsumed.ExecuteIfBound();
+	ReturnedBattleRequest.Reset();
+	ReturnedBattleResult.Reset();
+	Status = FString::Printf(TEXT("GS-M6: Gefecht %s genau einmal angewendet; Front r%d, P%d/S%d/R%d/I%d."),
+		*Report.Id.ToString(), Application.ResultingFrontRevision, Application.PersonnelEffectCount,
+		Application.SystemEffectCount, Application.ResourceEffectCount, Application.InfrastructureEffectCount);
+	return true;
 }
 
 void SMilWorldMap::ResolveFirstBattlePackage()

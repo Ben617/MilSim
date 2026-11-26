@@ -475,10 +475,14 @@ Test `MilSim.WorldMap.BattleReturn`). GS-M3 kürzt Template-Kräfte auf den Requ
 GS-M4 erfasst das begrenzte, validierte Result. **GS-M5 (2026-11-25)** projiziert Kräfte und Ziele zwischen Geo-
 und Gefechtsraum, hält das Resultat bei der kontrollierten Rückkehr zur Weltkarte vor und persistiert Anfrage,
 Seitenabbildung, Zustandsbaselines sowie Stationsmunition im Saveformat 2. Der gezielte Integrationstest besteht
-inklusive Mid-Battle-Save/Load und identischem Result-Hash. Offen ist GS-M6: das Rückkehrpaket in der
-Weltkartenoberfläche genau einmal verbuchen (`docs/CONCEPT_BATTLE_INTERFACE.md` §13). Editor-Build grün.
-Die vollständige Regression besteht mit 511/511 `MilSim.`-Tests (277 ohne und 234 mit erwarteten Warnungen,
-0 fehlgeschlagen, 0 nicht ausgeführt; 2026-11-25).
+inklusive Mid-Battle-Save/Load und identischem Result-Hash. **GS-M6 (2026-11-26)** verbindet die
+Operationsoberfläche mit `StartBattle`, sichert die strategische Session vor dem Levelwechsel und verbucht die
+Rückgabe über `ApplyBattleResult` atomar und genau einmal. Fehlerhafte Resultate lassen den gesamten Zustand
+unverändert; ein Retry mit derselben Vorgangs-ID wird dedupliziert. Gezielter Test 1/1 ohne Warnung, Editor-Build
+grün; manueller Bedienweg: `docs/GS_M6_SIGHT_TEST.md`. Kapitel GS ist abgeschlossen. Die vollständige GS-M6-
+Regression besteht mit 511/511 `MilSim.`-Tests (277 ohne und 234 mit erwarteten Warnungen, 0 fehlgeschlagen,
+0 nicht ausgeführt; 2026-11-26). Ein erster Lauf überschritt unter konkurrierender Editorlast einmalig das
+bestehende WK5-Roundtripbudget (1054 ms statt 1000 ms); isoliert 922 ms, vollständiger Wiederholungslauf 700 ms.
 
 **Zusammenführung (2026-11-19):** Branch `zusammenfuehrung` = `korrekturen-ortschaft-wasser` + `weltkarte` (bis
 WK7-M8). Konflikte nur in `MilSimGame.Build.cs`, `MilSimTests.Build.cs` (Modullisten vereinigt), `ARCHITECTURE.md`,

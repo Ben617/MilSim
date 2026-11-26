@@ -1,7 +1,9 @@
-# Kapitel GS – Gefechtsschnittstelle zwischen Weltkarte und Gefecht (GS-M1 bis GS-M4 umgesetzt)
+# Kapitel GS – Gefechtsschnittstelle zwischen Weltkarte und Gefecht (GS-M1 bis GS-M6 abgeschlossen)
 
 Wunsch des Benutzers (2026-11-17): „eine gute und dauerhafte Schnittstelle, um aus dem darüberliegenden Spiel
-(Weltkarte) ein Gefecht anzufangen, mit übergebenen Parametern“. Status: **verbindlicher Vertrag** für beide Arbeitsstränge (Benutzer 2026-11-19: „zuerst die Schnittstelle, bevor wieder jeder abdriftet“). GS-M1 bis GS-M4 sowie der Adapter der Weltkarte sind umgesetzt; Stand in §13.
+(Weltkarte) ein Gefecht anzufangen, mit übergebenen Parametern“. Status: **abgeschlossene verbindliche
+Schnittstelle** für beide Arbeitsstränge (Benutzer 2026-11-19: „zuerst die Schnittstelle, bevor wieder jeder
+abdriftet“). GS-M1 bis GS-M6 sind umgesetzt; Stand in §13.
 
 ## 1. Ziel
 
@@ -163,7 +165,8 @@ Reine Funktionen in `MilSimCore`, getestet mit Hin- und Rückweg auf unter 1 m.
 | **GS-M5** Georeferenz und Rückkehr | Geo ↔ Karte, Geländegewinn, Levelwechsel hin und zurück über die Spielinstanz, Speichern/Laden mitten im Gefecht | Rundlauf unter 1 m; Laden ergibt dasselbe Result |
 | **GS-M6** Zusammenführung | nach dem Merge mit `weltkarte`: Adapter dort, End-to-End-Test Weltkarte → Gefecht → Weltkarte | ein Gefecht des regionalen Slice wird gespielt und genau einmal übernommen |
 
-GS-M1 bis GS-M5 brauchen die Weltkarte nicht. Sie sind mit den Beispiel-JSONs vollständig testbar.
+GS-M1 bis GS-M5 sind unabhängig von der Weltkartenoberfläche testbar. GS-M6 verbindet beide Ebenen über
+Delegates im Spielmodul, ohne die Modulrichtung `MilSimWorldMap` → `MilSimGame` umzukehren.
 
 ## 12. Offene Fragen an den Benutzer
 
@@ -298,7 +301,20 @@ GS-M1 bis GS-M5 brauchen die Weltkarte nicht. Sie sind mit den Beispiel-JSONs vo
   Waffenstationen. Der Integrationstest speichert ein laufendes Gefecht, verändert es weiter, lädt den Snapshot
   und erhält anschließend exakt denselben versiegelten Result-Hash wie vor dem Laden.
 
-**Offen:**
-- GS-M6: End-to-End-Lauf über die Oberfläche der Weltkarte. Die Verbindung `FMilBattleResult` →
-  `FMilStrategicBattleReportRecord` steht (`MakeBattleReport`); die Oberfläche lädt heute noch den Bericht und nicht
-  das Ergebnis.
+**GS-M6 – vollständiger End-to-End-Rücklauf (2026-11-26):**
+- Die Operationsoberfläche startet ein aktives `TacticalPlayer`-Paket nun direkt. Unmittelbar vor dem
+  Levelwechsel wird die unveränderte strategische Session unter `Saved/WorldMap/GS_ActiveBattleSession.json`
+  gesichert und das Paket über `MakeBattleRequest` an `UMilGameInstance::StartBattle` übergeben.
+- Nach Gefechtsabschluss öffnet die Shell die Weltkarte mit Anfrage und Ergebnis. `ApplyBattleResult` erzeugt
+  Bericht, Import und Anwendung ausschließlich auf einer Arbeitskopie. Erst wenn alle Hash-, ID-, Revisions-,
+  Bestands- und Reservierungsprüfungen bestehen, ersetzt sie die Session.
+- Die stabile Vorgangs-ID aus der Request-ID macht einen Retry idempotent. Erst nach erfolgreicher Anwendung
+  und erneutem Speichern quittiert die Weltkarte das Rückkehrpaket in der Spielinstanz.
+- Der Test `MilSim.WorldMap.BattleReturn` prüft den vollständigen Vertragsweg, genau eine Anwendung beim Retry
+  und bytegleichen Sessionzustand nach Ablehnung eines fremden Ergebnisses. Der manuelle Bedienweg steht in
+  `docs/GS_M6_SIGHT_TEST.md`.
+- Editor-Build, 2/2 Schnittstellentests und 511/511 reguläre `MilSim.`-Tests sind grün. Ein unter paralleler
+  Editorlast einmalig überschrittenes WK5-Zeitbudget bestand isoliert und im vollständigen Wiederholungslauf.
+
+**Kapitelstatus:** GS-M1 bis GS-M6 abgeschlossen. Spätere Erweiterungen können taktische Phasen und konkrete
+Infrastrukturschäden detaillierter erfassen; sie ändern nicht den abgeschlossenen Übergabevertrag.

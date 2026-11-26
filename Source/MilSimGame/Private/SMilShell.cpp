@@ -64,7 +64,9 @@ void SMilShell::Construct(const FArguments& InArgs)
 				]
 				+ SWidgetSwitcher::Slot()
 				[
-					SNew(SMilWorldMenu).OnBack(SMilWorldMenu::FOnBack::CreateLambda([this]() { Show(EPage::Start); }))
+					SNew(SMilWorldMenu)
+					.GameInstance(GameInstance)
+					.OnBack(SMilWorldMenu::FOnBack::CreateLambda([this]() { Show(EPage::Start); }))
 				]
 				+ SWidgetSwitcher::Slot()[BuildSaves()]
 				+ SWidgetSwitcher::Slot()

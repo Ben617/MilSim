@@ -190,6 +190,16 @@ späteren serverautoritativen Multiplayer ermöglichen und welche Systeme dafür
 - Save/Load und Retry nutzen stabile Paket-, Bericht- und Vorgangs-IDs. Offene Pakete bleiben wiederaufnehmbar,
   angewendete Berichte werden durch die append-only Anwendungshistorie dedupliziert.
 
+## GS-M6 Atomarer End-to-End-Rücklauf (2026-11-26)
+
+- Der spätere autoritative Server übernimmt die Rolle des heutigen Spielinstanz-/Weltkarten-Delegates. Ein
+  Client darf ein taktisches Resultat übermitteln, aber weder strategische Session noch Anwendung quittieren.
+- `ApplyBattleResult` prüft Resultat und eingefrorenes Paket, importiert und bucht auf einer Arbeitskopie und
+  veröffentlicht nur den vollständigen Commit. Application-ID und Berichtshash bilden die Deduplicationsgrenze
+  für Timeout, Wiederverbindung und Worker-Retry.
+- Das Rückkehrpaket wird erst nach erfolgreicher Persistenz konsumiert. In einem Netzspiel entspricht dies der
+  dauerhaften Serverbestätigung, nach der Clients ausschließlich den relevanten neuen Zustand repliziert erhalten.
+
 ## GS-M5 Georeferenz, Rückkehr und Gefechtspersistenz (2026-11-25)
 
 - Projektion, Aufstellungsräume und Ziele werden serverseitig aus dem validierten Request erzeugt. Clients

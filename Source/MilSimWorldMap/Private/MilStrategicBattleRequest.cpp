@@ -1,4 +1,5 @@
 #include "MilStrategicBattleRequest.h"
+#include "MilStrategicSimulation.h"
 #include "MilStrategicForces.h"
 #include "MilStrategicLogistics.h"
 #include "MilStrategicOperations.h"
@@ -357,6 +358,67 @@ namespace MilSim::WorldMap
 			return false;
 		}
 		OutReport = MoveTemp(Report);
+		return true;
+	}
+
+	bool ApplyBattleResult(const FMilBattleResult& Result, const FMilBattleRequest& Request,
+		const FMilStrategicBattlePackageRecord& Package, const FMilWorldMapDocument& Map,
+		const FMilStrategicForcePackage& Forces, const FMilStrategicPoliticsPackage& Politics,
+		const FMilStrategicLogisticsPackage& Logistics, const FMilStrategicUnitValuesPackage& UnitValues,
+		const FMilStrategicOperationsPackage& Operations, FName ApplicationId, const FString& Reason,
+		FMilWorldMapSession& InOutSession, FMilStrategicBattleReportRecord& OutReport,
+		FMilStrategicBattleReportApplication& OutApplication, TArray<FString>& OutProblems,
+		FString* OutError)
+	{
+		OutReport = FMilStrategicBattleReportRecord();
+		OutApplication = FMilStrategicBattleReportApplication();
+		auto Fail = [OutError](const FString& Message)
+		{
+			if (OutError) { *OutError = Message; }
+			return false;
+		};
+		if (ApplicationId.IsNone())
+		{
+			return Fail(TEXT("Gefechtsruecklauf benoetigt eine stabile Vorgangs-ID"));
+		}
+		FMilStrategicBattleReportRecord Report;
+		if (!MakeBattleReport(Result, Request, Package, Operations, Report, OutProblems))
+		{
+			return Fail(OutProblems.IsEmpty() ? TEXT("Gefechtsergebnis konnte nicht in einen Bericht umgewandelt werden")
+				: FString::Join(OutProblems, TEXT("; ")));
+		}
+		if (const FMilStrategicBattleReportApplication* Existing = InOutSession.BattleReportApplications.FindByPredicate(
+			[ApplicationId](const auto& Candidate) { return Candidate.Id == ApplicationId; }))
+		{
+			if (Existing->BattleReportId != Report.Id || Existing->BattleReportHash != Report.ContentHash)
+			{
+				return Fail(TEXT("Vorgangs-ID gehoert bereits zu einem anderen Gefechtsergebnis"));
+			}
+			const FMilStrategicBattleReportRecord* ExistingReport = InOutSession.FindBattleReport(Report.Id);
+			if (!ExistingReport)
+			{
+				return Fail(TEXT("Quittierter Gefechtsbericht fehlt in der Session"));
+			}
+			OutReport = *ExistingReport;
+			OutApplication = *Existing;
+			return true;
+		}
+
+		FMilWorldMapSession Candidate = InOutSession;
+		FString Error;
+		if (!Candidate.ImportBattleReport(Map, Forces, Politics, Logistics, UnitValues, Operations, Report, &Error))
+		{
+			return Fail(Error);
+		}
+		FMilStrategicBattleReportApplication Application;
+		if (!Candidate.ApplyBattleReport(Map, Forces, Politics, Logistics, UnitValues, Operations,
+			ApplicationId, Report.Id, Reason, Application, &Error))
+		{
+			return Fail(Error);
+		}
+		InOutSession = MoveTemp(Candidate);
+		OutReport = MoveTemp(Report);
+		OutApplication = MoveTemp(Application);
 		return true;
 	}
 }

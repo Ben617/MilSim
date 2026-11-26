@@ -294,12 +294,16 @@ bool FMilWorldMapBattleReturnTest::RunTest(const FString& Parameters)
 	FMilBattleResult Back;
 	TestTrue(TEXT("Ergebnis als JSON hin und zurueck"), MilSim::BattleContract::ToJson(Result, Json) && MilSim::BattleContract::FromJson(Json, Back, &Error));
 
-	// Ergebnis -> Bericht -> Import -> Anwendung
+	// Ergebnis -> Bericht -> Import -> Anwendung als eine atomare GS-M6-Grenze
 	FMilStrategicBattleReportRecord Report;
+	FMilStrategicBattleReportApplication Application;
 	Problems.Reset();
-	const bool bReport = MilSim::WorldMap::MakeBattleReport(Back, Request, Package, Operations, Report, Problems);
+	const FName ApplicationId(TEXT("battle-application:gs-return"));
+	const bool bReport = MilSim::WorldMap::ApplyBattleResult(Back, Request, Package, Map, Forces, Politics,
+		Logistics, UnitValues, Operations, ApplicationId, TEXT("GS Rueckweg"), Session,
+		Report, Application, Problems, &Error);
 	for (const FString& P : Problems) { AddError(P); }
-	if (!TestTrue(TEXT("Bericht aus dem Gefechtsergebnis"), bReport))
+	if (!TestTrue(TEXT("Ergebnis atomar bis in die Weltkarte angewendet"), bReport))
 	{
 		return true;
 	}
@@ -311,24 +315,36 @@ bool FMilWorldMapBattleReturnTest::RunTest(const FString& Parameters)
 		for (const FMilStrategicBattlePersonnelEffect& E : O.Personnel) { ReportKilled += E.Killed; }
 	}
 	TestEqual(TEXT("Gefallene vollstaendig uebernommen"), ReportKilled, ExpectedKilled);
-	TestTrue(*FString::Printf(TEXT("Bericht importiert (%s)"), *Error),
-		Session.ImportBattleReport(Map, Forces, Politics, Logistics, UnitValues, Operations, Report, &Error));
-	FMilStrategicBattleReportApplication Application;
-	TestTrue(*FString::Printf(TEXT("Bericht angewendet (%s)"), *Error),
-		Session.ApplyBattleReport(Map, Forces, Politics, Logistics, UnitValues, Operations, TEXT("battle-application:gs-return"),
-			Report.Id, TEXT("GS Rueckweg"), Application, &Error));
 	const FMilStrategicEngagement* Done = Session.FindEngagement(Engagement.Id);
 	TestTrue(TEXT("Gefecht abgeschlossen, Paket inaktiv"), Done && Done->Status == EMilStrategicEngagementStatus::Completed && !Session.BattlePackages[0].bActive);
 	Errors.Reset();
 	TestTrue(*FString::Printf(TEXT("Sitzung bleibt gueltig: %s"), *FString::Join(Errors, TEXT("; "))),
 		Session.Validate(Map, Forces, Politics, Logistics, UnitValues, Operations, Errors));
+	const int32 ApplicationsAfterFirstReturn = Session.BattleReportApplications.Num();
+	FMilStrategicBattleReportRecord RetryReport;
+	FMilStrategicBattleReportApplication RetryApplication;
+	Problems.Reset();
+	TestTrue(TEXT("derselbe Ruecklauf ist idempotent"), MilSim::WorldMap::ApplyBattleResult(Back, Request,
+		Package, Map, Forces, Politics, Logistics, UnitValues, Operations, ApplicationId, TEXT("GS Rueckweg Retry"),
+		Session, RetryReport, RetryApplication, Problems, &Error));
+	TestEqual(TEXT("Retry erzeugt keine zweite Anwendung"), Session.BattleReportApplications.Num(), ApplicationsAfterFirstReturn);
+	TestEqual(TEXT("Retry quittiert dieselbe Anwendung"), RetryApplication.Id, Application.Id);
 
-	// Fremdes Ergebnis wird abgelehnt
+	// Fremdes Ergebnis wird abgelehnt und darf die Session nicht teilweise veraendern.
 	FMilBattleResult Foreign = Back;
 	Foreign.PackageHash = TEXT("falsch");
 	Foreign.ContentHash.Reset();
+	MilSim::BattleContract::Seal(Foreign);
+	FString BeforeForeign;
+	Session.ToJsonString(BeforeForeign, &Error);
 	Problems.Reset();
-	TestFalse(TEXT("Ergebnis zu anderem Paket wird abgelehnt"), MilSim::WorldMap::MakeBattleReport(Foreign, Request, Package, Operations, Report, Problems));
+	TestFalse(TEXT("Ergebnis zu anderem Paket wird abgelehnt"), MilSim::WorldMap::ApplyBattleResult(Foreign,
+		Request, Package, Map, Forces, Politics, Logistics, UnitValues, Operations,
+		TEXT("battle-application:gs-return:foreign"), TEXT("ungueltig"), Session,
+		RetryReport, RetryApplication, Problems, &Error));
+	FString AfterForeign;
+	Session.ToJsonString(AfterForeign, &Error);
+	TestEqual(TEXT("abgelehnter Ruecklauf veraendert keinen Teilzustand"), AfterForeign, BeforeForeign);
 	return true;
 }
 

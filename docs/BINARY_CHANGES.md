@@ -558,3 +558,12 @@ Grund und Hinweise für spätere Merges mit Claude oder anderen Branches.
 - **Merge-Hinweis:** `MilBattleGateway`, `UMilScenarioSubsystem`, `UMilGameInstance` und `MilSaveGame` gemeinsam
   übernehmen. Saveformat 2 persistiert den Battle-Request, Seitenabbildung, Ergebnisbaselines und
   Stationsmunition; Laufzeitdateien unter `Saved` sowie `.uasset`-/`.umap`-Dateien nicht übernehmen.
+
+## 2026-11-26 – GS-M6, Branch `weltkarte`
+
+- **Binärdateien verändert:** keine.
+- **Warum:** Levelübergabe, atomarer Rücklaufadapter, Operationsoberfläche, Tests und Dokumentation sind reine
+  C++-/Markdown-Änderungen. `Saved/WorldMap/GS_ActiveBattleSession.json` ist nur ein Laufzeitprodukt.
+- **Merge-Hinweis:** `MilStrategicBattleRequest`, `SMilWorldMap`, `SMilWorldMenu` und `SMilShell` gemeinsam
+  übernehmen; sonst fehlen entweder atomare Anwendung oder Spielinstanz-Delegates. Keine Dateien aus `Saved`,
+  keine `.uasset`- und keine `.umap`-Datei übernehmen.

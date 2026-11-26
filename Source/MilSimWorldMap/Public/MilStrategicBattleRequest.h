@@ -4,10 +4,16 @@
 #include "MilBattleContract.h"
 
 struct FMilStrategicBattlePackageRecord;
+struct FMilStrategicBattleReportApplication;
 struct FMilStrategicBattleReportRecord;
 struct FMilStrategicEngagement;
 struct FMilStrategicForcePackage;
+struct FMilStrategicLogisticsPackage;
 struct FMilStrategicOperationsPackage;
+struct FMilStrategicPoliticsPackage;
+struct FMilStrategicUnitValuesPackage;
+struct FMilWorldMapDocument;
+struct FMilWorldMapSession;
 
 // Kapitel GS (2026-11-19): Bruecke Weltkarte -> Gefecht. Aus einem eingefrorenen Gefechtspaket (WK7-M5) wird eine
 // Gefechtsanfrage nach dem gemeinsamen Vertrag (MilSimContract, docs/CONCEPT_BATTLE_INTERFACE.md). Das Weltkartenmodul
@@ -38,4 +44,16 @@ namespace MilSim::WorldMap
 	MILSIMWORLDMAP_API bool MakeBattleReport(const FMilBattleResult& Result, const FMilBattleRequest& Request,
 		const FMilStrategicBattlePackageRecord& Package, const FMilStrategicOperationsPackage& Operations,
 		FMilStrategicBattleReportRecord& OutReport, TArray<FString>& OutProblems);
+
+	// GS-M6: vollstaendige atomare Rueckgabegrenze. Berichtserzeugung, Import und Anwendung laufen auf einer
+	// Arbeitskopie; erst nach allen Pruefungen wird die Session ersetzt. ApplicationId macht Wiederholungen
+	// nach Levelwechsel/Retry idempotent.
+	MILSIMWORLDMAP_API bool ApplyBattleResult(const FMilBattleResult& Result, const FMilBattleRequest& Request,
+		const FMilStrategicBattlePackageRecord& Package, const FMilWorldMapDocument& Map,
+		const FMilStrategicForcePackage& Forces, const FMilStrategicPoliticsPackage& Politics,
+		const FMilStrategicLogisticsPackage& Logistics, const FMilStrategicUnitValuesPackage& UnitValues,
+		const FMilStrategicOperationsPackage& Operations, FName ApplicationId, const FString& Reason,
+		FMilWorldMapSession& InOutSession, FMilStrategicBattleReportRecord& OutReport,
+		FMilStrategicBattleReportApplication& OutApplication, TArray<FString>& OutProblems,
+		FString* OutError = nullptr);
 }

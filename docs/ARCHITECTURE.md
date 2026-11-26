@@ -1821,6 +1821,19 @@ Teile und unbekannter Schlüssel liefern `false`, damit der einfache Platzhalter
   Persistenz-/Overlaybudgets ab. Fronten bleiben freie Linien durch Verwaltungsregionen, niemals Hex- oder
   Polygonkacheln.
 
+## GS-M6 – Atomarer End-to-End-Rücklauf (2026-11-26)
+
+- `MilSimWorldMap` bleibt unabhängig von `MilSimGame`. `SMilWorldMenu` im Spielmodul reicht Start- und
+  Quittierungsdelegates sowie Kopien des gemeinsamen Request-/Result-Vertrags über die Modulgrenze.
+- Vor `StartBattle` persistiert `SMilWorldMap` die aktive Session. Nach dem Levelwechsel lädt eine neue
+  Weltkartenoberfläche genau diesen Snapshot; eine neu initialisierte Beispielsitzung kann daher nicht irrtümlich
+  das taktische Resultat empfangen.
+- `MilSim::WorldMap::ApplyBattleResult` fasst Abbildung, Import und Anwendung in einer Copy-validate-commit-
+  Transaktion zusammen. Eine stabile Application-ID dedupliziert Retries; abgelehnte Ergebnisse verändern weder
+  Berichtsliste noch Formationen, Versorgung, Infrastruktur oder Front.
+- Erst das erfolgreiche Speichern der angewendeten Session löst `ConsumeReturnedBattleResult` aus. Dadurch ist
+  UI-Navigation keine strategische Buchungsgrenze.
+
 ## GS-M5 – Georeferenz, Rückkehr und Gefechtspersistenz (2026-11-25)
 
 - `MakeSetup` verwendet den Kartenmittelpunkt als Projektionsursprung. Strategische Geo-Positionen werden zu
