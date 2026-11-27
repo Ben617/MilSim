@@ -534,6 +534,12 @@ Startpfad erzeugt Politik, Logistik, Einheitenwerte und Operationslage reproduzi
 wird menschlich gesteuert, die übrigen spielbaren Seiten werden KI-gesteuert. Build, 1/1 WK8- und 67/67
 Weltkartentests sind grün. Als Nächstes folgt WK8-M3 „Strategische Ziele und Siegbedingungen“.
 
+**Umsetzung 2026-11-27:** WK8-M3 „Strategische Ziele und Siegbedingungen“ ist abgeschlossen. Acht
+datengetriebene Ziele werten dynamische Gebietskontrolle, Infrastrukturcontroller, abgeleitete Bereitschaft und
+Szenariozeit aus. Erklärbarer Fortschritt und der genau einmal eintretende Abschluss werden in Sessionformat 18
+persistiert; Format 17 migriert ohne erfundene Ergebnisse. Build, 1/1 WK8- und 67/67 Weltkartentests sind grün.
+Als Nächstes folgt WK8-M4 „Gemeinsamer strategischer Zeitschritt“.
+
 Die vollständige Vorgabe samt Einordnung des heutigen Standes steht in `docs/VISION_LONGTERM.md`. Die dortigen
 Grundsätze (dauerhafte IDs über alle Ebenen, ein Zustand in mehreren Auflösungen, datengetrieben ohne Sonderwerte im
 Kerncode, See/Luft außerhalb des Gefechtsraums aggregiert, gekennzeichnete Platzhalter) gelten **ab sofort** für

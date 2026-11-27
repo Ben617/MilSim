@@ -1845,6 +1845,19 @@ Teile und unbekannter Schlüssel liefern `false`, damit der einfache Platzhalter
   Akteur ist `Human`, weitere spielbare Szenarioakteure sind `AI`. Stabile Eingaben erzeugen stabile Session-ID
   und bytegleiches JSON.
 
+## WK8-M3 – Zielauswertung und Abschluss (2026-11-27)
+
+- Paketdefinition und Sessionzustand bleiben getrennt. `FMilFreePlayVictoryConditionState` enthält nur die
+  reproduzierbare Auswertung einer stabilen Bedingungs-ID; Beschreibung, Typ, Schwelle und Zielreferenzen bleiben
+  in `FMilFreePlayScenarioPackage`.
+- Gebietskontrolle liest den dynamischen Kontroll-Layer am repräsentativen Regionspunkt und ordnet dessen
+  Frontseite über `FMilStrategicFrontSideBinding` einem Akteur zu. Infrastruktur liest ihren Controller;
+  Bereitschaft wird aus WK6 abgeleitet. Keine Auswertung schreibt Verwaltungsgeometrie oder abgeleitete Werte.
+- Die Funktion arbeitet auf einer Sessionkopie und veröffentlicht erst nach Vertragsprüfung. Ein bereits
+  abgeschlossener Zustand ist idempotent; erneute Aufrufe verändern Revision, Gewinner und Abschlusszeit nicht.
+- Format 18 persistiert Fortschritt, Gewinner, Spielerausgang, Abschlusszeit und Grund. Die 17→18-Migration
+  bewahrt den laufenden M2-Vertrag, setzt aber Auswertung und Ergebnis bewusst leer zurück.
+
 ## GS-M6 – Atomarer End-to-End-Rücklauf (2026-11-26)
 
 - `MilSimWorldMap` bleibt unabhängig von `MilSimGame`. `SMilWorldMenu` im Spielmodul reicht Start- und

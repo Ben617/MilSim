@@ -230,6 +230,8 @@ private:
 	void CycleNewGameDifficulty();
 	void StartNewFreePlay();
 	FString NewGameSelectionText() const;
+	void EvaluateFreePlayGoals();
+	FString FreePlayGoalsText() const;
 	void SelectParentFormation();
 	void SelectFirstChildFormation();
 	void RunTechnicalController();

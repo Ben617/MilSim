@@ -20,6 +20,15 @@ enum class EMilFreePlayLifecycle : uint8
 };
 
 UENUM(BlueprintType)
+enum class EMilFreePlayOutcome : uint8
+{
+	None,
+	Victory,
+	Defeat,
+	Draw
+};
+
+UENUM(BlueprintType)
 enum class EMilFreePlayVictoryConditionType : uint8
 {
 	ControlRegions,
@@ -111,6 +120,20 @@ struct MILSIMWORLDMAP_API FMilFreePlayScenarioPackage
 };
 
 USTRUCT(BlueprintType)
+struct MILSIMWORLDMAP_API FMilFreePlayVictoryConditionState
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FName ConditionId;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FName BeneficiaryActorId;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") double Progress = 0.0;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") bool bSatisfied = false;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") bool bRequired = true;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FDateTime EvaluatedAt;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FString Explanation;
+};
+
+USTRUCT(BlueprintType)
 struct MILSIMWORLDMAP_API FMilFreePlaySessionContract
 {
 	GENERATED_BODY()
@@ -126,6 +149,12 @@ struct MILSIMWORLDMAP_API FMilFreePlaySessionContract
 	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") int32 RandomSeed = 0;
 	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FDateTime StartedAt;
 	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FDateTime EndsAt;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") int32 EvaluationRevision = 0;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") TArray<FMilFreePlayVictoryConditionState> VictoryConditionStates;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") TArray<FName> WinnerActorIds;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") EMilFreePlayOutcome PlayerOutcome = EMilFreePlayOutcome::None;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FDateTime CompletedAt;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FString CompletionReason;
 
 	bool ValidateBasic(TArray<FString>& OutErrors) const;
 };
@@ -151,5 +180,10 @@ namespace MilSim::WorldMap
 		const FMilStrategicLogisticsPackage& Logistics, const FMilStrategicUnitValuesPackage& UnitValues,
 		const FMilStrategicOperationsPackage& Operations, const FMilFreePlayScenarioPackage& Package,
 		const FMilFreePlayNewGameSelection& Selection, FMilWorldMapSession& OutSession,
+		FString* OutError = nullptr);
+	MILSIMWORLDMAP_API bool EvaluateFreePlayVictoryConditions(const FMilWorldMapDocument& Map,
+		const FMilStrategicForcePackage& Forces, const FMilStrategicLogisticsPackage& Logistics,
+		const FMilStrategicUnitValuesPackage& UnitValues, const FMilStrategicOperationsPackage& Operations,
+		const FMilFreePlayScenarioPackage& Package, FMilWorldMapSession& Session,
 		FString* OutError = nullptr);
 }

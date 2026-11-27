@@ -22,6 +22,42 @@ namespace
 	{
 		return Map.TransportLinks.ContainsByPredicate([Id](const FMilTransportLink& Link) { return Link.Id == Id; });
 	}
+
+	FName ResolveControllerActor(FName StateId, const FMilStrategicForcePackage& Forces,
+		const FMilStrategicOperationsPackage& Operations, const FMilWorldMapSession& Session)
+	{
+		if (StateId.IsNone()) return NAME_None;
+		for (const FMilStrategicFrontSideBinding& Binding : Operations.FrontSideBindings)
+		{
+			const FMilFrontLine* Front = Session.FrontLines.FindByPredicate(
+				[&Binding](const auto& Candidate) { return Candidate.Id == Binding.FrontId; });
+			if (!Front) continue;
+			if (Front->SideAStateId == StateId) return Binding.SideAActorId;
+			if (Front->SideBStateId == StateId) return Binding.SideBActorId;
+		}
+		if (const FMilStrategicActorDefinition* Actor = Forces.Actors.FindByPredicate(
+			[StateId](const auto& Candidate) { return Candidate.StateId == StateId; })) return Actor->Id;
+		return NAME_None;
+	}
+
+	double ActorReadiness(const FMilWorldMapSession& Session, const FMilStrategicLogisticsPackage& Logistics,
+		const FMilStrategicUnitValuesPackage& UnitValues, FName ActorId, const TArray<FName>& FormationIds,
+		int32& OutKnown)
+	{
+		double Sum = 0.0;
+		OutKnown = 0;
+		for (const FMilStrategicFormation& Formation : Session.Formations)
+		{
+			if (Formation.ActorId != ActorId || (!FormationIds.IsEmpty() && !FormationIds.Contains(Formation.Id))) continue;
+			FMilStrategicReadinessResult Result;
+			if (Session.DeriveReadiness(Logistics, UnitValues, Formation.Id, Result) && Result.bValueKnown)
+			{
+				Sum += Result.Value;
+				++OutKnown;
+			}
+		}
+		return OutKnown > 0 ? Sum / static_cast<double>(OutKnown) : 0.0;
+	}
 }
 
 const FMilFreePlayScenarioDefinition* FMilFreePlayScenarioPackage::FindScenario(FName Id) const
@@ -91,17 +127,25 @@ bool FMilFreePlayScenarioPackage::Validate(const FMilWorldMapDocument& Map,
 		{
 			bool bConditionValid = !Condition.Id.IsNone() && !ConditionIds.Contains(Condition.Id)
 				&& !Condition.BeneficiaryActorId.IsNone() && Forces.FindActor(Condition.BeneficiaryActorId)
+				&& Scenario.PlayableActorIds.Contains(Condition.BeneficiaryActorId)
 				&& Condition.Threshold >= 0.0 && Condition.Threshold <= 1.0
 				&& !Condition.Description.TrimStartAndEnd().IsEmpty();
-			if (!Condition.TargetActorId.IsNone()) bConditionValid &= Forces.FindActor(Condition.TargetActorId) != nullptr;
-			if (Condition.Type != EMilFreePlayVictoryConditionType::SurviveUntil)
+			if (!Condition.TargetActorId.IsNone()) bConditionValid &= Forces.FindActor(Condition.TargetActorId) != nullptr
+				&& Scenario.PlayableActorIds.Contains(Condition.TargetActorId);
+			if (Condition.Type == EMilFreePlayVictoryConditionType::ControlRegions
+				|| Condition.Type == EMilFreePlayVictoryConditionType::ControlInfrastructure)
 				bConditionValid &= !Condition.TargetIds.IsEmpty();
+			if (Condition.Type == EMilFreePlayVictoryConditionType::ReduceEnemyReadiness)
+				bConditionValid &= !Condition.TargetActorId.IsNone();
 			for (FName TargetId : Condition.TargetIds)
 			{
 				if (Condition.Type == EMilFreePlayVictoryConditionType::ControlRegions)
 					bConditionValid &= Map.FindRegion(TargetId) != nullptr;
 				else if (Condition.Type == EMilFreePlayVictoryConditionType::ControlInfrastructure)
 					bConditionValid &= Map.FindNode(TargetId) != nullptr || HasTransportLink(Map, TargetId);
+				else if (Condition.Type == EMilFreePlayVictoryConditionType::ReduceEnemyReadiness
+					|| Condition.Type == EMilFreePlayVictoryConditionType::PreserveOwnReadiness)
+					bConditionValid &= Forces.FindFormation(TargetId) != nullptr;
 			}
 			if (!bConditionValid)
 				OutErrors.Add(FString::Printf(TEXT("Ungueltige Siegbedingung %s in Szenario %s"),
@@ -156,12 +200,35 @@ bool FMilFreePlayScenarioPackage::LoadJsonFile(const FString& Filename,
 
 bool FMilFreePlaySessionContract::ValidateBasic(TArray<FString>& OutErrors) const
 {
+	TSet<FName> ConditionIds;
+	for (const FMilFreePlayVictoryConditionState& State : VictoryConditionStates)
+	{
+		if (State.ConditionId.IsNone() || State.BeneficiaryActorId.IsNone()
+			|| ConditionIds.Contains(State.ConditionId) || !FMath::IsFinite(State.Progress)
+			|| State.Progress < 0.0 || State.Progress > 1.0 || State.EvaluatedAt.GetTicks() <= 0
+			|| State.Explanation.TrimStartAndEnd().IsEmpty())
+		{
+			OutErrors.Add(FString::Printf(TEXT("Ungueltiger Freies-Spiel-Zielzustand: %s"),
+				*State.ConditionId.ToString()));
+		}
+		ConditionIds.Add(State.ConditionId);
+	}
+	TSet<FName> WinnerIds;
+	for (FName WinnerId : WinnerActorIds)
+	{
+		if (WinnerId.IsNone() || WinnerIds.Contains(WinnerId))
+			OutErrors.Add(TEXT("Freies-Spiel-Abschluss besitzt ungueltige oder doppelte Gewinner"));
+		WinnerIds.Add(WinnerId);
+	}
 	if (!bEnabled)
 	{
 		if (Lifecycle != EMilFreePlayLifecycle::LegacySandbox || !SessionId.IsNone()
 			|| !ScenarioPackageId.IsNone() || !ScenarioPackageRevision.IsEmpty() || !ScenarioId.IsNone()
 			|| !PlayerActorId.IsNone() || !DifficultyId.IsNone() || RandomSeed != 0
-			|| StartedAt.GetTicks() > 0 || EndsAt.GetTicks() > 0)
+			|| StartedAt.GetTicks() > 0 || EndsAt.GetTicks() > 0 || EvaluationRevision != 0
+			|| !VictoryConditionStates.IsEmpty() || !WinnerActorIds.IsEmpty()
+			|| PlayerOutcome != EMilFreePlayOutcome::None || CompletedAt.GetTicks() > 0
+			|| !CompletionReason.IsEmpty())
 		{
 			OutErrors.Add(TEXT("Deaktivierter Freies-Spiel-Vertrag enthaelt aktive Sitzungsdaten"));
 		}
@@ -172,6 +239,27 @@ bool FMilFreePlaySessionContract::ValidateBasic(TArray<FString>& OutErrors) cons
 		|| PlayerActorId.IsNone() || DifficultyId.IsNone() || StartedAt.GetTicks() <= 0 || EndsAt <= StartedAt)
 	{
 		OutErrors.Add(TEXT("Aktiver Freies-Spiel-Vertrag ist unvollstaendig"));
+	}
+	if (EvaluationRevision < 0)
+		OutErrors.Add(TEXT("Freies-Spiel-Auswertungsrevision ist ungueltig"));
+	if (Lifecycle == EMilFreePlayLifecycle::Running
+		&& (PlayerOutcome != EMilFreePlayOutcome::None || CompletedAt.GetTicks() > 0
+			|| !WinnerActorIds.IsEmpty() || !CompletionReason.IsEmpty()))
+	{
+		OutErrors.Add(TEXT("Laufendes Freies Spiel enthaelt bereits einen Abschluss"));
+	}
+	if (Lifecycle == EMilFreePlayLifecycle::Completed
+		&& (PlayerOutcome == EMilFreePlayOutcome::None || CompletedAt.GetTicks() <= 0
+			|| CompletionReason.TrimStartAndEnd().IsEmpty()))
+	{
+		OutErrors.Add(TEXT("Abgeschlossenes Freies Spiel besitzt kein gueltiges Ergebnis"));
+	}
+	if (Lifecycle == EMilFreePlayLifecycle::Completed
+		&& ((PlayerOutcome == EMilFreePlayOutcome::Victory && !WinnerIds.Contains(PlayerActorId))
+			|| (PlayerOutcome == EMilFreePlayOutcome::Defeat
+				&& (WinnerIds.IsEmpty() || WinnerIds.Contains(PlayerActorId)))))
+	{
+		OutErrors.Add(TEXT("Freies-Spiel-Spielerausgang widerspricht der Gewinnerliste"));
 	}
 	return OutErrors.IsEmpty();
 }
@@ -268,6 +356,143 @@ bool MilSim::WorldMap::StartFreePlaySession(const FMilWorldMapDocument& Map,
 	Errors.Reset();
 	if (!Candidate.Validate(Map, Forces, Politics, Logistics, UnitValues, Operations, Errors))
 		return Fail(FString::Join(Errors, TEXT("; ")));
+	if (!EvaluateFreePlayVictoryConditions(Map, Forces, Logistics, UnitValues, Operations,
+		Package, Candidate, &Error)) return Fail(Error);
 	OutSession = MoveTemp(Candidate);
+	return true;
+}
+
+bool MilSim::WorldMap::EvaluateFreePlayVictoryConditions(const FMilWorldMapDocument& Map,
+	const FMilStrategicForcePackage& Forces, const FMilStrategicLogisticsPackage& Logistics,
+	const FMilStrategicUnitValuesPackage& UnitValues, const FMilStrategicOperationsPackage& Operations,
+	const FMilFreePlayScenarioPackage& Package, FMilWorldMapSession& Session, FString* OutError)
+{
+	auto Fail = [OutError](const FString& Message)
+	{
+		if (OutError) *OutError = Message;
+		return false;
+	};
+	if (!Session.FreePlay.bEnabled) return Fail(TEXT("Session ist kein aktives Freies Spiel"));
+	if (Session.FreePlay.Lifecycle == EMilFreePlayLifecycle::Completed) return true;
+	if (Session.FreePlay.ScenarioPackageId != Package.PackageId
+		|| Session.FreePlay.ScenarioPackageRevision != Package.PackageRevision)
+		return Fail(TEXT("Session und Freies-Spiel-Paket besitzen unterschiedliche Bindungen"));
+	const FMilFreePlayScenarioDefinition* Scenario = Package.FindScenario(Session.FreePlay.ScenarioId);
+	if (!Scenario) return Fail(TEXT("Freies-Spiel-Szenario der Session fehlt"));
+	if (!Session.FreePlay.VictoryConditionStates.IsEmpty()
+		&& Session.FreePlay.VictoryConditionStates.ContainsByPredicate([&Session](const auto& State)
+			{ return State.EvaluatedAt != Session.CurrentTime; }) == false) return true;
+
+	FMilWorldMapSession Candidate = Session;
+	Candidate.FreePlay.VictoryConditionStates.Reset(Scenario->VictoryConditions.Num());
+	for (const FMilFreePlayVictoryConditionDefinition& Definition : Scenario->VictoryConditions)
+	{
+		double Value = 0.0;
+		int32 Known = 0;
+		FString Detail;
+		switch (Definition.Type)
+		{
+		case EMilFreePlayVictoryConditionType::ControlRegions:
+			for (FName RegionId : Definition.TargetIds)
+			{
+				const FMilWorldMapRegion* Region = Map.FindRegion(RegionId);
+				const FMilControlArea* Area = Region ? Candidate.FindControlAt(Region->LabelPosition()) : nullptr;
+				if (Area && ResolveControllerActor(Area->ControllerStateId, Forces, Operations, Candidate)
+					== Definition.BeneficiaryActorId) Value += 1.0;
+			}
+			Known = Definition.TargetIds.Num();
+			Value = Known > 0 ? Value / static_cast<double>(Known) : 0.0;
+			Detail = FString::Printf(TEXT("%.0f %% der Zielregionen kontrolliert"), Value * 100.0);
+			break;
+		case EMilFreePlayVictoryConditionType::ControlInfrastructure:
+			for (FName TargetId : Definition.TargetIds)
+			{
+				const bool bLink = HasTransportLink(Map, TargetId);
+				const FMilInfrastructureStatus* Status = Candidate.FindInfrastructureStatus(TargetId, bLink);
+				if (Status && ResolveControllerActor(Status->ControllerStateId, Forces, Operations, Candidate)
+					== Definition.BeneficiaryActorId) Value += 1.0;
+			}
+			Known = Definition.TargetIds.Num();
+			Value = Known > 0 ? Value / static_cast<double>(Known) : 0.0;
+			Detail = FString::Printf(TEXT("%.0f %% der Zielinfrastruktur kontrolliert"), Value * 100.0);
+			break;
+		case EMilFreePlayVictoryConditionType::ReduceEnemyReadiness:
+			Value = 1.0 - ActorReadiness(Candidate, Logistics, UnitValues,
+				Definition.TargetActorId, Definition.TargetIds, Known);
+			Detail = FString::Printf(TEXT("gegnerische Bereitschaft %.1f %% (%d bekannte Verbaende)"),
+				(1.0 - Value) * 100.0, Known);
+			break;
+		case EMilFreePlayVictoryConditionType::PreserveOwnReadiness:
+			Value = ActorReadiness(Candidate, Logistics, UnitValues,
+				Definition.BeneficiaryActorId, Definition.TargetIds, Known);
+			Detail = FString::Printf(TEXT("eigene Bereitschaft %.1f %% (%d bekannte Verbaende)"),
+				Value * 100.0, Known);
+			break;
+		case EMilFreePlayVictoryConditionType::SurviveUntil:
+			Value = FMath::Clamp((Candidate.CurrentTime - Scenario->StartsAt).GetTotalSeconds()
+				/ FMath::Max(1.0, (Scenario->EndsAt - Scenario->StartsAt).GetTotalSeconds()), 0.0, 1.0);
+			Known = 1;
+			Detail = FString::Printf(TEXT("Szenariozeit zu %.1f %% abgelaufen"), Value * 100.0);
+			break;
+		}
+		FMilFreePlayVictoryConditionState& State = Candidate.FreePlay.VictoryConditionStates.AddDefaulted_GetRef();
+		State.ConditionId = Definition.Id;
+		State.BeneficiaryActorId = Definition.BeneficiaryActorId;
+		State.Progress = Definition.Threshold > 0.0
+			? FMath::Clamp(Value / Definition.Threshold, 0.0, 1.0) : 1.0;
+		State.bSatisfied = Known > 0 && Value + KINDA_SMALL_NUMBER >= Definition.Threshold;
+		State.bRequired = Definition.bRequired;
+		State.EvaluatedAt = Candidate.CurrentTime;
+		State.Explanation = FString::Printf(TEXT("%s; Ziel %.1f %%: %s"), *Detail,
+			Definition.Threshold * 100.0, State.bSatisfied ? TEXT("erfuellt") : TEXT("offen"));
+	}
+	++Candidate.FreePlay.EvaluationRevision;
+
+	TArray<FName> Winners;
+	for (FName ActorId : Scenario->PlayableActorIds)
+	{
+		int32 Required = 0;
+		bool bAllRequired = true;
+		for (const FMilFreePlayVictoryConditionState& State : Candidate.FreePlay.VictoryConditionStates)
+		{
+			if (State.BeneficiaryActorId != ActorId || !State.bRequired) continue;
+			++Required;
+			bAllRequired &= State.bSatisfied;
+		}
+		if (Required > 0 && bAllRequired) Winners.Add(ActorId);
+	}
+	const bool bTimedOut = Candidate.CurrentTime >= Scenario->EndsAt;
+	if (Winners.IsEmpty() && bTimedOut)
+	{
+		double BestScore = -1.0;
+		for (FName ActorId : Scenario->PlayableActorIds)
+		{
+			double Score = 0.0;
+			int32 Count = 0;
+			for (const FMilFreePlayVictoryConditionState& State : Candidate.FreePlay.VictoryConditionStates)
+			{
+				if (State.BeneficiaryActorId == ActorId) { Score += State.Progress; ++Count; }
+			}
+			Score = Count > 0 ? Score / static_cast<double>(Count) : 0.0;
+			if (Score > BestScore + KINDA_SMALL_NUMBER) { BestScore = Score; Winners = {ActorId}; }
+			else if (FMath::IsNearlyEqual(Score, BestScore)) Winners.Add(ActorId);
+		}
+	}
+	if (!Winners.IsEmpty() || bTimedOut)
+	{
+		Winners.Sort([](FName A, FName B) { return A.ToString() < B.ToString(); });
+		Candidate.FreePlay.Lifecycle = EMilFreePlayLifecycle::Completed;
+		Candidate.FreePlay.WinnerActorIds = Winners;
+		Candidate.FreePlay.CompletedAt = Candidate.CurrentTime;
+		Candidate.FreePlay.PlayerOutcome = Winners.Num() != 1 ? EMilFreePlayOutcome::Draw
+			: Winners[0] == Candidate.FreePlay.PlayerActorId
+				? EMilFreePlayOutcome::Victory : EMilFreePlayOutcome::Defeat;
+		Candidate.FreePlay.CompletionReason = bTimedOut
+			? TEXT("Szenariozeit abgelaufen; hoechster erklaerbarer Zielfortschritt entscheidet")
+			: TEXT("Alle erforderlichen Siegbedingungen eines Akteurs sind erfuellt");
+	}
+	TArray<FString> Errors;
+	if (!Candidate.FreePlay.ValidateBasic(Errors)) return Fail(FString::Join(Errors, TEXT("; ")));
+	Session = MoveTemp(Candidate);
 	return true;
 }

@@ -79,6 +79,14 @@ bool FMilWorldMapFreePlayContractTest::RunTest(const FString& Parameters)
 		&& BlueState && BlueState->ControlMode == EMilStrategicControlMode::AI);
 	TestEqual(TEXT("Spielstart verwendet Szenariobeginn"), FirstStart.GetCurrentTime(),
 		FDateTime(2022, 1, 1, 6, 0));
+	TestEqual(TEXT("Spielstart wertet alle acht Ziele aus"), FirstStart.FreePlay.VictoryConditionStates.Num(), 8);
+	TestEqual(TEXT("erste Zielauswertung besitzt Revision eins"), FirstStart.FreePlay.EvaluationRevision, 1);
+	TestNotNull(TEXT("Infrastrukturziel besitzt erklaerbaren Zustand"),
+		FirstStart.FreePlay.VictoryConditionStates.FindByPredicate([](const auto& State)
+			{ return State.ConditionId == TEXT("victory:red:infrastructure") && !State.Explanation.IsEmpty(); }));
+	TestNotNull(TEXT("Bereitschaftsziel besitzt erklaerbaren Zustand"),
+		FirstStart.FreePlay.VictoryConditionStates.FindByPredicate([](const auto& State)
+			{ return State.ConditionId == TEXT("victory:red:readiness") && !State.Explanation.IsEmpty(); }));
 	FString FirstJson;
 	FString RepeatedJson;
 	TestTrue(TEXT("reproduzierbare Starts sind bytegleich serialisierbar"),
@@ -91,6 +99,55 @@ bool FMilWorldMapFreePlayContractTest::RunTest(const FString& Parameters)
 			FreePlay, Selection, Untouched, &Error));
 	TestEqual(TEXT("abgelehnter Start ersetzt bestehende Ausgabe nicht"),
 		Untouched.FreePlay.SessionId, FirstStart.FreePlay.SessionId);
+	FMilWorldMapSession TimedSession = FirstStart;
+	TimedSession.CurrentTime = TimedSession.FreePlay.EndsAt;
+	TestTrue(TEXT("Zeitende schliesst laufendes Szenario ab"),
+		MilSim::WorldMap::EvaluateFreePlayVictoryConditions(Map, Forces, Logistics, UnitValues,
+			Operations, FreePlay, TimedSession, &Error)
+		&& TimedSession.FreePlay.Lifecycle == EMilFreePlayLifecycle::Completed
+		&& TimedSession.FreePlay.PlayerOutcome != EMilFreePlayOutcome::None);
+	const FMilFreePlayVictoryConditionState* TimedSurvival =
+		TimedSession.FreePlay.VictoryConditionStates.FindByPredicate([](const auto& State)
+			{ return State.ConditionId == TEXT("victory:red:survive"); });
+	TestTrue(TEXT("Zeitbedingung ist am Szenarioende erfuellt"), TimedSurvival && TimedSurvival->bSatisfied);
+
+	Selection.PlayerActorId = TEXT("actor:exercise:blue");
+	FMilWorldMapSession VictorySession;
+	TestTrue(TEXT("blauer Zielslice startet"),
+		MilSim::WorldMap::StartFreePlaySession(Map, Forces, Politics, Logistics, UnitValues, Operations,
+			FreePlay, Selection, VictorySession, &Error));
+	const FMilWorldMapRegion* TargetRegion = Map.FindRegion(TEXT("region:de"));
+	TestTrue(TEXT("Zielregion und dynamische Kontrollflaeche vorhanden"),
+		TargetRegion && !TargetRegion->Polygons.IsEmpty() && !VictorySession.ControlAreas.IsEmpty()
+		&& !VictorySession.FrontLines.IsEmpty());
+	if (TargetRegion && !TargetRegion->Polygons.IsEmpty() && !VictorySession.ControlAreas.IsEmpty()
+		&& !VictorySession.FrontLines.IsEmpty())
+	{
+		VictorySession.ControlAreas[0].Polygons = TargetRegion->Polygons;
+		VictorySession.ControlAreas[0].ControllerStateId = VictorySession.FrontLines[0].SideAStateId;
+		VictorySession.CurrentTime += FTimespan::FromSeconds(1.0);
+		TestTrue(*FString::Printf(TEXT("dynamische Kontrolle loest Zielauswertung aus: %s"), *Error),
+			MilSim::WorldMap::EvaluateFreePlayVictoryConditions(Map, Forces, Logistics, UnitValues,
+				Operations, FreePlay, VictorySession, &Error));
+		TestTrue(TEXT("Pflichtziel schliesst genau einmal mit Spielersieg ab"),
+			VictorySession.FreePlay.Lifecycle == EMilFreePlayLifecycle::Completed
+			&& VictorySession.FreePlay.PlayerOutcome == EMilFreePlayOutcome::Victory
+			&& VictorySession.FreePlay.WinnerActorIds.Num() == 1
+			&& VictorySession.FreePlay.WinnerActorIds[0] == TEXT("actor:exercise:blue"));
+		FString CompletedJson;
+		FString RepeatedCompletedJson;
+		TestTrue(TEXT("abgeschlossener Zustand serialisierbar"), VictorySession.ToJsonString(CompletedJson, &Error));
+		TestTrue(TEXT("erneute Auswertung ist idempotent"),
+			MilSim::WorldMap::EvaluateFreePlayVictoryConditions(Map, Forces, Logistics, UnitValues,
+				Operations, FreePlay, VictorySession, &Error)
+			&& VictorySession.ToJsonString(RepeatedCompletedJson, &Error)
+			&& RepeatedCompletedJson == CompletedJson);
+		FMilWorldMapSession LoadedCompleted;
+		TestTrue(TEXT("Abschluss besteht Save/Load"), FMilWorldMapSession::FromJsonString(
+			CompletedJson, Map, Forces, Politics, Logistics, UnitValues, Operations, LoadedCompleted, &Error));
+		TestEqual(TEXT("Spielerausgang bleibt Sieg"), LoadedCompleted.FreePlay.PlayerOutcome,
+			EMilFreePlayOutcome::Victory);
+	}
 
 	FMilWorldMapSession Session;
 	if (!Session.InitializeRegionalLogisticsSlice(Map, Forces, Politics, Logistics, &Error))
@@ -112,7 +169,19 @@ bool FMilWorldMapFreePlayContractTest::RunTest(const FString& Parameters)
 	TestEqual(TEXT("Session-ID bleibt stabil"), Loaded.FreePlay.SessionId, ActiveContract.SessionId);
 	TestEqual(TEXT("Szenario-ID bleibt stabil"), Loaded.FreePlay.ScenarioId, ActiveContract.ScenarioId);
 	TestEqual(TEXT("Schwierigkeit bleibt stabil"), Loaded.FreePlay.DifficultyId, ActiveContract.DifficultyId);
-	TestEqual(TEXT("Sessionformat ist 17"), Loaded.FormatVersion, FMilWorldMapSession::LatestFormatVersion);
+	TestEqual(TEXT("Sessionformat ist 18"), Loaded.FormatVersion, FMilWorldMapSession::LatestFormatVersion);
+
+	FMilWorldMapSession Format17 = FirstStart;
+	Format17.FormatVersion = 17;
+	FString Format17Json;
+	FMilWorldMapSession Migrated17;
+	TestTrue(TEXT("Format 17 bewahrt Auswahl und migriert ohne erfundenen Zielfortschritt"),
+		Format17.ToJsonString(Format17Json, &Error)
+		&& FMilWorldMapSession::FromJsonString(Format17Json, Map, Forces, Politics, Logistics,
+			UnitValues, Operations, Migrated17, &Error)
+		&& Migrated17.FreePlay.bEnabled && Migrated17.FreePlay.PlayerActorId == FirstStart.FreePlay.PlayerActorId
+		&& Migrated17.FreePlay.VictoryConditionStates.IsEmpty()
+		&& Migrated17.FreePlay.Lifecycle == EMilFreePlayLifecycle::Running);
 
 	FMilWorldMapSession Legacy = Session;
 	Legacy.FormatVersion = 16;

@@ -503,6 +503,14 @@ erzeugen bytegleiches Session-JSON. Ungültige Akteure verändern die vorhandene
 1/1 WK8-Test und 67/67 Weltkartentests sind grün; keine Binärassets geändert. Nächster Schritt: WK8-M3 –
 Strategische Ziele und Siegbedingungen.
 
+**WK8-M3 abgeschlossen 2026-11-27 – Strategische Ziele und Siegbedingungen:** Acht Paketziele für Gebiet,
+Infrastruktur, Bereitschaft und Zeit besitzen persistente, erklärbare Fortschrittszustände. Gebietsauswertung
+liest freie dynamische Kontrollflächen über die WK7-Frontseitenbindung und verändert keine Verwaltungsregion.
+Alle Pflichtziele oder das Szenariozeitende schließen die Session genau einmal mit Sieg, Niederlage oder
+Unentschieden ab; Ergebnis und Erklärung bestehen Save/Load. Sessionformat 18 migriert Format 17 unter Erhalt
+der Spielerauswahl, aber ohne erfundenen Fortschritt. Editor-Build, 1/1 WK8-Test und 67/67 Weltkartentests sind
+grün; keine Binärassets geändert. Nächster Schritt: WK8-M4 – Gemeinsamer strategischer Zeitschritt.
+
 **Zusammenführung (2026-11-19):** Branch `zusammenfuehrung` = `korrekturen-ortschaft-wasser` + `weltkarte` (bis
 WK7-M8). Konflikte nur in `MilSimGame.Build.cs`, `MilSimTests.Build.cs` (Modullisten vereinigt), `ARCHITECTURE.md`,
 `PERFORMANCE.md` (beide Abschnitte behalten); doppelter Abschnitt `ProjectPackagingSettings` in `DefaultGame.ini`

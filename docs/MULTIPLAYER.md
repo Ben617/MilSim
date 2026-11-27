@@ -241,3 +241,13 @@ späteren serverautoritativen Multiplayer ermöglichen und welche Systeme dafür
   oder Teilzustände einspeisen. Ein fehlgeschlagener Start veröffentlicht keine teilweise initialisierte Session.
 - Lobby- und Sitzplatzbelegung müssen später zusätzlich autorisieren, welcher Benutzer welchen `Human`-Akteur
   belegt; der WK8-M2-Vertrag hält bereits die dafür stabile Akteurs-ID.
+
+## WK8-M3 Strategische Ziele und Abschluss (2026-11-27)
+
+- Nur der autoritative Server wertet Zielbedingungen aus und setzt `Completed`. Clients erhalten Fortschritt,
+  Erklärung und Abschluss als bestätigten Sessionzustand, dürfen aber weder Gewinner noch Messwerte vorschlagen.
+- Auswertung verwendet ausschließlich autoritative Kontrolle, Infrastrukturzustände, bekannte
+  Einheitenbereitschaft und Serverzeit. Ein bereits abgeschlossener Vertrag ist idempotent und schützt gegen
+  doppelte Abschlussereignisse bei Retry oder Wiederverbindung.
+- Format-17-Clients dürfen nach Migration keinen lokalen Zielfortschritt ergänzen; der Server erzeugt die erste
+  Format-18-Auswertung aus Paketrevision und vollständigem Zustand.

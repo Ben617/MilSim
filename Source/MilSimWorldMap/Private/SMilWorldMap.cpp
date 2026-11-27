@@ -1181,6 +1181,20 @@ void SMilWorldMap::Construct(const FArguments& InArgs)
 						[ ToolButton(TEXT("Schwierigkeit wechseln"), [this]() { CycleNewGameDifficulty(); }) ]
 						+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 10)
 						[ ToolButton(TEXT("Freies Spiel starten"), [this]() { StartNewFreePlay(); }) ]
+						+ SVerticalBox::Slot().AutoHeight().Padding(0, 2, 0, 4)
+						[
+							SNew(STextBlock).Font(FCoreStyle::GetDefaultFontStyle("Bold", 14))
+							.Text(FText::FromString(TEXT("ZIELE")))
+						]
+						+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 4)
+						[
+							SNew(STextBlock).AutoWrapText(true).Text_Lambda([this]()
+							{
+								return FText::FromString(FreePlayGoalsText());
+							})
+						]
+						+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 10)
+						[ ToolButton(TEXT("Ziele pruefen"), [this]() { EvaluateFreePlayGoals(); }) ]
 						+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 6)
 						[
 							SNew(SBorder).Padding(FMargin(0, 1)).BorderBackgroundColor(FLinearColor(0.2f, 0.25f, 0.3f))
@@ -1666,6 +1680,45 @@ void SMilWorldMap::StartNewFreePlay()
 	RefreshMapView();
 }
 
+FString SMilWorldMap::FreePlayGoalsText() const
+{
+	if (!Session.FreePlay.bEnabled) return TEXT("Noch kein Freies Spiel gestartet.");
+	TArray<FString> Rows;
+	for (const FMilFreePlayVictoryConditionState& State : Session.FreePlay.VictoryConditionStates)
+	{
+		Rows.Add(FString::Printf(TEXT("%s%s: %.0f %%\n%s"), State.bRequired ? TEXT("[Pflicht] ") : TEXT(""),
+			*State.ConditionId.ToString(), State.Progress * 100.0, *State.Explanation));
+	}
+	if (Rows.IsEmpty()) Rows.Add(TEXT("Ziele noch nicht ausgewertet."));
+	if (Session.FreePlay.Lifecycle == EMilFreePlayLifecycle::Completed)
+	{
+		const TCHAR* Outcome = Session.FreePlay.PlayerOutcome == EMilFreePlayOutcome::Victory ? TEXT("Sieg")
+			: Session.FreePlay.PlayerOutcome == EMilFreePlayOutcome::Defeat ? TEXT("Niederlage") : TEXT("Unentschieden");
+		Rows.Add(FString::Printf(TEXT("ABSCHLUSS: %s\n%s"), Outcome, *Session.FreePlay.CompletionReason));
+	}
+	return FString::Join(Rows, TEXT("\n\n"));
+}
+
+void SMilWorldMap::EvaluateFreePlayGoals()
+{
+	if (!bFreePlayPackageLoaded || !Session.FreePlay.bEnabled)
+	{
+		Status = TEXT("Zielauswertung benoetigt ein gestartetes Freies Spiel.");
+		return;
+	}
+	FString Error;
+	if (!MilSim::WorldMap::EvaluateFreePlayVictoryConditions(Document, ForcePackage, LogisticsPackage,
+		UnitValuesPackage, OperationsPackage, FreePlayPackage, Session, &Error))
+	{
+		Status = FString::Printf(TEXT("Zielauswertung abgelehnt: %s"), *Error);
+		return;
+	}
+	Status = Session.FreePlay.Lifecycle == EMilFreePlayLifecycle::Completed
+		? FString::Printf(TEXT("WK8-M3 abgeschlossen: %s"), *Session.FreePlay.CompletionReason)
+		: FString::Printf(TEXT("WK8-M3: %d Ziele in Revision %d ausgewertet."),
+			Session.FreePlay.VictoryConditionStates.Num(), Session.FreePlay.EvaluationRevision);
+}
+
 void SMilWorldMap::CycleActor()
 {
 	if (!bForcePackageLoaded || ForcePackage.Actors.IsEmpty()) return;
@@ -1790,10 +1843,25 @@ void SMilWorldMap::ShiftExampleFront()
 
 void SMilWorldMap::AdvanceSixHours()
 {
+	if (Session.FreePlay.Lifecycle == EMilFreePlayLifecycle::Completed)
+	{
+		Status = FString::Printf(TEXT("Freies Spiel ist abgeschlossen: %s"),
+			*Session.FreePlay.CompletionReason);
+		return;
+	}
 	if (bPoliticsPackageLoaded && bLogisticsPackageLoaded)
 		Session.AdvanceHours(Document, ForcePackage, PoliticsPackage, LogisticsPackage, 6.0);
 	else if (bLogisticsPackageLoaded) Session.AdvanceHours(Document, LogisticsPackage, 6.0);
 	else Session.AdvanceHours(Document, 6.0);
+	if (bFreePlayPackageLoaded && Session.FreePlay.bEnabled)
+	{
+		FString GoalError;
+		if (!MilSim::WorldMap::EvaluateFreePlayVictoryConditions(Document, ForcePackage, LogisticsPackage,
+			UnitValuesPackage, OperationsPackage, FreePlayPackage, Session, &GoalError))
+		{
+			Status = FString::Printf(TEXT("Zeit fortgeschritten, Zielauswertung fehlgeschlagen: %s"), *GoalError);
+		}
+	}
 	RefreshMapView();
 	int32 Moving = 0;
 	int32 Blocked = 0;
@@ -1818,9 +1886,11 @@ void SMilWorldMap::AdvanceSixHours()
 	int32 ActiveRestoration = 0;
 	for (const FMilStrategicRestorationTask& Task : Session.RestorationTasks)
 		ActiveRestoration += Task.Status == EMilStrategicRestorationTaskStatus::Active;
-	Status = FString::Printf(TEXT("WK5-M8: %d Produktion, %d Reparatur aktiv; %d Transporte, %d unterbrochen; %d KI-Entscheidungen; Verbaende %d/%d/%d (Marsch/Halt/Ziel)."),
-		ActiveProduction, ActiveRestoration, ActiveShipments, SuspendedShipments,
-		Session.LogisticsAIDecisions.Num(), Moving, Blocked, Arrived);
+	Status = Session.FreePlay.Lifecycle == EMilFreePlayLifecycle::Completed
+		? FString::Printf(TEXT("WK8-M3 abgeschlossen: %s"), *Session.FreePlay.CompletionReason)
+		: FString::Printf(TEXT("WK5-M8: %d Produktion, %d Reparatur aktiv; %d Transporte, %d unterbrochen; %d KI-Entscheidungen; Verbaende %d/%d/%d (Marsch/Halt/Ziel)."),
+			ActiveProduction, ActiveRestoration, ActiveShipments, SuspendedShipments,
+			Session.LogisticsAIDecisions.Num(), Moving, Blocked, Arrived);
 }
 
 void SMilWorldMap::TogglePause()

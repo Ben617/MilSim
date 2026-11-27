@@ -2454,6 +2454,18 @@ bool FMilWorldMapSession::MigrateToLatest(const FMilWorldMapDocument& Map,
 		// Schwierigkeit noch Siegbedingungen erfinden; nur ein bewusst gestartetes Freies Spiel aktiviert den Vertrag.
 		FreePlay = FMilFreePlaySessionContract();
 	}
+	if (FormatVersion <= 17 && FreePlay.bEnabled)
+	{
+		// WK8-M3: Format 17 kann ein bewusst gestartetes Freies Spiel enthalten, aber noch keine Zielauswertung.
+		// Die Migration bewahrt die Auswahl und erfindet weder Fortschritt noch einen Abschluss.
+		FreePlay.EvaluationRevision = 0;
+		FreePlay.VictoryConditionStates.Reset();
+		FreePlay.WinnerActorIds.Reset();
+		FreePlay.PlayerOutcome = EMilFreePlayOutcome::None;
+		FreePlay.CompletedAt = FDateTime();
+		FreePlay.CompletionReason.Reset();
+		FreePlay.Lifecycle = EMilFreePlayLifecycle::Running;
+	}
 	FormatVersion = LatestFormatVersion;
 	return true;
 }

@@ -62,10 +62,29 @@ dynamische Layer und werden nicht in Hexagone oder andere Gebietskacheln zerlegt
   zeigen Politik, Militär, Operationen und Logistik dieselbe neue Session; die Overlayleiste bleibt rechts.
 - Der Automationstest deckt Rot als Spieler, Blau als KI, Szenariobeginn, Reproduzierbarkeit und atomare
   Ablehnung ab. Editor-Build, 1/1 WK8-Test und 67/67 Weltkartentests sind grün.
-- Keine Binärassets wurden verändert. Als Nächstes folgt **WK8-M3 – Strategische Ziele und Siegbedingungen**.
+- Keine Binärassets wurden verändert.
 
-## 6. Bekannte Grenze nach M2
+## 6. WK8-M3 – umgesetzt am 27.11.2026
+
+- `FMilFreePlayVictoryConditionState` persistiert je Paketdefinition Fortschritt, Erfüllung, Pflichtstatus,
+  Auswertungszeit und eine menschenlesbare Erklärung. Die Definition bleibt im Paket, der veränderliche Zustand
+  ausschließlich in der Session.
+- `EvaluateFreePlayVictoryConditions` wertet Gebiet über den dynamischen Kontroll-Layer und die WK7-
+  Frontseitenbindung aus. Infrastruktur nutzt ihren dynamischen Controller, militärische Ziele die abgeleitete
+  Bereitschaft und Zeitziele den Szenariozeitraum. Verwaltungsregionen werden dabei nicht verändert.
+- Erfüllt ein Akteur alle Pflichtziele, wird die Session genau einmal abgeschlossen. Am Zeitende entscheidet der
+  mittlere erklärbare Zielfortschritt; Gleichstand wird als Unentschieden persistiert. Spieler-Sieg, Niederlage
+  oder Unentschieden, Gewinner, Zeitpunkt und Grund bestehen Save/Load.
+- Sessionformat 18 ergänzt Zielzustände und Abschluss. Format 17 bewahrt die bewusste M2-Auswahl, erfindet aber
+  bei der Migration weder Fortschritt noch Gewinner.
+- Die linke Oberfläche zeigt Pflichtziele, Fortschritt, Erklärung und Abschluss. Der Sechs-Stunden-Schritt
+  bewertet Ziele automatisch; `Ziele prüfen` erlaubt eine ausdrückliche Auswertung ohne zweiten UI-Zustand.
+- Das regionale Paket enthält acht Ziele und deckt Gebiet, Infrastruktur, Bereitschaft und Zeit für beide
+  Übungsseiten ab. Build, 1/1 WK8-Test und 67/67 Weltkartentests sind grün.
+- Keine Binärassets wurden verändert. Als Nächstes folgt **WK8-M4 – Gemeinsamer strategischer Zeitschritt**.
+
+## 7. Bekannte Grenze nach M3
 
 Die Schwierigkeit wird ausgewählt und persistiert; ihre KI- und Versorgungsfaktoren werden in den späteren
-strategischen Planungsphasen wirksam. Siegbedingungen sind weiterhin Definitionen ohne laufenden Fortschritt;
-diese Auswertung folgt in WK8-M3.
+strategischen Planungsphasen wirksam. Zielauswertung wird derzeit beim Start, manuell und nach `+6 h` ausgelöst;
+WK8-M4 führt dafür den gemeinsamen strategischen Phasenlauf ein.

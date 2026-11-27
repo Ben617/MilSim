@@ -1,7 +1,7 @@
 {
   "formatVersion": 1,
   "packageId": "freeplay-package:central-europe-pilot",
-  "packageRevision": "wk8-m1-regional-contract-v1",
+  "packageRevision": "wk8-m3-victory-evaluation-v1",
   "mapPackageId": "package:central-europe-pilot",
   "mapPackageRevision": "wk2-m5-natural-earth-ca96624a-tol-0.015",
   "forcePackageId": "force-package:central-europe-pilot",
@@ -76,6 +76,50 @@
           "threshold": 0.6,
           "bRequired": true,
           "description": "Rot kontrolliert mindestens 60 Prozent des Übungsraums Deutschland."
+        },
+        {
+          "id": "victory:blue:infrastructure",
+          "type": "ControlInfrastructure",
+          "beneficiaryActorId": "actor:exercise:blue",
+          "targetActorId": "actor:exercise:red",
+          "targetIds": [
+            "node:place:1159151529"
+          ],
+          "threshold": 1.0,
+          "bRequired": false,
+          "description": "Blau kontrolliert den fiktiven Führungs- und Logistikknoten der Übungsseite."
+        },
+        {
+          "id": "victory:red:infrastructure",
+          "type": "ControlInfrastructure",
+          "beneficiaryActorId": "actor:exercise:red",
+          "targetActorId": "actor:exercise:blue",
+          "targetIds": [
+            "node:place:1159151613"
+          ],
+          "threshold": 1.0,
+          "bRequired": false,
+          "description": "Rot kontrolliert den fiktiven Führungs- und Logistikknoten der Übungsseite."
+        },
+        {
+          "id": "victory:blue:readiness",
+          "type": "PreserveOwnReadiness",
+          "beneficiaryActorId": "actor:exercise:blue",
+          "targetActorId": "",
+          "targetIds": [],
+          "threshold": 0.5,
+          "bRequired": false,
+          "description": "Blau hält die mittlere bekannte Bereitschaft seiner Verbände bei mindestens 50 Prozent."
+        },
+        {
+          "id": "victory:red:readiness",
+          "type": "PreserveOwnReadiness",
+          "beneficiaryActorId": "actor:exercise:red",
+          "targetActorId": "",
+          "targetIds": [],
+          "threshold": 0.5,
+          "bRequired": false,
+          "description": "Rot hält die mittlere bekannte Bereitschaft seiner Verbände bei mindestens 50 Prozent."
         },
         {
           "id": "victory:blue:survive",

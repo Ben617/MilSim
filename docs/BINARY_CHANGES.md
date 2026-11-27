@@ -585,3 +585,12 @@ Grund und Hinweise für spätere Merges mit Claude oder anderen Branches.
 - **Merge-Hinweis:** `MilStrategicFreePlay`, `SMilWorldMap` und `MilWorldMapFreePlayTests` gemeinsam übernehmen.
   Der Startfluss setzt den gewählten Akteur erst nach vollständiger Initialisierung auf `Human`; diese Reihenfolge
   nicht in UI-Sonderlogik duplizieren. Keine Dateien aus `Saved`, keine `.uasset`- und keine `.umap`-Datei wählen.
+
+## 2026-11-27 – WK8-M3, Branch `weltkarte`
+
+- **Binärdateien verändert:** keine.
+- **Warum:** Zielzustände, Auswertung, Sessionformat-18-Migration, Slate-Anzeige, JSON-Szenarioziele, Tests und
+  Dokumentation bestehen ausschließlich aus C++-, JSON- und Markdown-Dateien.
+- **Merge-Hinweis:** `MilStrategicFreePlay`, Sessionformat 18, `SMilWorldMap`, das WK8-JSON und den erweiterten
+  Test gemeinsam übernehmen. Abschlussfelder nicht ohne Paketrevision oder Migration einzeln mergen. Keine
+  Dateien aus `Saved`, keine `.uasset`- und keine `.umap`-Datei auswählen.
