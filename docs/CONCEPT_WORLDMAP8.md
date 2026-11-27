@@ -144,3 +144,18 @@ dynamische Layer und werden nicht in Hexagone oder andere Gebietskacheln zerlegt
 - Politik, Militär, Operationen und Logistik bleiben links senkrecht; die 27 reinen Darstellungs-Overlays bleiben
   rechts. Build und 67/67 Weltkartentests sind grün. Keine Binärassets wurden verändert. Als Nächstes folgt
   **WK8-M8 – Regionaler End-to-End-Sandbox-Slice**.
+
+## 11. WK8-M8 – umgesetzt am 27.11.2026
+
+- Der WK8-Vertragstest durchläuft das regionale Szenario vom reproduzierbaren Start über 30 tägliche gemeinsame
+  Schritte bis zum genau einmal eintretenden Abschluss. Ein Save/Load bei Revision 10 setzt denselben Lauf fort;
+  alle sechs Ereignisse, KI-Entscheidungen und Phasenhistorien bleiben gültig.
+- Stundenweise Ressourcenverbräuche werden innerhalb eines strategischen Schritts je Behälter, Ressource und
+  Begründung zu einer anschließenden Periodenbuchung zusammengefasst. Reservierungen, Transfers, Verluste und
+  Produktion bleiben einzeln. Dadurch sinkt der Abschlussstand von 150.692 auf 6.479 Buchungen, ohne die
+  Bestandsreplay-Validierung zu schwächen.
+- Gemessener 30-Tage-Lauf: **1.744,18 ms**, **4,187 MiB** Session-JSON bei **0,994 MiB** Startzustand und
+  **3,193 MiB** Wachstum. Budgets sind 10.000 ms, 64 MiB absolut und 4 MiB Wachstum.
+- Die vollständige Weltkarten-Regression prüft zusätzlich den WK7-End-to-End-Vertrag für aggregierte Auflösung,
+  Taktik-KI und taktischen Spieler samt Berichtsrücklauf. 67/67 Tests sind ohne Warnung grün.
+- Keine Binärassets wurden verändert. **WK8 / Freies Spiel und regionaler Sandbox-Abschluss ist abgeschlossen.**

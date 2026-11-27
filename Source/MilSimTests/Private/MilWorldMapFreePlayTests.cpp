@@ -168,6 +168,73 @@ bool FMilWorldMapFreePlayContractTest::RunTest(const FString& Parameters)
 			== EMilStrategicAvailability::Active
 		&& EventProgression.FindFormation(TEXT("formation:exercise:red:222-battalion"))->Condition.Availability
 			== EMilStrategicAvailability::Active);
+
+	FMilWorldMapSession Campaign = FirstStart;
+	const double CampaignStarted = FPlatformTime::Seconds();
+	bool bCampaignValid = true;
+	bool bMidCampaignLoaded = false;
+	while (Campaign.FreePlay.Lifecycle == EMilFreePlayLifecycle::Running
+		&& Campaign.StrategicStepRevision < 40)
+	{
+		FMilStrategicStepRecord CampaignStep;
+		if (!MilSim::WorldMap::AdvanceFreePlayStrategicStep(Map, Forces, Politics, Logistics, UnitValues,
+			Operations, FreePlay, 24.0, Campaign, CampaignStep, &Error))
+		{
+			bCampaignValid = false;
+			break;
+		}
+		if (Campaign.StrategicStepRevision == 10)
+		{
+			FString MidJson;
+			FMilWorldMapSession MidLoaded;
+			bMidCampaignLoaded = Campaign.ToJsonString(MidJson, &Error)
+				&& FMilWorldMapSession::FromJsonString(MidJson, Map, Forces, Politics, Logistics,
+					UnitValues, Operations, MidLoaded, &Error);
+			if (!bMidCampaignLoaded)
+			{
+				bCampaignValid = false;
+				break;
+			}
+			Campaign = MoveTemp(MidLoaded);
+		}
+	}
+	const double CampaignMs = (FPlatformTime::Seconds() - CampaignStarted) * 1000.0;
+	FString CampaignJson;
+	FMilWorldMapSession LoadedCampaign;
+	const bool bCampaignRoundTrip = Campaign.ToJsonString(CampaignJson, &Error)
+		&& FMilWorldMapSession::FromJsonString(CampaignJson, Map, Forces, Politics, Logistics,
+			UnitValues, Operations, LoadedCampaign, &Error);
+	TestTrue(*FString::Printf(TEXT("regionaler End-to-End-Lauf schliesst gueltig ab: %s"), *Error),
+		bCampaignValid && bMidCampaignLoaded && bCampaignRoundTrip
+		&& Campaign.FreePlay.Lifecycle == EMilFreePlayLifecycle::Completed
+		&& Campaign.FreePlay.PlayerOutcome != EMilFreePlayOutcome::None
+		&& Campaign.FreePlay.EventApplications.Num() == 6
+		&& Campaign.StrategicStepRevision == 30
+		&& LoadedCampaign.FreePlay.PlayerOutcome == Campaign.FreePlay.PlayerOutcome);
+	TestTrue(FString::Printf(TEXT("30-Tage-Sandbox bleibt unter 10000 ms: %.2f ms"), CampaignMs),
+		CampaignMs < 10000.0);
+	const double CampaignMegabytes = static_cast<double>(CampaignJson.Len() * sizeof(TCHAR)) / (1024.0 * 1024.0);
+	const double InitialMegabytes = static_cast<double>(FirstJson.Len() * sizeof(TCHAR)) / (1024.0 * 1024.0);
+	const double GrowthMegabytes = CampaignMegabytes - InitialMegabytes;
+	TestTrue(FString::Printf(TEXT("abgeschlossene Sandbox bleibt unter 64 MiB: %.3f MiB"), CampaignMegabytes),
+		CampaignMegabytes < 64.0);
+	TestTrue(FString::Printf(TEXT("30 Tage Historie wachsen um weniger als 4 MiB: %.3f MiB"), GrowthMegabytes),
+		GrowthMegabytes < 4.0);
+	AddInfo(FString::Printf(TEXT("WK8-M8 Sandbox: %.2f ms, %.3f MiB (Start %.3f, Wachstum %.3f), %d Schritte, %d Ereignisse"),
+		CampaignMs, CampaignMegabytes, InitialMegabytes, GrowthMegabytes, Campaign.StrategicStepRevision,
+		Campaign.FreePlay.EventApplications.Num()));
+	AddInfo(FString::Printf(TEXT("WK8-M8 Historien: E=%d PE=%d LE=%d PAI=%d LAI=%d SAI=%d FR=%d FA=%d OR=%d ER=%d BP=%d BR=%d"),
+		Campaign.Events.Num(), Campaign.PoliticalEvents.Num(), Campaign.LogisticsEvents.Num(),
+		Campaign.PoliticalAIDecisions.Num(), Campaign.LogisticsAIDecisions.Num(),
+		Campaign.FreePlayStrategicAIDecisions.Num(), Campaign.FrontSectionRevisions.Num(),
+		Campaign.FrontAssignmentRevisions.Num(), Campaign.OperationOrderRevisions.Num(),
+		Campaign.EngagementRevisions.Num(), Campaign.BattlePackages.Num(), Campaign.BattleReports.Num()));
+	AddInfo(FString::Printf(TEXT("WK8-M8 Logistik/Einheiten: RT=%d SD=%d CR=%d SO=%d SH=%d PO=%d PC=%d EC=%d RC=%d UO=%d DR=%d DA=%d"),
+		Campaign.ResourceTransactions.Num(), Campaign.SupplyDemands.Num(), Campaign.CapacityReservations.Num(),
+		Campaign.SupplyOrders.Num(), Campaign.Shipments.Num(), Campaign.ProductionOrders.Num(),
+		Campaign.PersonnelChanges.Num(), Campaign.EquipmentChanges.Num(), Campaign.ReadinessChanges.Num(),
+		Campaign.UnitValueOperations.Num(), Campaign.DiplomaticRelationChanges.Num(),
+		Campaign.DiplomaticAgreementChanges.Num()));
 	FMilWorldMapSession LoadedStep;
 	TestTrue(TEXT("gemeinsamer Schritt besteht Save/Load"), FMilWorldMapSession::FromJsonString(
 		StepAJson, Map, Forces, Politics, Logistics, UnitValues, Operations, LoadedStep, &Error)

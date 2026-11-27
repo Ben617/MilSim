@@ -630,3 +630,13 @@ Grund und Hinweise für spätere Merges mit Claude oder anderen Branches.
   Änderung und leiten alle Werte aus dem vorhandenen Sessionzustand ab.
 - **Merge-Hinweis:** `SMilWorldMap` zusammen mit dem WK8-M6-Ereignisvertrag übernehmen. Keine eigene UI-Uhr oder
   Ereigniskopie einführen. Keine Dateien aus `Saved`, keine `.uasset`- und keine `.umap`-Datei auswählen.
+
+## 2026-11-27 – WK8-M8, Branch `weltkarte`
+
+- **Binärdateien verändert:** keine.
+- **Warum:** End-to-End- und Leistungsprüfung, Periodenbuchungs-Verdichtung, Sichttest und Abschlussdokumentation
+  bestehen ausschließlich aus C++- und Markdown-Dateien.
+- **Merge-Hinweis:** `MilStrategicFreePlay` und den erweiterten WK8-Test gemeinsam übernehmen. Nur fortlaufende,
+  unreservierte Verbrauchsbuchungen desselben strategischen Schritts dürfen verdichtet werden; Reservierungen,
+  Transfers, Verluste und Produktion bleiben einzeln. Keine Dateien aus `Saved`, keine `.uasset`- und keine
+  `.umap`-Datei auswählen.

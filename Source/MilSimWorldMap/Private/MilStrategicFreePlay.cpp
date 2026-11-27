@@ -59,6 +59,73 @@ namespace
 		}
 		return OutKnown > 0 ? Sum / static_cast<double>(OutKnown) : 0.0;
 	}
+
+	FString ResourceContainerKey(EMilStrategicResourceContainerType Type, FName Id)
+	{
+		return FString::Printf(TEXT("%d:%s"), static_cast<int32>(Type), *Id.ToString());
+	}
+
+	void CompactPeriodicResourceTransactions(FMilWorldMapSession& Session, int32 FirstNewIndex)
+	{
+		if (FirstNewIndex < 0 || FirstNewIndex >= Session.ResourceTransactions.Num()) return;
+		TArray<FMilStrategicResourceTransaction> Compacted;
+		Compacted.Reserve(Session.ResourceTransactions.Num());
+		for (int32 Index = 0; Index < FirstNewIndex; ++Index)
+			Compacted.Add(Session.ResourceTransactions[Index]);
+		TMap<FString, int32> LastForResource;
+		for (int32 Index = FirstNewIndex; Index < Session.ResourceTransactions.Num(); ++Index)
+		{
+			const FMilStrategicResourceTransaction& Transaction = Session.ResourceTransactions[Index];
+			const FString ResourceKey = FString::Printf(TEXT("%s:%s"),
+				*ResourceContainerKey(Transaction.ContainerType, Transaction.ContainerId),
+				*Transaction.ResourceId.ToString());
+			const int32* PreviousIndex = LastForResource.Find(ResourceKey);
+			if (Transaction.Type == EMilStrategicResourceTransactionType::Consumption
+				&& Transaction.PreviousReservedQuantity == Transaction.NewReservedQuantity
+				&& PreviousIndex && Compacted.IsValidIndex(*PreviousIndex))
+			{
+				FMilStrategicResourceTransaction& Previous = Compacted[*PreviousIndex];
+				if (Previous.Type == Transaction.Type
+					&& Previous.NewQuantity == Transaction.PreviousQuantity
+					&& Previous.NewReservedQuantity == Transaction.PreviousReservedQuantity
+					&& Previous.RequestingActorId == Transaction.RequestingActorId
+					&& Previous.Reason == Transaction.Reason)
+				{
+					Previous.NewQuantity = Transaction.NewQuantity;
+					Previous.NewReservedQuantity = Transaction.NewReservedQuantity;
+					Previous.ChangedAt = Transaction.ChangedAt;
+					continue;
+				}
+			}
+			LastForResource.Add(ResourceKey, Compacted.Add(Transaction));
+		}
+		Session.ResourceTransactions = MoveTemp(Compacted);
+
+		TMap<FString, int32> Revisions;
+		for (int32 Index = 0; Index < Session.ResourceTransactions.Num(); ++Index)
+		{
+			FMilStrategicResourceTransaction& Transaction = Session.ResourceTransactions[Index];
+			int32& Revision = Revisions.FindOrAdd(ResourceContainerKey(
+				Transaction.ContainerType, Transaction.ContainerId), 1);
+			Transaction.Revision = ++Revision;
+			Transaction.Id = FName(*FString::Printf(TEXT("resource-transaction:%08d"), Index + 1));
+		}
+		for (FMilStrategicStockpileState& Stockpile : Session.StrategicStockpiles)
+			Stockpile.Inventory.Revision = Revisions.FindRef(ResourceContainerKey(
+				EMilStrategicResourceContainerType::Stockpile, Stockpile.Id));
+		for (FMilStrategicFormationSupplyState& Supply : Session.FormationSupplyStates)
+			Supply.Inventory.Revision = Revisions.FindRef(ResourceContainerKey(
+				EMilStrategicResourceContainerType::Formation, Supply.FormationId));
+		for (FMilStrategicShipmentState& Shipment : Session.Shipments)
+			Shipment.Cargo.Revision = Revisions.FindRef(ResourceContainerKey(
+				EMilStrategicResourceContainerType::Shipment, Shipment.Id));
+		for (FMilStrategicStockpileState& Stockpile : Session.StrategicStockpiles)
+			if (Stockpile.Inventory.Revision == 0) Stockpile.Inventory.Revision = 1;
+		for (FMilStrategicFormationSupplyState& Supply : Session.FormationSupplyStates)
+			if (Supply.Inventory.Revision == 0) Supply.Inventory.Revision = 1;
+		for (FMilStrategicShipmentState& Shipment : Session.Shipments)
+			if (Shipment.Cargo.Revision == 0) Shipment.Cargo.Revision = 1;
+	}
 }
 
 bool FMilStrategicStepRecord::Validate(FString* OutError) const
@@ -613,6 +680,7 @@ bool MilSim::WorldMap::AdvanceFreePlayStrategicStep(const FMilWorldMapDocument& 
 		Result.Explanation = Explanation;
 	};
 
+	const int32 ResourceTransactionsBefore = Candidate.ResourceTransactions.Num();
 	const int32 EventsBefore = Candidate.Events.Num() + Candidate.PoliticalEvents.Num()
 		+ Candidate.LogisticsEvents.Num() + Candidate.FreePlay.EventApplications.Num();
 	Candidate.AdvanceHours(Map, Logistics, Hours);
@@ -639,6 +707,7 @@ bool MilSim::WorldMap::AdvanceFreePlayStrategicStep(const FMilWorldMapDocument& 
 		RemainingLogisticsHours -= SubstepHours;
 	}
 	Candidate.RunLogisticsAI(Map, Forces, Politics, Logistics, Record.Seed, 12);
+	CompactPeriodicResourceTransactions(Candidate, ResourceTransactionsBefore);
 	AddPhase(EMilStrategicStepPhase::Logistics,
 		Candidate.LogisticsAIDecisions.Num() + Candidate.LogisticsEvents.Num() - LogisticsBefore,
 		TEXT("Produktion, Instandsetzung, Transporte und faellige Logistik-KI verarbeitet"));

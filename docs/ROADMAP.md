@@ -564,6 +564,12 @@ Lage, Zeitfortschritt, Ziele, nächstes Ereignis, Anwendungshistorie und Abschlu
 Sessionzustand. Die bestehende Fensterordnung bleibt unverändert: Arbeitsfenster links, 27 reine Overlays rechts.
 Build und 67/67 Weltkartentests sind grün. Als Nächstes folgt WK8-M8 „Regionaler End-to-End-Sandbox-Slice“.
 
+**Umsetzung 2026-11-27:** WK8-M8 „Regionaler End-to-End-Sandbox-Slice“ ist abgeschlossen. Der Automationstest
+durchläuft 30 strategische Tage einschließlich Mid-Campaign-Save/Load, sechs Ereignissen und Abschluss. Eine
+anschließende Periodenbuchung begrenzt den Zustand auf 4,187 MiB und den Lauf auf 1.744,18 ms. Die vollständige
+Regression deckt aggregierte, Taktik-KI- und Spieler-Gefechte ab; 67/67 Weltkartentests sind grün. **WK8 ist
+abgeschlossen.**
+
 Die vollständige Vorgabe samt Einordnung des heutigen Standes steht in `docs/VISION_LONGTERM.md`. Die dortigen
 Grundsätze (dauerhafte IDs über alle Ebenen, ein Zustand in mehreren Auflösungen, datengetrieben ohne Sonderwerte im
 Kerncode, See/Luft außerhalb des Gefechtsraums aggregiert, gekennzeichnete Platzhalter) gelten **ab sofort** für

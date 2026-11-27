@@ -541,6 +541,14 @@ Abschlussbericht. Alle Angaben werden aus Paket und Session abgeleitet; das UI h
 Politik/Militär/Operationen/Logistik bleiben links und alle Kartenoverlays rechts. Editor-Build und 67/67
 Weltkartentests sind grün; keine Binärassets geändert. Nächster Schritt: WK8-M8 – regionaler End-to-End-Slice.
 
+**WK8-M8 und Kapitel WK8 abgeschlossen 2026-11-27 – Regionaler End-to-End-Sandbox-Slice:** Der regionale
+Automationstest läuft vom Spielstart über 30 strategische Tage und ein Save/Load bei Revision 10 bis zum
+Abschluss. Alle sechs Ereignisse, KI- und Phasenhistorien bleiben gültig. Fortlaufender Stundenverbrauch wird je
+strategischem Schritt zu prüfbaren Periodenbuchungen verdichtet; Reservierungen, Transfers, Verluste und
+Produktion bleiben einzeln. Ergebnis: 1.744,18 ms, 4,187 MiB Endstand, 3,193 MiB Wachstum und 6.479 statt 150.692
+Buchungen. Die vollständige Regression einschließlich aggregierter, Taktik-KI- und Spieler-Gefechtswege besteht
+mit 67/67 Tests ohne Warnung. Keine Binärassets geändert. WK8 / Version 0.5.7 ist abgeschlossen.
+
 **Zusammenführung (2026-11-19):** Branch `zusammenfuehrung` = `korrekturen-ortschaft-wasser` + `weltkarte` (bis
 WK7-M8). Konflikte nur in `MilSimGame.Build.cs`, `MilSimTests.Build.cs` (Modullisten vereinigt), `ARCHITECTURE.md`,
 `PERFORMANCE.md` (beide Abschnitte behalten); doppelter Abschnitt `ProjectPackagingSettings` in `DefaultGame.ini`

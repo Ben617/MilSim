@@ -1904,6 +1904,16 @@ Teile und unbekannter Schlüssel liefern `false`, damit der einfache Platzhalter
   besitzt keine eigene Uhr, Ereignisliste oder Abschlusslogik.
 - Die etablierte Layoutgrenze bleibt erhalten: Arbeitsfenster links, View-only-Overlaysteuerung rechts.
 
+## WK8-M8 – Regionaler Sandbox-Abschluss (2026-11-27)
+
+- Der regionale End-to-End-Test benutzt ausschließlich die öffentlichen Start-, Schritt-, Save/Load-, Operations-
+  und Abschlussgrenzen. Ein geladener Zwischenstand ist kein Sonderpfad.
+- Periodischer unreservierter Verbrauch desselben Behälters und derselben Ressource wird pro strategischem Schritt
+  in eine anschließende Buchung verdichtet. Jede Buchung hält Anfang, Ende, Revision, Akteur, Zeitpunkt und Grund;
+  die vollständige Replay-Validierung gegen den Endbestand bleibt bestehen.
+- Reservierung, Freigabe, Transfer mit Gegenkonto, Korrektur, Verlust und Produktion werden niemals durch diese
+  Verdichtung zusammengelegt.
+
 ## GS-M6 – Atomarer End-to-End-Rücklauf (2026-11-26)
 
 - `MilSimWorldMap` bleibt unabhängig von `MilSimGame`. `SMilWorldMenu` im Spielmodul reicht Start- und

@@ -287,3 +287,13 @@ späteren serverautoritativen Multiplayer ermöglichen und welche Systeme dafür
   Ereignisanwendungen und Abschlussbericht werden nicht clientseitig fortgeschrieben.
 - Pause, Fortsetzen, Speichern und Laden sind Anforderungen an die autoritative Grenze. Reine Overlay-Schalter
   bleiben lokaler View-Zustand und verändern keine Simulation.
+
+## WK8-M8 Regionaler End-to-End-Slice (2026-11-27)
+
+- Der Server kann einen vollständigen 30-Tage-Lauf über dieselben revisionsgebundenen Schritte fortsetzen; ein
+  Save/Load bei Revision 10 verändert weder Ereignis- noch Abschlusssemantik.
+- Periodenbuchungen sind serverseitige, deterministische Auditverdichtung innerhalb eines bestätigten Schritts.
+  Clients erhalten den validierten Endbestand und die kompakte anschließende Historie, nicht stündliche
+  Zwischenzustände.
+- Gefechtswege für Aggregat, Taktik-KI und Spieler bleiben über Paket-Hash, Bericht und atomaren Rücklauf an den
+  strategischen Zustand gebunden.
