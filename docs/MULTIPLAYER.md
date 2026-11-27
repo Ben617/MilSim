@@ -271,3 +271,12 @@ späteren serverautoritativen Multiplayer ermöglichen und welche Systeme dafür
   bestehenden Revisions- und Autorisierungsgrenzen. Replikation beginnt erst nach vollständiger Validierung.
 - Die Format-20-Historie ist ein Auditbeleg für Erklärung und Retry-Abgleich. Ein Format-19-Client erhält keine
   erfundene ältere KI-Historie; neue Entscheidungen entstehen erst durch einen autoritativen Folgeschritt.
+
+## WK8-M6 Szenarioereignisse (2026-11-27)
+
+- Nur der autoritative Server vergleicht Szenariozeit und Ereignistermine. Clients können weder Ereignisse
+  auslösen noch Mobilisierung, Verstärkung oder Produktionsauftrag direkt bestätigen.
+- Ereignis-ID und Anwendungshistorie verhindern Doppelbuchungen bei Retry und Wiederverbindung. Die vollständige
+  Ereignisgruppe wird erst nach erfolgreicher Validierung repliziert.
+- Format-20-Sessions beginnen nach Migration ohne erfundene Anwendungshistorie; fällige Ereignisse werden beim
+  nächsten autoritativen Schritt aus dem gebundenen Paket nachvollziehbar angewendet.

@@ -613,3 +613,12 @@ Grund und Hinweise für spätere Merges mit Claude oder anderen Branches.
   erweiterten WK8-Test gemeinsam übernehmen. Die KI darf nach dem Merge nicht direkt Sessioncontainer ändern,
   sondern muss `SetFrontAssignment` und `SetOperationOrder` verwenden. Keine Dateien aus `Saved`, keine
   `.uasset`- und keine `.umap`-Datei auswählen.
+
+## 2026-11-27 – WK8-M6, Branch `weltkarte`
+
+- **Binärdateien verändert:** keine.
+- **Warum:** Ereignisdefinitionen, Anwendungshistorie, Sessionformat-21-Migration, JSON-Szenariodaten, Tests und
+  Dokumentation bestehen ausschließlich aus C++-, JSON- und Markdown-Dateien.
+- **Merge-Hinweis:** `MilStrategicFreePlay`, Sessionformat 21, das WK8-Szenario-JSON und den erweiterten WK8-Test
+  gemeinsam übernehmen. Produktionsereignisse müssen die bestehende `CreateProductionOrder`-Grenze behalten.
+  Keine Dateien aus `Saved`, keine `.uasset`- und keine `.umap`-Datei auswählen.

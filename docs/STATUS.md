@@ -528,6 +528,13 @@ die Historie, Format 19 migriert ohne erfundene Entscheidungen. Das Operationsfe
 KI-Begründung. Editor-Build, 1/1 WK8-Test und 67/67 Weltkartentests sind grün; keine Binärassets geändert.
 Nächster Schritt: WK8-M6 – Ereignisse, Verstärkungen und Mobilisierung.
 
+**WK8-M6 abgeschlossen 2026-11-27 – Ereignisse, Verstärkungen und Mobilisierung:** Das Szenariopaket enthält
+sechs terminierte Ereignisse für beide Übungsseiten. Reserveverbände wechseln nachvollziehbar von Reserve über
+Mobilisierung zu aktiv, Produktionsereignisse verwenden die bestehende autorisierte Auftragsgrenze. Eine
+append-only Anwendungshistorie verhindert Doppelbuchung und besteht Save/Load. Sessionformat 21 migriert Format
+20 ohne erfundene Historie. Editor-Build und 1/1 WK8-Test sind grün; keine Binärassets geändert. Nächster
+Schritt: WK8-M7 – Freies-Spiel-Oberfläche.
+
 **Zusammenführung (2026-11-19):** Branch `zusammenfuehrung` = `korrekturen-ortschaft-wasser` + `weltkarte` (bis
 WK7-M8). Konflikte nur in `MilSimGame.Build.cs`, `MilSimTests.Build.cs` (Modullisten vereinigt), `ARCHITECTURE.md`,
 `PERFORMANCE.md` (beide Abschnitte behalten); doppelter Abschnitt `ProjectPackagingSettings` in `DefaultGame.ini`

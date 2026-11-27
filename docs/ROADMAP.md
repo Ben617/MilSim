@@ -553,6 +553,12 @@ Detailwerte bleiben unberührt. Sessionformat 20 persistiert die Entscheidungshi
 erfundene KI-Vergangenheit. Build, 1/1 WK8- und 67/67 Weltkartentests sind grün. Als Nächstes folgt WK8-M6
 „Ereignisse, Verstärkungen und Mobilisierung“.
 
+**Umsetzung 2026-11-27:** WK8-M6 „Ereignisse, Verstärkungen und Mobilisierung“ ist abgeschlossen. Sechs
+datengetriebene Ereignisse mobilisieren und aktivieren die Reserven beider Seiten und erzeugen autorisierte
+Produktionsaufträge. Die Anwendungshistorie ist append-only, stabil sortiert und idempotent. Sessionformat 21
+migriert Format 20 ohne erfundene Ereignisse. Build und WK8-Vertragstest sind grün. Als Nächstes folgt WK8-M7
+„Freies-Spiel-Oberfläche“.
+
 Die vollständige Vorgabe samt Einordnung des heutigen Standes steht in `docs/VISION_LONGTERM.md`. Die dortigen
 Grundsätze (dauerhafte IDs über alle Ebenen, ein Zustand in mehreren Auflösungen, datengetrieben ohne Sonderwerte im
 Kerncode, See/Luft außerhalb des Gefechtsraums aggregiert, gekennzeichnete Platzhalter) gelten **ab sofort** für

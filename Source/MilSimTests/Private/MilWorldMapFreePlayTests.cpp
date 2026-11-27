@@ -44,6 +44,7 @@ bool FMilWorldMapFreePlayContractTest::RunTest(const FString& Parameters)
 		FreePlay.Validate(Map, Forces, Politics, Logistics, UnitValues, Operations, Errors));
 	TestEqual(TEXT("drei datengetriebene Schwierigkeitsstufen"), FreePlay.Difficulties.Num(), 3);
 	TestEqual(TEXT("regionaler Szenariovertrag vorhanden"), FreePlay.Scenarios.Num(), 1);
+	TestEqual(TEXT("sechs datengetriebene Szenarioereignisse"), FreePlay.Scenarios[0].Events.Num(), 6);
 
 	FMilFreePlaySessionContract Contract;
 	TestTrue(*FString::Printf(TEXT("bewusste Auswahl erzeugt Sessionvertrag: %s"), *Error),
@@ -113,6 +114,13 @@ bool FMilWorldMapFreePlayContractTest::RunTest(const FString& Parameters)
 	TestEqual(TEXT("Schritt schreibt sechs Stunden fort"), StepA.GetCurrentTime(),
 		FirstStart.GetCurrentTime() + FTimespan::FromHours(6.0));
 	TestEqual(TEXT("Schritthistorie besitzt Revision eins"), StepA.StrategicStepRevision, 1);
+	TestEqual(TEXT("erster Schritt mobilisiert beide Reserven genau einmal"),
+		StepA.FreePlay.EventApplications.Num(), 2);
+	const FMilStrategicFormation* MobilizingBlue = StepA.FindFormation(TEXT("formation:exercise:blue:122-battalion"));
+	const FMilStrategicFormation* MobilizingRed = StepA.FindFormation(TEXT("formation:exercise:red:222-battalion"));
+	TestTrue(TEXT("beide Reserveverbaende befinden sich in Mobilisierung"),
+		MobilizingBlue && MobilizingBlue->Condition.Availability == EMilStrategicAvailability::Mobilizing
+		&& MobilizingRed && MobilizingRed->Condition.Availability == EMilStrategicAvailability::Mobilizing);
 	TestEqual(TEXT("nur der KI-Akteur erhaelt eine strategische Entscheidung"),
 		StepA.FreePlayStrategicAIDecisions.Num(), 1);
 	if (!StepA.FreePlayStrategicAIDecisions.IsEmpty())
@@ -137,6 +145,29 @@ bool FMilWorldMapFreePlayContractTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("identischer Zustand und Seed ergeben bytegleichen Folgezustand"),
 		StepA.ToJsonString(StepAJson, &Error) && StepB.ToJsonString(StepBJson, &Error)
 		&& StepAJson == StepBJson && RecordA.Seed == RecordB.Seed);
+	FString BeforeRepeatedEvents;
+	FString AfterRepeatedEvents;
+	StepA.ToJsonString(BeforeRepeatedEvents, &Error);
+	TestTrue(TEXT("bereits angewendete Ereignisse sind idempotent"),
+		MilSim::WorldMap::ApplyDueFreePlayEvents(Map, Forces, Logistics, FreePlay, StepA, &Error) == 0
+		&& StepA.ToJsonString(AfterRepeatedEvents, &Error) && AfterRepeatedEvents == BeforeRepeatedEvents);
+	FMilWorldMapSession EventProgression = StepA;
+	FMilStrategicStepRecord ProductionStep;
+	FMilStrategicStepRecord ReinforcementStep;
+	TestTrue(TEXT("zweiter Schritt wendet beide Produktionsereignisse an"),
+		MilSim::WorldMap::AdvanceFreePlayStrategicStep(Map, Forces, Politics, Logistics, UnitValues,
+			Operations, FreePlay, 6.0, EventProgression, ProductionStep, &Error)
+		&& EventProgression.FreePlay.EventApplications.Num() == 4
+		&& EventProgression.FindProductionOrder(TEXT("production-order:freeplay:event:blue:production-medical"))
+		&& EventProgression.FindProductionOrder(TEXT("production-order:freeplay:event:red:production-spares")));
+	TestTrue(TEXT("dritter Schritt aktiviert beide Verstaerkungen"),
+		MilSim::WorldMap::AdvanceFreePlayStrategicStep(Map, Forces, Politics, Logistics, UnitValues,
+			Operations, FreePlay, 12.0, EventProgression, ReinforcementStep, &Error)
+		&& EventProgression.FreePlay.EventApplications.Num() == 6
+		&& EventProgression.FindFormation(TEXT("formation:exercise:blue:122-battalion"))->Condition.Availability
+			== EMilStrategicAvailability::Active
+		&& EventProgression.FindFormation(TEXT("formation:exercise:red:222-battalion"))->Condition.Availability
+			== EMilStrategicAvailability::Active);
 	FMilWorldMapSession LoadedStep;
 	TestTrue(TEXT("gemeinsamer Schritt besteht Save/Load"), FMilWorldMapSession::FromJsonString(
 		StepAJson, Map, Forces, Politics, Logistics, UnitValues, Operations, LoadedStep, &Error)
@@ -230,7 +261,19 @@ bool FMilWorldMapFreePlayContractTest::RunTest(const FString& Parameters)
 	TestEqual(TEXT("Session-ID bleibt stabil"), Loaded.FreePlay.SessionId, ActiveContract.SessionId);
 	TestEqual(TEXT("Szenario-ID bleibt stabil"), Loaded.FreePlay.ScenarioId, ActiveContract.ScenarioId);
 	TestEqual(TEXT("Schwierigkeit bleibt stabil"), Loaded.FreePlay.DifficultyId, ActiveContract.DifficultyId);
-	TestEqual(TEXT("Sessionformat ist 20"), Loaded.FormatVersion, FMilWorldMapSession::LatestFormatVersion);
+	TestEqual(TEXT("Sessionformat ist 21"), Loaded.FormatVersion, FMilWorldMapSession::LatestFormatVersion);
+
+	FMilWorldMapSession Format20 = EventProgression;
+	Format20.FormatVersion = 20;
+	FString Format20Json;
+	FMilWorldMapSession Migrated20;
+	TestTrue(TEXT("Format 20 migriert ohne erfundene Ereignisanwendungshistorie"),
+		Format20.ToJsonString(Format20Json, &Error)
+		&& FMilWorldMapSession::FromJsonString(Format20Json, Map, Forces, Politics, Logistics,
+			UnitValues, Operations, Migrated20, &Error)
+		&& Migrated20.FreePlay.EventApplications.IsEmpty()
+		&& Migrated20.FreePlayStrategicAIDecisions.Num()
+			== EventProgression.FreePlayStrategicAIDecisions.Num());
 
 	FMilWorldMapSession Format19 = StepA;
 	Format19.FormatVersion = 19;

@@ -119,8 +119,16 @@ dynamische Layer und werden nicht in Hexagone oder andere Gebietskacheln zerlegt
   Build, 1/1 WK8-Test und 67/67 Weltkartentests sind grün. Keine Binärassets wurden verändert. Als Nächstes folgt
   **WK8-M6 – Ereignisse, Verstärkungen und Mobilisierung**.
 
-## 9. Bekannte Grenze nach M5
+## 9. WK8-M6 – umgesetzt am 27.11.2026
 
-Der Planer reagiert auf den aktuellen Sessionzustand und gibt Frontverstärkung samt Halteauftrag aus. Zeitlich
-geplante Verstärkungen, Mobilisierung, Produktionsänderungen und einmalige Szenarioereignisse fehlen noch; sie
-folgen in WK8-M6 über einen datengetriebenen, append-only und idempotenten Ereignisvertrag.
+- `FMilFreePlayEventDefinition` beschreibt terminierte Mobilisierung, Verstärkung und einmalige
+  Produktionsaufträge im textbasierten Szenariopaket. Der regionale Slice enthält sechs Ereignisse für beide
+  Übungsseiten.
+- `ApplyDueFreePlayEvents` verarbeitet fällige Definitionen stabil nach Zeitpunkt und ID auf einer Sessionkopie.
+  Mobilisierung und Aktivierung ändern den persistierten Verbandszustand; Produktion nutzt ausschließlich die
+  autorisierte bestehende `CreateProductionOrder`-Grenze.
+- `FMilFreePlayEventApplication` bildet eine append-only Historie. Bereits vorhandene Ereignis-IDs werden
+  übersprungen; Wiederholung ist bytegleich idempotent und Save/Load erhält die Reihenfolge.
+- Sessionformat 21 ergänzt die Anwendungshistorie. Format 20 migriert ohne erfundene alte Ereignisse.
+- Build und 1/1 WK8-Vertragstest sind grün. Keine Binärassets wurden verändert. Als Nächstes folgt
+  **WK8-M7 – Freies-Spiel-Oberfläche**.

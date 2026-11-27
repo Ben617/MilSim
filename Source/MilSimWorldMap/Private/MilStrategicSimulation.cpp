@@ -2512,6 +2512,11 @@ bool FMilWorldMapSession::MigrateToLatest(const FMilWorldMapDocument& Map,
 		// WK8-M5: Aeltere Sessions besitzen noch keine erklaerbare strategische KI-Historie.
 		FreePlayStrategicAIDecisions.Reset();
 	}
+	if (FormatVersion <= 20)
+	{
+		// WK8-M6: Alte Sessions besitzen keine belastbare Ereignisanwendungshistorie.
+		FreePlay.EventApplications.Reset();
+	}
 	FormatVersion = LatestFormatVersion;
 	return true;
 }

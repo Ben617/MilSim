@@ -189,6 +189,33 @@ bool FMilFreePlayScenarioPackage::Validate(const FMilWorldMapDocument& Map,
 					*Condition.Id.ToString(), *Scenario.Id.ToString()));
 			ConditionIds.Add(Condition.Id);
 		}
+		TSet<FName> EventIds;
+		for (const FMilFreePlayEventDefinition& Event : Scenario.Events)
+		{
+			const FMilStrategicFormationDefinition* Formation = Forces.FindFormation(Event.FormationId);
+			const FMilStrategicLogisticsSiteDefinition* Site = Logistics.FindSite(Event.SiteId);
+			const FMilStrategicProductionRecipe* Recipe = Logistics.FindProductionRecipe(Event.RecipeId);
+			bool bEventValid = !Event.Id.IsNone() && !EventIds.Contains(Event.Id)
+				&& Scenario.PlayableActorIds.Contains(Event.ActorId)
+				&& Event.TriggerAt >= Scenario.StartsAt && Event.TriggerAt <= Scenario.EndsAt
+				&& !Event.DisplayName.TrimStartAndEnd().IsEmpty()
+				&& !Event.Description.TrimStartAndEnd().IsEmpty();
+			if (Event.Type == EMilFreePlayEventType::Mobilization
+				|| Event.Type == EMilFreePlayEventType::Reinforcement)
+			{
+				bEventValid &= Formation && Formation->ActorId == Event.ActorId;
+			}
+			else
+			{
+				bEventValid &= Site && Site->OwnerActorId == Event.ActorId && Recipe
+					&& Event.RequestedBatches > 0
+					&& Event.RequestedBatches <= Recipe->MaximumBatchesPerOrder;
+			}
+			if (!bEventValid)
+				OutErrors.Add(FString::Printf(TEXT("Ungueltiges Szenarioereignis %s in Szenario %s"),
+					*Event.Id.ToString(), *Scenario.Id.ToString()));
+			EventIds.Add(Event.Id);
+		}
 		bValid &= !Scenario.VictoryConditions.IsEmpty();
 		if (!bValid)
 			OutErrors.Add(FString::Printf(TEXT("Ungueltiges Freies-Spiel-Szenario: %s"), *Scenario.Id.ToString()));
@@ -237,6 +264,22 @@ bool FMilFreePlayScenarioPackage::LoadJsonFile(const FString& Filename,
 
 bool FMilFreePlaySessionContract::ValidateBasic(TArray<FString>& OutErrors) const
 {
+	TSet<FName> ApplicationIds;
+	FDateTime PreviousApplicationTime;
+	for (const FMilFreePlayEventApplication& Application : EventApplications)
+	{
+		if (Application.EventId.IsNone() || Application.ActorId.IsNone()
+			|| Application.RelatedObjectId.IsNone() || ApplicationIds.Contains(Application.EventId)
+			|| Application.AppliedAt.GetTicks() <= 0
+			|| (PreviousApplicationTime.GetTicks() > 0 && Application.AppliedAt < PreviousApplicationTime)
+			|| Application.Explanation.TrimStartAndEnd().IsEmpty())
+		{
+			OutErrors.Add(FString::Printf(TEXT("Ungueltige Freies-Spiel-Ereignisanwendung: %s"),
+				*Application.EventId.ToString()));
+		}
+		ApplicationIds.Add(Application.EventId);
+		PreviousApplicationTime = Application.AppliedAt;
+	}
 	TSet<FName> ConditionIds;
 	for (const FMilFreePlayVictoryConditionState& State : VictoryConditionStates)
 	{
@@ -265,7 +308,7 @@ bool FMilFreePlaySessionContract::ValidateBasic(TArray<FString>& OutErrors) cons
 			|| StartedAt.GetTicks() > 0 || EndsAt.GetTicks() > 0 || EvaluationRevision != 0
 			|| !VictoryConditionStates.IsEmpty() || !WinnerActorIds.IsEmpty()
 			|| PlayerOutcome != EMilFreePlayOutcome::None || CompletedAt.GetTicks() > 0
-			|| !CompletionReason.IsEmpty())
+			|| !CompletionReason.IsEmpty() || !EventApplications.IsEmpty())
 		{
 			OutErrors.Add(TEXT("Deaktivierter Freies-Spiel-Vertrag enthaelt aktive Sitzungsdaten"));
 		}
@@ -571,11 +614,15 @@ bool MilSim::WorldMap::AdvanceFreePlayStrategicStep(const FMilWorldMapDocument& 
 	};
 
 	const int32 EventsBefore = Candidate.Events.Num() + Candidate.PoliticalEvents.Num()
-		+ Candidate.LogisticsEvents.Num();
+		+ Candidate.LogisticsEvents.Num() + Candidate.FreePlay.EventApplications.Num();
 	Candidate.AdvanceHours(Map, Logistics, Hours);
+	FString DueEventError;
+	ApplyDueFreePlayEvents(Map, Forces, Logistics, Package, Candidate, &DueEventError);
+	if (!DueEventError.IsEmpty()) return Fail(DueEventError);
 	AddPhase(EMilStrategicStepPhase::TimeAndMovement,
-		Candidate.Events.Num() + Candidate.PoliticalEvents.Num() + Candidate.LogisticsEvents.Num() - EventsBefore,
-		FString::Printf(TEXT("Zeit, Bewegung und Grundverbrauch um %.2f Stunden fortgeschrieben"), Hours));
+		Candidate.Events.Num() + Candidate.PoliticalEvents.Num() + Candidate.LogisticsEvents.Num()
+			+ Candidate.FreePlay.EventApplications.Num() - EventsBefore,
+		FString::Printf(TEXT("Zeit, Bewegung, Grundverbrauch und faellige Szenarioereignisse um %.2f Stunden fortgeschrieben"), Hours));
 
 	const int32 PoliticsBefore = Candidate.PoliticalAIDecisions.Num();
 	Candidate.RunPoliticalAI(Map, Forces, Politics, Record.Seed, 12);
@@ -844,4 +891,97 @@ int32 MilSim::WorldMap::RunFreePlayStrategicAI(const FMilWorldMapDocument& Map,
 	}
 	Session = MoveTemp(Candidate);
 	return Executed;
+}
+
+int32 MilSim::WorldMap::ApplyDueFreePlayEvents(const FMilWorldMapDocument& Map,
+	const FMilStrategicForcePackage& Forces, const FMilStrategicLogisticsPackage& Logistics,
+	const FMilFreePlayScenarioPackage& Package, FMilWorldMapSession& Session, FString* OutError)
+{
+	if (OutError) OutError->Reset();
+	auto Fail = [OutError](const FString& Message)
+	{
+		if (OutError) *OutError = Message;
+		return INDEX_NONE;
+	};
+	if (!Session.FreePlay.bEnabled || Session.FreePlay.Lifecycle != EMilFreePlayLifecycle::Running)
+		return Fail(TEXT("Szenarioereignisse benoetigen ein laufendes Freies Spiel"));
+	const FMilFreePlayScenarioDefinition* Scenario = Package.FindScenario(Session.FreePlay.ScenarioId);
+	if (!Scenario) return Fail(TEXT("Szenarioereignisse finden den aktiven Szenariovertrag nicht"));
+
+	TArray<const FMilFreePlayEventDefinition*> DueEvents;
+	for (const FMilFreePlayEventDefinition& Event : Scenario->Events)
+	{
+		const bool bApplied = Session.FreePlay.EventApplications.ContainsByPredicate(
+			[&Event](const auto& Application) { return Application.EventId == Event.Id; });
+		if (!bApplied && Event.TriggerAt <= Session.CurrentTime) DueEvents.Add(&Event);
+	}
+	DueEvents.Sort([](const auto& A, const auto& B)
+	{
+		return A.TriggerAt == B.TriggerAt ? A.Id.ToString() < B.Id.ToString() : A.TriggerAt < B.TriggerAt;
+	});
+
+	FMilWorldMapSession Candidate = Session;
+	for (const FMilFreePlayEventDefinition* Event : DueEvents)
+	{
+		const FMilStrategicActorState* ActorState = Candidate.FindActorState(Event->ActorId);
+		if (!ActorState) return Fail(FString::Printf(TEXT("Ereignis %s findet seinen Akteur nicht"), *Event->Id.ToString()));
+		FName RelatedObjectId;
+		FString Explanation;
+		if (Event->Type == EMilFreePlayEventType::Mobilization
+			|| Event->Type == EMilFreePlayEventType::Reinforcement)
+		{
+			FMilStrategicFormation* Formation = Candidate.FindFormation(Event->FormationId);
+			if (!Formation || Formation->ActorId != Event->ActorId)
+				return Fail(FString::Printf(TEXT("Ereignis %s findet seinen Verband nicht"), *Event->Id.ToString()));
+			if (Event->Type == EMilFreePlayEventType::Mobilization)
+			{
+				if (Formation->Condition.Availability != EMilStrategicAvailability::Reserve)
+					return Fail(FString::Printf(TEXT("Ereignis %s erwartet einen Reserveverband"), *Event->Id.ToString()));
+				Formation->Condition.Availability = EMilStrategicAvailability::Mobilizing;
+				Explanation = TEXT("Reserveverband hat die Mobilisierung begonnen");
+			}
+			else
+			{
+				if (Formation->Condition.Availability != EMilStrategicAvailability::Mobilizing
+					&& Formation->Condition.Availability != EMilStrategicAvailability::Reserve)
+					return Fail(FString::Printf(TEXT("Ereignis %s erwartet Reserve oder Mobilisierung"), *Event->Id.ToString()));
+				Formation->Condition.Availability = EMilStrategicAvailability::Active;
+				Explanation = TEXT("Verstaerkungsverband ist aktiv verfuegbar");
+			}
+			Formation->Condition.EarliestAvailability = Candidate.CurrentTime;
+			++Formation->Condition.Revision;
+			Formation->Condition.ChangedAt = Candidate.CurrentTime;
+			Formation->Condition.ChangeReason = Event->Description;
+			FMilStrategicEvent& StrategicEvent = Candidate.Events.AddDefaulted_GetRef();
+			StrategicEvent.Time = Candidate.CurrentTime;
+			StrategicEvent.FormationId = Formation->Id;
+			StrategicEvent.EventType = Event->Type == EMilFreePlayEventType::Mobilization
+				? TEXT("FreePlayMobilization") : TEXT("FreePlayReinforcement");
+			StrategicEvent.Message = Event->Description;
+			RelatedObjectId = Formation->Id;
+		}
+		else
+		{
+			const FName OrderId(*FString::Printf(TEXT("production-order:freeplay:%s"), *Event->Id.ToString()));
+			FString Error;
+			if (!Candidate.CreateProductionOrder(Map, Forces, Logistics, Event->ActorId,
+				ActorState->ControlMode, OrderId, Event->SiteId, Event->RecipeId,
+				Event->RequestedBatches, Event->Description, &Error))
+			{
+				return Fail(FString::Printf(TEXT("Ereignis %s konnte Produktion nicht anlegen: %s"),
+					*Event->Id.ToString(), *Error));
+			}
+			RelatedObjectId = OrderId;
+			Explanation = TEXT("Einmaliger Produktionsauftrag wurde autorisiert angelegt");
+		}
+		FMilFreePlayEventApplication& Application = Candidate.FreePlay.EventApplications.AddDefaulted_GetRef();
+		Application.EventId = Event->Id;
+		Application.Type = Event->Type;
+		Application.ActorId = Event->ActorId;
+		Application.RelatedObjectId = RelatedObjectId;
+		Application.AppliedAt = Candidate.CurrentTime;
+		Application.Explanation = Explanation;
+	}
+	Session = MoveTemp(Candidate);
+	return DueEvents.Num();
 }

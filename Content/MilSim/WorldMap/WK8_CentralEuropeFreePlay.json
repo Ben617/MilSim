@@ -1,7 +1,7 @@
 {
   "formatVersion": 1,
   "packageId": "freeplay-package:central-europe-pilot",
-  "packageRevision": "wk8-m3-victory-evaluation-v1",
+  "packageRevision": "wk8-m6-events-v1",
   "mapPackageId": "package:central-europe-pilot",
   "mapPackageRevision": "wk2-m5-natural-earth-ca96624a-tol-0.015",
   "forcePackageId": "force-package:central-europe-pilot",
@@ -52,6 +52,66 @@
         "difficulty:hard"
       ],
       "defaultDifficultyId": "difficulty:normal",
+      "events": [
+        {
+          "id": "event:blue:mobilize-122",
+          "type": "Mobilization",
+          "actorId": "actor:exercise:blue",
+          "triggerAt": "2022-01-01T12:00:00.000Z",
+          "formationId": "formation:exercise:blue:122-battalion",
+          "displayName": "Blaue Reserve mobilisiert",
+          "description": "Das 122. Übungsbataillon beginnt planmäßig mit der Mobilisierung."
+        },
+        {
+          "id": "event:red:mobilize-222",
+          "type": "Mobilization",
+          "actorId": "actor:exercise:red",
+          "triggerAt": "2022-01-01T12:00:00.000Z",
+          "formationId": "formation:exercise:red:222-battalion",
+          "displayName": "Rote Reserve mobilisiert",
+          "description": "Das 222. Übungsbataillon beginnt planmäßig mit der Mobilisierung."
+        },
+        {
+          "id": "event:blue:production-medical",
+          "type": "ProductionOrder",
+          "actorId": "actor:exercise:blue",
+          "triggerAt": "2022-01-01T18:00:00.000Z",
+          "siteId": "logistics-site:exercise:blue:central",
+          "recipeId": "production-recipe:exercise:medical-kits",
+          "requestedBatches": 1,
+          "displayName": "Blaue Sanitätsproduktion",
+          "description": "Das zentrale blaue Logistikzentrum erhält einen einmaligen Produktionsauftrag."
+        },
+        {
+          "id": "event:red:production-spares",
+          "type": "ProductionOrder",
+          "actorId": "actor:exercise:red",
+          "triggerAt": "2022-01-01T18:00:00.000Z",
+          "siteId": "logistics-site:exercise:red:central",
+          "recipeId": "production-recipe:exercise:spare-parts",
+          "requestedBatches": 1,
+          "displayName": "Rote Ersatzteilproduktion",
+          "description": "Das zentrale rote Logistikzentrum erhält einen einmaligen Produktionsauftrag."
+        },
+        {
+          "id": "event:blue:reinforce-122",
+          "type": "Reinforcement",
+          "actorId": "actor:exercise:blue",
+          "triggerAt": "2022-01-02T06:00:00.000Z",
+          "formationId": "formation:exercise:blue:122-battalion",
+          "displayName": "Blaue Verstärkung bereit",
+          "description": "Das mobilisierte 122. Übungsbataillon wird aktiv verfügbar."
+        },
+        {
+          "id": "event:red:reinforce-222",
+          "type": "Reinforcement",
+          "actorId": "actor:exercise:red",
+          "triggerAt": "2022-01-02T06:00:00.000Z",
+          "formationId": "formation:exercise:red:222-battalion",
+          "displayName": "Rote Verstärkung bereit",
+          "description": "Das mobilisierte 222. Übungsbataillon wird aktiv verfügbar."
+        }
+      ],
       "victoryConditions": [
         {
           "id": "victory:blue:control-de",

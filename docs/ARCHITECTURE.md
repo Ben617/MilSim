@@ -1886,6 +1886,16 @@ Teile und unbekannter Schlüssel liefern `false`, damit der einfache Platzhalter
 - `FMilFreePlayStrategicAIDecision` ist ein persistierter Erklärungs- und Auditbeleg, kein zweiter
   Simulationszustand. Format 20 ergänzt seine Historie; Migration von Format 19 beginnt leer.
 
+## WK8-M6 – Datengetriebene Szenarioereignisse (2026-11-27)
+
+- Definitionen verbleiben im revisionsgebundenen Freies-Spiel-Paket; die Session persistiert ausschließlich
+  append-only Anwendungen. Termin und stabile ID bestimmen die Reihenfolge.
+- `ApplyDueFreePlayEvents` ist eine Copy-validate-commit-Grenze. Verbandsereignisse schreiben Zustand plus
+  strategischen Audit-Eintrag; Produktionsereignisse rufen `CreateProductionOrder` statt Container direkt zu
+  verändern.
+- Die Ereignis-ID ist die Idempotenzgrenze. Format 21 speichert Anwendungen; Migration erfindet keine bereits
+  eingetretene Vergangenheit.
+
 ## GS-M6 – Atomarer End-to-End-Rücklauf (2026-11-26)
 
 - `MilSimWorldMap` bleibt unabhängig von `MilSimGame`. `SMilWorldMenu` im Spielmodul reicht Start- und

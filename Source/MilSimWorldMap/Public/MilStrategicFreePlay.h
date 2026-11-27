@@ -143,6 +143,44 @@ struct MILSIMWORLDMAP_API FMilFreePlayVictoryConditionDefinition
 	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") FString Description;
 };
 
+UENUM(BlueprintType)
+enum class EMilFreePlayEventType : uint8
+{
+	Mobilization,
+	Reinforcement,
+	ProductionOrder
+};
+
+USTRUCT(BlueprintType)
+struct MILSIMWORLDMAP_API FMilFreePlayEventDefinition
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") FName Id;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") EMilFreePlayEventType Type = EMilFreePlayEventType::Reinforcement;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") FName ActorId;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") FDateTime TriggerAt;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") FName FormationId;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") FName SiteId;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") FName RecipeId;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") int32 RequestedBatches = 1;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") FString DisplayName;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") FString Description;
+};
+
+USTRUCT(BlueprintType)
+struct MILSIMWORLDMAP_API FMilFreePlayEventApplication
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FName EventId;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") EMilFreePlayEventType Type = EMilFreePlayEventType::Reinforcement;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FName ActorId;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FName RelatedObjectId;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FDateTime AppliedAt;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FString Explanation;
+};
+
 USTRUCT(BlueprintType)
 struct MILSIMWORLDMAP_API FMilFreePlayScenarioDefinition
 {
@@ -158,6 +196,7 @@ struct MILSIMWORLDMAP_API FMilFreePlayScenarioDefinition
 	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") TArray<FName> DifficultyIds;
 	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") FName DefaultDifficultyId;
 	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") TArray<FMilFreePlayVictoryConditionDefinition> VictoryConditions;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") TArray<FMilFreePlayEventDefinition> Events;
 };
 
 USTRUCT(BlueprintType)
@@ -234,6 +273,7 @@ struct MILSIMWORLDMAP_API FMilFreePlaySessionContract
 	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") EMilFreePlayOutcome PlayerOutcome = EMilFreePlayOutcome::None;
 	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FDateTime CompletedAt;
 	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FString CompletionReason;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") TArray<FMilFreePlayEventApplication> EventApplications;
 
 	bool ValidateBasic(TArray<FString>& OutErrors) const;
 };
@@ -276,4 +316,8 @@ namespace MilSim::WorldMap
 		const FMilStrategicUnitValuesPackage& UnitValues, const FMilStrategicOperationsPackage& Operations,
 		const FMilFreePlayScenarioPackage& Package, int32 Seed, int32 MaximumDecisions,
 		FMilWorldMapSession& Session, FString* OutError = nullptr);
+	MILSIMWORLDMAP_API int32 ApplyDueFreePlayEvents(const FMilWorldMapDocument& Map,
+		const FMilStrategicForcePackage& Forces, const FMilStrategicLogisticsPackage& Logistics,
+		const FMilFreePlayScenarioPackage& Package, FMilWorldMapSession& Session,
+		FString* OutError = nullptr);
 }
