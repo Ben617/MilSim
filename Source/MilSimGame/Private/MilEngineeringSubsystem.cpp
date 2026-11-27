@@ -414,6 +414,10 @@ int32 UMilEngineeringSubsystem::ApplyExplosion(const FVector& Location, float Ra
 			Ignite(s);
 		}
 		Structure.Health -= Damage;
+		if (AMilStructureActor* Hit2 = Cast<AMilStructureActor>(Structure.Actor.Get()))
+		{
+			Hit2->SetCollapseFrom(Location);	// ZG-M1: Stuecke fallen vom Einschlag weg (nur Bild)
+		}
 		if (Structure.Health > 0.f)
 		{
 			UpdateDamageStage(s);

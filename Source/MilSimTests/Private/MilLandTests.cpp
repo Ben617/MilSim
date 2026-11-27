@@ -1715,4 +1715,60 @@ bool FMilPhysicalGrowthIntegrationTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+// Spieltest 2026-11-27: Schwer Verletzte (kampfunfaehig, ohne Sanitaetsdienst) sterben nach einer festen Frist je Soldat
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMilDownDeathTest, "MilSim.Game.Integration.DownDeath",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FMilDownDeathTest::RunTest(const FString& Parameters)
+{
+	using namespace MilLandTest;
+	if (!OpenMap(*this, false))
+	{
+		return false;
+	}
+	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([this]()
+	{
+		FContext C;
+		if (!C.Init())
+		{
+			return false;
+		}
+		UMilMedicalSubsystem* Medical = C.World->GetSubsystem<UMilMedicalSubsystem>();
+		const FMilOrgId Team = C.Spawn(TEXT("DA_Org_Fireteam"), C.Blue, FVector(-20000.f, 560000.f, 0.f), 0.f);
+		const TArray<FMilUnitId> Units = C.UnitsOf(Team);
+		if (!TestNotNull(TEXT("Sanitaet"), Medical) || !TestTrue(TEXT("Trupp"), Units.Num() >= 2))
+		{
+			return true;
+		}
+		for (int32 k = 0; k < 20; ++k)
+		{
+			const float Limit = UMilMedicalSubsystem::DownLimitSeconds(FMilUnitId(1000 + k));
+			TestTrue(TEXT("Frist 2 bis 4 Minuten"), Limit >= 120.f && Limit <= 240.f);
+		}
+		FMilUnitStore& Store = C.Units->GetStoreMutable();
+		const FMilUnitId Down = Units[0];
+		const FMilUnitId Fine = Units[1];
+		Store.FindHealthMutable(Down)->Health = 5.f;
+		Store.FindHealthMutable(Down)->Condition = MilSimTags::Condition_Incapacitated;
+		const float Limit = UMilMedicalSubsystem::DownLimitSeconds(Down);
+		const int32 Before = Medical->NumDiedOfWounds();
+		for (int32 Second = 0; Second < FMath::FloorToInt(Limit) - 2; ++Second)
+		{
+			Medical->SimulateStep(1.f);
+		}
+		TestEqual(TEXT("vor der Frist noch kampfunfaehig"), Store.FindHealth(Down)->Condition, MilSimTags::Condition_Incapacitated.GetTag());
+		for (int32 Second = 0; Second < 4; ++Second)
+		{
+			Medical->SimulateStep(1.f);
+		}
+		TestEqual(TEXT("nach der Frist tot"), Store.FindHealth(Down)->Condition, MilSimTags::Condition_Dead.GetTag());
+		TestEqual(TEXT("an der Verwundung gestorben gezaehlt"), Medical->NumDiedOfWounds(), Before + 1);
+		TestTrue(TEXT("der Gesunde lebt"), Store.CanAct(Fine));
+		return true;
+	}));
+	ADD_LATENT_AUTOMATION_COMMAND(FEndPlayMapCommand());
+	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([]() { MilTest::SetCombatEnabled(true); MilTest::SetAIEnabled(true); return true; }));
+	return true;
+}
+
 #endif // WITH_DEV_AUTOMATION_TESTS

@@ -208,19 +208,24 @@ void SMilFireSupportPanel::Gather()
 
 FString SMilFireSupportPanel::BuildSignature() const
 {
+	// Spieltest 2026-11-27 ("Menue J flackert, als ob es staendig neu geladen wird"): Frueher stand hier jeder Text -
+	// ein Soldat, der kurz ruckelt ("in Bewegung" <-> "feuerbereit"), ein Countdown oder die Meldungszeit bauten das
+	// ganze Panel neu auf (Scrollstand weg, Bild springt). Jetzt nur noch die Struktur; die Texte sind gebunden.
 	const AMilPlayerController* PC = PlayerController.Get();
-	FString Result = PC ? FString::Printf(TEXT("%d|%d|%s|%s|%d|"), PC->IsFireSupportSmoke() ? 1 : 0, PC->GetFireSupportRounds(),
-		*PC->GetArmedCommand().ToString(), *PC->GetArmedText(), PC->GetArmedAirMission()) : FString();
+	FString Result = PC ? FString::Printf(TEXT("%d|%d|%s|%d|%d|%d|"), PC->IsFireSupportSmoke() ? 1 : 0, PC->GetFireSupportRounds(),
+		*PC->GetArmedCommand().ToString(), PC->GetArmedAirMission(), PC->GetChosenFireUnit().IsValid() ? 1 : 0,
+		PC->GetChosenFireVehicle().IsValid() ? 1 : 0) : FString();
 	for (const FWeaponRow& Row : Weapons)
 	{
-		Result += Row.Name + Row.State + (Row.bChosen ? TEXT("*") : TEXT("")) + TEXT("|");
+		Result += FString::Printf(TEXT("%u/%u%s%s%s|"), Row.Unit.Value, Row.Vehicle.Value, Row.bChosen ? TEXT("*") : TEXT(""),
+			Row.bActive ? TEXT("a") : TEXT(""), Row.bReady ? TEXT("r") : TEXT(""));
 	}
-	Result += FString::Printf(TEXT("%d|%s|"), HiddenWeapons, *AirHeader);
+	Result += FString::Printf(TEXT("%d|%d|"), HiddenWeapons > 0 ? 1 : 0, bAirAvailable ? 1 : 0);
 	for (const FAirRow& Row : AirMissions)
 	{
-		Result += Row.Text + TEXT("|");
+		Result += FString::Printf(TEXT("%d%s|"), Row.MissionId, Row.bCanRetarget ? TEXT("+") : TEXT(""));
 	}
-	return Result + Report;
+	return Result + (Report.IsEmpty() ? TEXT("") : TEXT("m"));
 }
 
 void SMilFireSupportPanel::Rebuild()
@@ -258,7 +263,8 @@ void SMilFireSupportPanel::Rebuild()
 	{
 		Content->AddSlot().AutoHeight().Padding(0, 6, 0, 0)
 		[
-			SNew(STextBlock).Text(FText::FromString(FString::Printf(TEXT("Letzte Meldung: %s"), *Report))).ColorAndOpacity(FsLabelColor).AutoWrapText(true)
+			SNew(STextBlock).Text_Lambda([this]() { return FText::FromString(FString::Printf(TEXT("Letzte Meldung: %s"), *Report)); })
+			.ColorAndOpacity(FsLabelColor).AutoWrapText(true)
 		];
 	}
 }
@@ -355,13 +361,17 @@ void SMilFireSupportPanel::AddWeaponRows()
 	Content->AddSlot().AutoHeight().Padding(0, 4, 0, 2)
 	[
 		SNew(STextBlock)
-		.Text(FText::FromString(Weapons.IsEmpty() ? FString(TEXT("Keine Steilfeuerwaffen auf der eigenen Seite."))
-			: FString::Printf(TEXT("Waffen (%d) - Klick waehlt die Waffe, erneuter Klick wieder automatisch:"), Weapons.Num() + HiddenWeapons)))
+		.Text_Lambda([this]()
+		{
+			return FText::FromString(Weapons.IsEmpty() ? FString(TEXT("Keine Steilfeuerwaffen auf der eigenen Seite."))
+				: FString::Printf(TEXT("Waffen (%d) - Klick waehlt die Waffe, erneuter Klick wieder automatisch:"), Weapons.Num() + HiddenWeapons));
+		})
 		.ColorAndOpacity(FsTitleColor)
 	];
 	TSharedRef<SVerticalBox> List = SNew(SVerticalBox);
-	for (const FWeaponRow& Row : Weapons)
+	for (int32 RowIndex = 0; RowIndex < Weapons.Num(); ++RowIndex)
 	{
+		const FWeaponRow& Row = Weapons[RowIndex];
 		const FMilUnitId Unit = Row.Unit;
 		const FMilVehicleId Vehicle = Row.Vehicle;
 		const bool bChosen = Row.bChosen;
@@ -381,7 +391,10 @@ void SMilFireSupportPanel::AddWeaponRows()
 				})
 				[
 					SNew(STextBlock)
-					.Text(FText::FromString(Row.Name + TEXT("\n   ") + Row.State))
+					.Text_Lambda([this, RowIndex]()
+					{
+						return Weapons.IsValidIndex(RowIndex) ? FText::FromString(Weapons[RowIndex].Name + TEXT("\n   ") + Weapons[RowIndex].State) : FText::GetEmpty();
+					})
 					.ColorAndOpacity(TextColor)
 					.AutoWrapText(true)
 				]
@@ -408,7 +421,8 @@ void SMilFireSupportPanel::AddWeaponRows()
 	{
 		List->AddSlot().AutoHeight()
 		[
-			SNew(STextBlock).Text(FText::FromString(FString::Printf(TEXT("... und %d weitere"), HiddenWeapons))).ColorAndOpacity(FsLabelColor)
+			SNew(STextBlock).Text_Lambda([this]() { return FText::FromString(FString::Printf(TEXT("... und %d weitere"), HiddenWeapons)); })
+			.ColorAndOpacity(FsLabelColor)
 		];
 	}
 	Content->AddSlot().AutoHeight()
@@ -430,7 +444,8 @@ void SMilFireSupportPanel::AddAirRows()
 	AMilPlayerController* PC = PlayerController.Get();
 	Content->AddSlot().AutoHeight().Padding(0, 6, 0, 2)
 	[
-		SNew(STextBlock).Text(FText::FromString(FString::Printf(TEXT("Luftunterstuetzung: %s"), *AirHeader))).ColorAndOpacity(FsTitleColor).AutoWrapText(true)
+		SNew(STextBlock).Text_Lambda([this]() { return FText::FromString(FString::Printf(TEXT("Luftunterstuetzung: %s"), *AirHeader)); })
+		.ColorAndOpacity(FsTitleColor).AutoWrapText(true)
 	];
 	const bool bArmedNew = PC->GetArmedCommand() == MilSimTags::Command_AirStrike && PC->GetArmedAirMission() == INDEX_NONE;
 	if (bAirAvailable)
@@ -459,14 +474,18 @@ void SMilFireSupportPanel::AddAirRows()
 		];
 		Content->AddSlot().AutoHeight()[Row];
 	}
-	for (const FAirRow& Mission : AirMissions)
+	for (int32 MissionIndex = 0; MissionIndex < AirMissions.Num(); ++MissionIndex)
 	{
+		const FAirRow& Mission = AirMissions[MissionIndex];
 		const int32 Id = Mission.MissionId;
 		const bool bArmed = PC->GetArmedCommand() == MilSimTags::Command_AirStrike && PC->GetArmedAirMission() == Id;
 		TSharedRef<SHorizontalBox> Line = SNew(SHorizontalBox)
 			+ SHorizontalBox::Slot().FillWidth(1.f).VAlign(VAlign_Center)
 			[
-				SNew(STextBlock).Text(FText::FromString(Mission.Text)).ColorAndOpacity(FLinearColor::White)
+				SNew(STextBlock).Text_Lambda([this, MissionIndex]()
+				{
+					return AirMissions.IsValidIndex(MissionIndex) ? FText::FromString(AirMissions[MissionIndex].Text) : FText::GetEmpty();
+				}).ColorAndOpacity(FLinearColor::White)
 			];
 		if (Mission.bCanRetarget)
 		{

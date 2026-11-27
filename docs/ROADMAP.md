@@ -528,3 +528,14 @@ Die vollständige Vorgabe samt Einordnung des heutigen Standes steht in `docs/VI
 Grundsätze (dauerhafte IDs über alle Ebenen, ein Zustand in mehreren Auflösungen, datengetrieben ohne Sonderwerte im
 Kerncode, See/Luft außerhalb des Gefechtsraums aggregiert, gekennzeichnete Platzhalter) gelten **ab sofort** für
 jede Änderung.
+
+## Kapitel ZG Zerstörung und Gelände (Benutzer 2026-11-27)
+
+`docs/CONCEPT_DESTRUCTION_TERRAIN.md`, ZG-M1 bis ZG-M8:
+- Einsturz mit Physik (nur Bild).
+- Krater: große als Mulde mit Deckung, kleine als Bild.
+- Fahrzeugspuren.
+- Wiese und Felder aus Blender.
+- Straßen.
+
+**Vorgemerkt (Benutzer 2026-11-27):** Kartengröße später nochmals erhöhen.

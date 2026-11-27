@@ -76,6 +76,16 @@ public:
 	void SetGapBlocked(bool bBlocked);
 	// Gebaeude (H-M4): Truemmerhaufen - keine Waende mehr (Sicht frei), Navmesh fuer Fahrzeuge gesperrt, Infanterie passiert
 	void SetRubble();
+	// Kapitel ZG (ZG-M1): Einsturz mit Physik (nur Bild) - die Bauteile oberhalb von MinFloor (0 = alle) fallen als
+	// Stuecke (UMilDebrisSubsystem). Liefert die Zahl der Stuecke.
+	int32 CollapseParts(int32 MinFloor);
+	// ZG-M2: Brueckendeck zerfaellt in Felder (je etwa DeckSegmentCm), die Mittelfelder fallen, die Auflager an den
+	// Ufern (BearingCm) bleiben; Spritzwasser. Nur Bild. Liefert die Zahl der Stuecke.
+	int32 CollapseBridgeDeck();
+	static constexpr float DeckSegmentCm = 600.f;
+	static constexpr float BearingCm = 400.f;
+	// Ort des letzten schweren Treffers: die Stuecke fallen von ihm weg (vom Pioniersystem gesetzt)
+	void SetCollapseFrom(const FVector& Location) { CollapseFrom = Location; bHasCollapseFrom = true; }
 	// Gebaeude (H-M4): teilweise eingestuerzt - nur noch Floors Geschosse
 	void SetStandingFloors(int32 Floors);
 	// Sichtbarer Schaden (S-M8): 0 heil, 1 beschaedigt (Loecher in den Waenden, Scheiben hin), 2 schwer beschaedigt;
@@ -172,6 +182,10 @@ private:
 	// Netz aufbauen und Grube anmelden; false, wenn es kein Gelaende gibt (dann festes Modell wie bisher)
 	bool ShowSlice();
 	bool bDestroyedShown = false;	// Darstellung "zerstoert" aktiv (Schadensstufen aendern sie nicht mehr)
+	FVector CollapseFrom = FVector::ZeroVector;
+	bool bHasCollapseFrom = false;
+	float GroundZ = 0.f;			// Bodenhoehe des Bauwerks (BeginPlay; das Gebaeude sinkt beim Teileinsturz)
+	bool bGroundKnown = false;
 	// Modell zur Definition oder nullptr; Suffix: Zustand (z. B. "_Destroyed")
 	UStaticMesh* FindModel(const TCHAR* Suffix = nullptr) const;
 	void HideModel();

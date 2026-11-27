@@ -37,6 +37,16 @@ public:
 	int32 NumRecovered() const { return Recovered; }
 	int32 NumBledOut() const { return BledOut; }
 
+	// Spieltest 2026-11-27 ("schwer verletzte Soldaten sterben nach einer Zeit"): Kampfunfaehige ohne Sanitaetsdienst
+	// (Verwundung aus oder nicht als Verwundeter gefuehrt) sterben nach DownMinSeconds bis DownMinSeconds + DownSpreadSeconds
+	// - je Soldat fest aus seiner Kennung, damit nicht alle zugleich sterben. PLATZHALTER-Werte. Nach dem Laden beginnt
+	// die Frist von vorn.
+	static constexpr float DownMinSeconds = 120.f;
+	static constexpr float DownSpreadSeconds = 120.f;
+	static float DownLimitSeconds(FMilUnitId Unit);
+	int32 NumDiedOfWounds() const { return DiedOfWounds; }
+	float GetDownSeconds(FMilUnitId Unit) const { return DownSeconds.FindRef(Unit); }
+
 private:
 	struct FCasualty
 	{
@@ -50,6 +60,10 @@ private:
 	void Evaluate();
 	void FollowVehicles();
 	TMap<FMilUnitId, FCasualty> Casualties;
+	TMap<FMilUnitId, float> DownSeconds;	// Kampfunfaehige ohne Sanitaetsdienst: Sekunden seit dem Ausfall
+	float DownAccumulator = 0.f;
+	int32 DiedOfWounds = 0;
+	void UpdateDown(float Seconds);
 	TMap<FMilUnitId, FMilUnitId> MedicTargets;	// Sanitaeter -> Verwundeter
 	TSet<FMilUnitId> Treating;	// Kapitel AN: wer bei der letzten Auswertung Erste Hilfe geleistet hat (Darstellung)
 	float Accumulator = 0.f;

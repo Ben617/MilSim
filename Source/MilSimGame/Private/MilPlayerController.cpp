@@ -2956,14 +2956,57 @@ void AMilPlayerController::ComputeSelectionStats(FMilSelectionStats& Out) const
 	{
 		return;
 	}
-	const TArray<FMilUnitId>& Units = SelectionComponent->GetSelection().GetUnits();
+	const TArray<FMilUnitId>& Selected = SelectionComponent->GetSelection().GetUnits();
 	const TArray<FMilVehicleId>& Vehicles = SelectionComponent->GetSelectedVehicles();
-	if (Units.IsEmpty() && Vehicles.IsEmpty())
+	if (Selected.IsEmpty() && Vehicles.IsEmpty())
 	{
 		return;
 	}
 	Out.bValid = true;
 	const FMilUnitStore& Store = UnitSys->GetStore();
+	// Spieltest 2026-11-27: Ausgefallene sind nicht mehr waehlbar. Damit Soll und Verluste stimmen, zaehlen die
+	// Ausgefallenen eines Verbands mit, dessen handlungsfaehige Soldaten alle gewaehlt sind.
+	TArray<FMilUnitId> Units = Selected;
+	{
+		const FMilOrganizationModel& Model = Orgs->GetModel();
+		const TSet<FMilUnitId> SelectedSet(Selected);
+		TSet<FMilOrgId> Candidates;
+		for (const FMilUnitId Unit : Selected)
+		{
+			for (FMilOrgId Org = Model.GetOrgOfUnit(Unit); Org.IsValid() && !Candidates.Contains(Org);)
+			{
+				Candidates.Add(Org);
+				const FMilOrgNode* Node = Model.FindOrg(Org);
+				Org = Node ? Node->Parent : FMilOrgId();
+			}
+		}
+		TSet<FMilUnitId> Fallen;
+		for (const FMilOrgId Org : Candidates)
+		{
+			TArray<FMilUnitId> OrgUnits;
+			Model.CollectUnitsRecursive(Org, OrgUnits);
+			bool bAllActing = true;
+			for (const FMilUnitId Unit : OrgUnits)
+			{
+				if (Store.CanAct(Unit) && !SelectedSet.Contains(Unit))
+				{
+					bAllActing = false;
+					break;
+				}
+			}
+			if (bAllActing)
+			{
+				for (const FMilUnitId Unit : OrgUnits)
+				{
+					if (!Store.CanAct(Unit) && !SelectedSet.Contains(Unit))
+					{
+						Fallen.Add(Unit);
+					}
+				}
+			}
+		}
+		Units.Append(Fallen.Array());
+	}
 	const UMilCoverSubsystem* Cover = World->GetSubsystem<UMilCoverSubsystem>();
 	// Die Bruchschwelle steht je Einheitentyp in den Werten der Einheit (FMilUnitStats::Morale)
 

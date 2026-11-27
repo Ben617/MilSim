@@ -3,6 +3,7 @@
 #include "GameFramework/PlayerController.h"
 #include "MilOrganizationSubsystem.h"
 #include "MilSimLog.h"
+#include "MilGameplayTags.h"
 #include "MilSimSettings.h"
 #include "MilBallistics.h"
 #include "MilWeaponCycle.h"
@@ -26,6 +27,7 @@ void UMilSelectionComponent::BeginPlay()
 	if (UnitSubsystem)
 	{
 		UnitSubsystem->OnUnitRemoved.AddUObject(this, &UMilSelectionComponent::HandleUnitRemoved);
+		UnitSubsystem->OnUnitConditionChanged.AddUObject(this, &UMilSelectionComponent::HandleUnitConditionChanged);
 	}
 	VehicleSubsystem = GetWorld()->GetSubsystem<UMilVehicleSubsystem>();
 	if (VehicleSubsystem)
@@ -39,6 +41,7 @@ void UMilSelectionComponent::EndPlay(const EEndPlayReason::Type EndPlayReason)
 	if (UnitSubsystem)
 	{
 		UnitSubsystem->OnUnitRemoved.RemoveAll(this);
+		UnitSubsystem->OnUnitConditionChanged.RemoveAll(this);
 	}
 	if (VehicleSubsystem)
 	{
@@ -52,6 +55,12 @@ void UMilSelectionComponent::SelectAtScreenPosition(const FVector2D& ScreenPosit
 	float UnitDistance = TNumericLimits<float>::Max();
 	float VehicleDistance = TNumericLimits<float>::Max();
 	FMilUnitId Hit = TraceUnitAt(ScreenPosition, &UnitDistance);
+	// Spieltest 2026-11-27: Kampfunfaehige und Tote sind nicht auswaehlbar
+	if (Hit.IsValid() && UnitSubsystem && !UnitSubsystem->GetStore().CanAct(Hit))
+	{
+		Hit = FMilUnitId();
+		UnitDistance = TNumericLimits<float>::Max();
+	}
 	const FMilVehicleId VehicleHit = TraceVehicleAt(ScreenPosition, &VehicleDistance);
 	if (VehicleHit.IsValid() && (!Hit.IsValid() || VehicleDistance < UnitDistance))
 	{
@@ -67,7 +76,7 @@ void UMilSelectionComponent::SelectAtScreenPosition(const FVector2D& ScreenPosit
 	if (!Hit.IsValid())
 	{
 		TArray<FMilScreenCandidate> Candidates;
-		GatherScreenCandidates(Candidates, false);
+		GatherScreenCandidates(Candidates, false, true);
 		Hit = MilSim::Selection::FindNearest(Candidates, ScreenPosition, ClickTolerancePixels);
 	}
 
@@ -481,6 +490,15 @@ void UMilSelectionComponent::HandleUnitRemoved(FMilUnitId Unit)
 {
 	ControlGroups.RemoveUnit(Unit);
 	NotifyIfChanged(Selection.Remove(Unit));
+}
+
+void UMilSelectionComponent::HandleUnitConditionChanged(FMilUnitId Unit, const FGameplayTag& Before, const FGameplayTag& After)
+{
+	if (After == MilSimTags::Condition_Incapacitated || After == MilSimTags::Condition_Dead)
+	{
+		ControlGroups.RemoveUnit(Unit);
+		NotifyIfChanged(Selection.Remove(Unit));
+	}
 }
 
 void UMilSelectionComponent::NotifyIfChanged(bool bChanged)

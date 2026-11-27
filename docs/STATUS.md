@@ -525,6 +525,16 @@ zusammengefasst. Build grün, 506/506 Tests grün. Als Nächstes: Gefechtsschnit
 - **Mech wieder im Budget (2026-11-27):** 8,72 / 9,37 ms (≤ 10,5), keine Budgetentscheidung nötig
   (`docs/PERFORMANCE.md`).
 - **Oberfläche im Gefecht (D):** vom Benutzer am 2026-11-27 auf später gestellt.
+- **Spieltest-Nacharbeit (2026-11-27):**
+  - **Panel J flackert nicht mehr:** Es wird nur bei veränderter Zeilenstruktur neu aufgebaut, die Texte sind gebunden.
+  - **Schwer Verletzte sterben:** Kampfunfähige ohne Sanitätsdienst sterben nach 2 bis 4 Minuten (je Soldat fest).
+  - **Nicht mehr wählbar:** Kampfunfähige und Tote lassen sich nicht wählen und fallen aus Auswahl und Gruppen;
+    das Einheitenpanel zählt die Ausgefallenen eines gewählten Verbands weiter mit.
+- **Kapitel ZG Zerstörung und Gelände (`docs/CONCEPT_DESTRUCTION_TERRAIN.md`):**
+  - ZG-M1: Einsturz der Häuser mit Physik (nur Bild).
+  - ZG-M2: Brückenfelder fallen.
+  - Weiter: Krater, Fahrzeugspuren, Wiese, Felder, Straßen.
+  - Vorgemerkt: Kartengröße erhöhen.
 - **Gefechtsschnittstelle GS-M3 bis GS-M6 (2026-11-27, `docs/CONCEPT_BATTLE_INTERFACE.md` §14):** auf Wunsch des Benutzers
   hier ohne Zusammenführung gebaut. Neues `UMilBattleSubsystem`:
   - Ist-Stärke nach Personal, Systemen und Kraftstoff, dazu Moral, Erfahrung, Ausbildung und Bereitschaft.

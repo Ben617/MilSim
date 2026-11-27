@@ -87,6 +87,8 @@ private:
 	// Der gezielte Klick auf einen einzelnen Gefallenen bleibt moeglich (Ansehen).
 	void GatherScreenCandidates(TArray<FMilScreenCandidate>& OutCandidates, bool bOwnFactionOnly, bool bActingOnly = false) const;
 	void HandleUnitRemoved(FMilUnitId Unit);
+	// Spieltest 2026-11-27: Kampfunfaehige und Tote fallen aus Auswahl und Gruppen
+	void HandleUnitConditionChanged(FMilUnitId Unit, const FGameplayTag& Before, const FGameplayTag& After);
 	void HandleVehicleRemoved(FMilVehicleId Vehicle);
 	// Fahrzeugauswahl nach Modus aendern; true, wenn sich etwas geaendert hat
 	bool ApplyVehicles(TConstArrayView<FMilVehicleId> Vehicles, EMilSelectionMode Mode);

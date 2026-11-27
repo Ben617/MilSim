@@ -50,8 +50,66 @@ void UMilMedicalSubsystem::AddCasualty(FMilUnitId Unit)
 	}
 }
 
+float UMilMedicalSubsystem::DownLimitSeconds(FMilUnitId Unit)
+{
+	// reproduzierbar je Soldat: Streuung aus der Kennung
+	const uint32 Hash = ::GetTypeHash(Unit.Value * 2654435761u);
+	return DownMinSeconds + DownSpreadSeconds * static_cast<float>(Hash % 1000u) / 1000.f;
+}
+
+void UMilMedicalSubsystem::UpdateDown(float Seconds)
+{
+	UMilUnitSubsystem* Units = GetWorld()->GetSubsystem<UMilUnitSubsystem>();
+	if (!Units)
+	{
+		return;
+	}
+	const FMilUnitStore& Store = Units->GetStore();
+	TArray<FMilUnitId> Dying;
+	for (int32 i = 0; i < Store.Num(); ++i)
+	{
+		const FMilUnitId Id = Store.GetIdentities()[i].Id;
+		if (Store.GetHealth()[i].Condition != MilSimTags::Condition_Incapacitated || Casualties.Contains(Id))
+		{
+			continue;
+		}
+		float& Down = DownSeconds.FindOrAdd(Id);
+		Down += Seconds;
+		if (Down >= DownLimitSeconds(Id))
+		{
+			Dying.Add(Id);
+		}
+	}
+	// wer nicht mehr kampfunfaehig ist (tot, geheilt, entfernt), faellt aus der Liste
+	for (auto It = DownSeconds.CreateIterator(); It; ++It)
+	{
+		const FMilUnitHealth* Health = Store.FindHealth(It.Key());
+		if (!Health || Health->Condition != MilSimTags::Condition_Incapacitated)
+		{
+			It.RemoveCurrent();
+		}
+	}
+	for (const FMilUnitId Id : Dying)
+	{
+		if (const FMilUnitHealth* Health = Store.FindHealth(Id))
+		{
+			Units->ApplyDamage(Id, Health->MaxHealth * 10.f);
+			UE_LOG(LogMilSim, Log, TEXT("Einheit %s: an der Verwundung gestorben (%.0f s kampfunfaehig)"), *Id.ToString(), DownSeconds.FindRef(Id));
+			DownSeconds.Remove(Id);
+			++DiedOfWounds;
+		}
+	}
+}
+
 void UMilMedicalSubsystem::SimulateStep(float StepSeconds)
 {
+	DownAccumulator += StepSeconds;
+	if (DownAccumulator >= 1.f)
+	{
+		const float Seconds = DownAccumulator;
+		DownAccumulator = 0.f;
+		UpdateDown(Seconds);
+	}
 	if (Casualties.IsEmpty())
 	{
 		return;

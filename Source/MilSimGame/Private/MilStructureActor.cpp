@@ -1,4 +1,5 @@
 #include "MilStructureActor.h"
+#include "MilDebrisSubsystem.h"
 #include "MilTerrainActor.h"
 #include "Components/StaticMeshComponent.h"
 #include "Components/BoxComponent.h"
@@ -566,6 +567,11 @@ void AMilStructureActor::ClearParts()
 
 void AMilStructureActor::SetDestroyedVisual()
 {
+	// ZG-M2: Brueckenfelder fallen (nur Bild), bevor das Modell der eingestuerzten Bruecke erscheint
+	if (!bDestroyedShown && Definition && Definition->BridgeLoadTons > 0.f && !Definition->bFord)
+	{
+		CollapseBridgeDeck();
+	}
 	bDestroyedShown = true;
 	// Kapitel BR: eigenes Modell fuer den zerstoerten Zustand (eingestuerzte Bruecke)
 	if (UStaticMesh* Broken = Definition ? FindModel(TEXT("_Destroyed")) : nullptr)
@@ -580,6 +586,7 @@ void AMilStructureActor::SetDestroyedVisual()
 		return;
 	}
 	HideModel();
+	CollapseParts(0);	// ZG-M1: die Bauteile fallen als Stuecke (nur Bild), bevor sie verschwinden
 	ClearParts();
 	Mesh->SetVisibility(true, false);
 	if (Definition)
@@ -640,9 +647,94 @@ void AMilStructureActor::SetVisualProgress(float Progress)
 	UpdateMesh();
 }
 
+int32 AMilStructureActor::CollapseParts(int32 MinFloor)
+{
+	UMilDebrisSubsystem* Debris = GetWorld() ? GetWorld()->GetSubsystem<UMilDebrisSubsystem>() : nullptr;
+	if (!Debris || !Definition || !bHasParts)
+	{
+		return 0;
+	}
+	const float Ground = bGroundKnown ? GroundZ : GetActorLocation().Z - FMath::Max(Definition->GetTotalHeight(), 10.f) * 0.5f;
+	const float MinZ = Ground + FMath::Max(MinFloor, 0) * Definition->FloorHeight;
+	TArray<UMilDebrisSubsystem::FPiece> Pieces;
+	for (const TObjectPtr<UInstancedStaticMeshComponent>& Set : PartSets)
+	{
+		if (!Set || Set->GetInstanceCount() == 0)
+		{
+			continue;
+		}
+		for (int32 i = 0; i < Set->GetInstanceCount(); ++i)
+		{
+			FTransform World;
+			Set->GetInstanceTransform(i, World, true);
+			if (MinFloor > 0 && World.GetLocation().Z < MinZ)
+			{
+				continue;
+			}
+			Pieces.Add({ Set->GetStaticMesh(), Set->GetMaterial(0), World });
+		}
+	}
+	const FVector Center = GetActorLocation();
+	// ohne bekannten Treffer: von einer Seite (fest je Bauwerk, damit es nicht immer gleich aussieht)
+	const FVector From = bHasCollapseFrom ? CollapseFrom
+		: Center + FRotator(0.f, static_cast<float>(GetTypeHash(GetFName()) % 360u), 0.f).Vector() * 1000.f;
+	return Debris->Collapse(Pieces, Center, From, MinFloor > 0 ? Ground : Ground, Definition->HalfExtent, GetActorRotation().Yaw);
+}
+
+int32 AMilStructureActor::CollapseBridgeDeck()
+{
+	UWorld* World = GetWorld();
+	UMilDebrisSubsystem* Debris = World ? World->GetSubsystem<UMilDebrisSubsystem>() : nullptr;
+	if (!Debris || !Definition || Definition->BridgeLoadTons <= 0.f || Definition->bFord)
+	{
+		return 0;
+	}
+	const float Deck = bGroundKnown ? GroundZ : GetActorLocation().Z - FMath::Max(Definition->GetTotalHeight(), 10.f) * 0.5f;
+	const FVector2D Half = Definition->HalfExtent;
+	const float Span = FMath::Max(Half.X * 2.f - BearingCm * 2.f, 100.f);
+	const int32 Segments = FMath::Clamp(FMath::CeilToInt(Span / DeckSegmentCm), 1, 24);
+	const float Length = Span / Segments;
+	const FRotator Rotation(0.f, GetActorRotation().Yaw, 0.f);
+	UStaticMesh* Cube = Mesh ? Mesh->GetStaticMesh() : nullptr;
+	UMaterialInterface* Material = bModelShown && Model && Model->GetMaterial(0) ? Model->GetMaterial(0) : (Mesh ? Mesh->GetMaterial(0) : nullptr);
+	TArray<UMilDebrisSubsystem::FPiece> Pieces;
+	for (int32 k = 0; k < Segments; ++k)
+	{
+		const float X = -Span * 0.5f + Length * (k + 0.5f);
+		const FVector At = GetActorLocation() * FVector(1.f, 1.f, 0.f) + Rotation.RotateVector(FVector(X, 0.f, 0.f)) + FVector(0.f, 0.f, Deck - 40.f);
+		// Fahrbahnplatte und zwei Gelaender je Feld
+		Pieces.Add({ Cube, Material, FTransform(Rotation, At, FVector(Length / 100.f * 0.96f, Half.Y * 2.f / 100.f, 0.7f)) });
+		for (const float Side : { -1.f, 1.f })
+		{
+			Pieces.Add({ Cube, Material, FTransform(Rotation, At + Rotation.RotateVector(FVector(0.f, Side * (Half.Y - 15.f), 75.f)),
+				FVector(Length / 100.f * 0.96f, 0.2f, 0.8f)) });
+		}
+	}
+	// Grund unter der Bruecke: Flussbett aus dem Hoehenfeld, sonst 8 m unter der Fahrbahn
+	const UMilWorldSubsystem* Heights = World->GetSubsystem<UMilWorldSubsystem>();
+	const float Bed = Heights && Heights->HasRelief() ? FMath::Min(Heights->GetHeightAt(GetActorLocation(), Deck - 800.f), Deck - 200.f) : Deck - 800.f;
+	const FVector Center(GetActorLocation().X, GetActorLocation().Y, Bed);
+	const int32 Count = Debris->Collapse(Pieces, Center, bHasCollapseFrom ? CollapseFrom : Center + FVector(0.f, 0.f, 1000.f), Bed,
+		FVector2D(Half.X, Half.Y + 600.f), Rotation.Yaw);
+	if (UMilFxSubsystem* Fx = World->GetSubsystem<UMilFxSubsystem>())
+	{
+		for (int32 k = 0; k < Segments; k += 2)
+		{
+			const float X = -Span * 0.5f + Length * (k + 0.5f);
+			Fx->Play(TEXT("Explosion.Water"), FVector(Center.X, Center.Y, Bed + 100.f) + Rotation.RotateVector(FVector(X, 0.f, 0.f)), FVector::UpVector, 1.2f);
+		}
+	}
+	return Count;
+}
+
 void AMilStructureActor::BeginPlay()
 {
 	Super::BeginPlay();
+	if (Definition)
+	{
+		GroundZ = GetActorLocation().Z - FMath::Max(Definition->GetTotalHeight(), 10.f) * 0.5f;
+		bGroundKnown = true;
+	}
 	UpdateMesh();
 	if (UMilEngineeringSubsystem* Engineering = GetWorld()->GetSubsystem<UMilEngineeringSubsystem>(); Engineering && Definition)
 	{
@@ -658,10 +750,12 @@ void AMilStructureActor::SetRubble()
 		return;
 	}
 	HideModel();
+	CollapseParts(0);	// ZG-M1: die Bauteile fallen als Stuecke (nur Bild)
 	ClearParts();	// Truemmerhaufen: keine Waende mehr
 	Mesh->SetVisibility(true, false);
 	Mesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-	Mesh->SetRelativeScale3D(FVector(Definition->HalfExtent.X * 2.2f / 100.f, Definition->HalfExtent.Y * 2.2f / 100.f, 1.2f));
+	// ZG-M1: flacher Schuttsockel unter den Stuecken statt des hohen Quaders
+	Mesh->SetRelativeScale3D(FVector(Definition->HalfExtent.X * 2.1f / 100.f, Definition->HalfExtent.Y * 2.1f / 100.f, 0.6f));
 	Mesh->SetVectorParameterValueOnMaterials(TEXT("Color"), FVector(0.25f, 0.22f, 0.2f));
 	Openings->ClearInstances();
 	NavBox->bDynamicObstacle = true;
@@ -708,6 +802,11 @@ void AMilStructureActor::SetStandingFloors(int32 Floors)
 	if (!Definition || Definition->Floors <= 0)
 	{
 		return;
+	}
+	// ZG-M1: Was oberhalb der stehenden Geschosse war, faellt (nur Bild)
+	if (bHasParts && !bDestroyedShown)
+	{
+		CollapseParts(FMath::Clamp(Floors, 1, Definition->Floors));
 	}
 	// Wuerfel auf die stehenden Geschosse kuerzen (Mittelpunkt sinkt mit), Marken oben entfernen
 	const float Full = Definition->GetTotalHeight();

@@ -1,0 +1,85 @@
+# Kapitel ZG – Zerstörung und Gelände (2026-11-27)
+
+## Wünsche des Benutzers (2026-11-27)
+
+> „die karte soll zerstört werden können (einsturz von brücken / häusern), einschläge von großen granaten
+> hinterlassen spuren, fzg hinterlassen spuren. ich will realistische wiese und felder für den anfang. danach
+> verbessere die ansicht der straße"
+
+> „zudem will ich die Kartengröße später nochmal erhöhen"
+
+Vorgemerkt, nicht Teil dieses Kapitels: **Kartengröße erhöhen** (heute bis 20 × 40 km, `L_World_Brigade`).
+
+## Entscheidungen (Benutzer 2026-11-27)
+
+| Frage | Entscheidung |
+|---|---|
+| Einsturz | **Physik:** Die Bauteile fallen als Physikkörper (Chaos) |
+| Krater | **Große Einschläge als Mulde, kleine nur als Bild** |
+| Wiese und Felder | **Selbst in Blender** erzeugt (Gras, Feldfrüchte), Material aus Rauschmustern |
+| Dauer der Spuren | **Ganzes Gefecht mit Obergrenze**, die ältesten verschwinden zuerst; im Spielstand |
+
+## Ausgangslage (geprüft)
+
+- **Häuser:**
+  - Schadensstufen 0 bis 3 mit stehenden Geschossen, Einsturzschaden für Soldaten darin, Brand, Durchbrüche.
+  - Trümmer (`AMilStructureActor::SetRubble`) sperren Fahrzeuge; Infanterie passiert.
+  - Bild: Bei Stufe 3 springt das Haus auf einen flachen braunen Quader.
+- **Brücken:**
+  - Beschuss und Sprengung zerstören sie (`DestroyStructure` → `SetGapBlocked`); wer darauf steht, stürzt ab
+    (`CollapseBridge`).
+  - Bild: ein „_Destroyed“-Modell, falls vorhanden, sonst ein flacher Quader.
+- **Einschläge:** Staub und Rauch (`UMilFxSubsystem`), keine bleibende Spur.
+- **Fahrzeuge:** keine Spuren.
+- **Gelände:** Prozedurales Netz je Kachel mit Eckpunktfarbe nach Untergrund (`M_MilTerrain`). Vegetation aus der
+  Landnutzung als Instanzen nur auf nahen Kacheln (`UMilVegetationComponent`): Bäume, Büsche, Hecken. Weder Gras
+  noch Feldfrüchte.
+- **Straßen:** flache Bänder mit einer Farbe (`AMilRoadActor`).
+
+## Grundsatz: Bild und Simulation getrennt
+
+**Die Physik betrifft nur das Bild.** Das Gefecht kennt weiter nur die festen Zustände: Schadensstufe, Trümmer,
+gesperrte Lücke, Krater als Deckung. Fallende Bauteile treffen niemanden und sperren nichts. Sonst wären Gefechte
+nicht mehr reproduzierbar: Physik rechnet auf jedem Rechner leicht anders, und Spielstände ließen sich nicht
+verlässlich laden.
+
+## Meilensteine
+
+| Nr. | Inhalt | Prüfung |
+|---|---|---|
+| **ZG-M1** Einsturz Häuser | Bei Stufe 3 werden die Bauteile des Hauses (Wände, Decken, Dach) einzeln zu Physikkörpern, mit Anstoß vom Einschlag weg. Staubwolke. Nach dem Liegen frieren sie ein und bleiben als Trümmer, darunter ein Trümmerberg im Werkstoff des Hauses statt des Quaders. Teileinsturz: Bei Stufe 2 fällt das oberste Geschoss. Obergrenze gleichzeitig fallender Teile (PLATZHALTER 600); darüber sinken die Teile ohne Physik ab | Test: Zerstören erzeugt Teile, die einfrieren; Obergrenze hält; Gefecht bitgleich. Sichttest |
+| **ZG-M2** Einsturz Brücken | Das Brückendeck zerfällt in Felder, die brechen und fallen, mit Spritzwasser. Prüfen, ob schwere Waffen (Artillerie, Bomben) Brücken zerstören können, sonst die Werte anpassen | Test: Brücke unter Artilleriefeuer stürzt ein; Lücke gesperrt. Sichttest |
+| **ZG-M3** Krater | Ab einem Kaliber bzw. einer Sprengwirkung (PLATZHALTER: Sprengradius ≥ 8 m, also ab 105 mm): Mulde mit aufgeworfenem Rand und Brandfleck. Sie gibt Deckung und bremst Fahrzeuge (Untergrund „Krater“). Kleinere Einschläge hinterlassen nur einen Fleck. Das Höhenfeld bleibt unverändert, Sichtlinien also auch. Obergrenze 2 000 Mulden und 6 000 Flecken, im Spielstand | Test: Einschlag erzeugt Mulde mit Deckung; Obergrenze; Speichern/Laden. Sichttest |
+| **ZG-M4** Fahrzeugspuren | Ketten- und Reifenspuren nach Untergrund: Erde, Wiese und Schnee deutlich, Schotter schwach, Asphalt keine. Ein Spurstück je 2 m Fahrt als Instanz, flach aufs Gelände gelegt. Obergrenze 20 000, im Spielstand | Test: Fahrt erzeugt Spuren nach Untergrund; Obergrenze; Kosten im Lastfall Mech. Sichttest |
+| **ZG-M5** Wiese | Geländematerial mit Rauschmustern in zwei Maßstäben, Farbschwankung und Ernteflecken. Grasbüschel (Blender, drei Arten) als Instanzen auf nahen Kacheln mit Wind, ausgedünnt mit der Entfernung, nach Grafikstufe | Grafik-Lastfall; Sichttest |
+| **ZG-M6** Felder | Je Parzelle eine Nutzung: gepflügt, Weizen, Mais, Raps, Stoppel, Grünland. Furchen in Feldrichtung im Material, Feldfrüchte (Blender) als Instanzen in Reihen. Nur Bild: Die Simulation liest weiter den Untergrund | Grafik-Lastfall; Sichttest |
+| **ZG-M7** Straßen | Asphalt mit Fahrbahnmarkierung und Bankett, Landstraße, Schotterweg mit Spurrillen und Grasnarbe in der Mitte, saubere Kreuzungen und Brückenanschlüsse | Sichttest |
+| **ZG-M8** Abschluss | Alle Lastfälle der Simulation und Grafik-Lastfall, Doku | Lastfälle im Budget |
+
+## Risiken
+
+- **Physik bei vielen Einstürzen:** Ein Artillerieschlag auf einen Ort kann viele Häuser zugleich einstürzen
+  lassen. Dagegen helfen die Obergrenze und das Einfrieren, gemessen im Grafik-Lastfall.
+- **Blender-Gras und Feldfrüchte:** Die Wirkung hängt stark an Dichte und Wind. Der Sichttest entscheidet.
+- **Abziehbilder auf dem Gelände:** Deferred Decals auf dem prozeduralen Netz kosten je Bild. Deshalb sind Spuren
+  flache Instanzen und keine Decals.
+
+## Umsetzung
+
+- **ZG-M1 (2026-11-27):**
+  - `UMilDebrisSubsystem` (neu): Bauteile in Stücke bis 1,6 m (`SplitPart`, höchstens sechs je Teil),
+    höchstens 260 Stücke je Einsturz.
+  - Die Stücke sind Physikkörper mit Anstoß vom Einschlag weg (`AMilStructureActor::SetCollapseFrom` aus
+    `ApplyExplosion`). Sie frieren nach dem Liegen bzw. nach 8 s ein.
+  - Budget: 600 fallende Stücke, 8 000 Stücke insgesamt; die ältesten Einstürze verschwinden zuerst.
+  - Die Stücke antworten auf keinen Abfragekanal und kollidieren nur mit einer unsichtbaren Bodenplatte je
+    Einsturz (PhysicsBody).
+  - Teileinsturz (`SetStandingFloors`) lässt die oberen Geschosse fallen, der Volleinsturz (`SetDestroyedVisual`)
+    alles. Der Schuttsockel ist 60 cm hoch statt 1,2 m.
+  - Tests: `MilSim.Game.Destruction.Split`, `MilSim.Game.Integration.Collapse`. Fight bitgleich.
+  - **Nicht gespeichert:** Nach dem Laden liegen Häuser wieder als Schuttsockel ohne Stücke da.
+- **ZG-M2 (2026-11-27):**
+  - `AMilStructureActor::CollapseBridgeDeck`: Das Deck zerfällt in Felder von etwa 6 m mit Fahrbahn und Geländern.
+    Die Auflager (je 4 m) bleiben, die Felder fallen bis zum Flussbett. Dazu Spritzwasser.
+  - 155 mm zerstört die 24-m-Brücke nach 17 Treffern (Werte unverändert).
+  - Test `MilSim.Game.Integration.BridgeCollapse`.
