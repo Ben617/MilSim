@@ -194,6 +194,7 @@ private:
 	FMilStrategicLogisticsPackage LogisticsPackage;
 	FMilStrategicUnitValuesPackage UnitValuesPackage;
 	FMilStrategicOperationsPackage OperationsPackage;
+	FMilFreePlayScenarioPackage FreePlayPackage;
 	FMilWorldMapSession Session;
 	TSharedPtr<SMilWorldMapView> MapView;
 	TSharedPtr<class SEditableTextBox> SearchBox;
@@ -207,6 +208,8 @@ private:
 	bool bLogisticsPackageLoaded = false;
 	bool bUnitValuesPackageLoaded = false;
 	bool bOperationsPackageLoaded = false;
+	bool bFreePlayPackageLoaded = false;
+	FMilFreePlayNewGameSelection NewGameSelection;
 	FName ActiveUnitValueOverlay;
 	FString Status;
 
@@ -222,6 +225,11 @@ private:
 	void ValidateSession();
 	void IssueVerticalSliceOrders();
 	void CycleActor();
+	void CycleNewGameScenario();
+	void CycleNewGameActor();
+	void CycleNewGameDifficulty();
+	void StartNewFreePlay();
+	FString NewGameSelectionText() const;
 	void SelectParentFormation();
 	void SelectFirstChildFormation();
 	void RunTechnicalController();

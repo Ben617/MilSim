@@ -232,3 +232,12 @@ späteren serverautoritativen Multiplayer ermöglichen und welche Systeme dafür
   und Anfangsbaselines stammen aus dem validierten Request und sind keine vom Client veränderbaren Werte.
 - Reduzierter Bestand wird vor Simulationsbeginn hergestellt. Damit können Replikation und Relevanzfilter keine
   Template-Entitäten offenlegen, die der strategische Verband nicht besitzt.
+
+## WK8-M2 Neues Spiel und Akteurswahl (2026-11-27)
+
+- Im späteren Netzspiel ist die Auswahl eine Client-Anforderung. Nur der Server lädt und validiert die gebundenen
+  Pakete, erzeugt die Session-ID und veröffentlicht den vollständigen Anfangszustand.
+- Der Client darf Szenario, spielbaren Akteur, Schwierigkeit und Seed vorschlagen, aber keine Steuerungsrollen
+  oder Teilzustände einspeisen. Ein fehlgeschlagener Start veröffentlicht keine teilweise initialisierte Session.
+- Lobby- und Sitzplatzbelegung müssen später zusätzlich autorisieren, welcher Benutzer welchen `Human`-Akteur
+  belegt; der WK8-M2-Vertrag hält bereits die dafür stabile Akteurs-ID.

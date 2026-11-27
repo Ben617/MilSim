@@ -495,6 +495,14 @@ WK3-Interaktivitätsbudget überschritt unter dem langen Lauf einmalig 2788 ms, 
 0,009 s. Keine fachlichen Fehler, keine Binärassets geändert. Nächster Schritt: WK8-M2 – Neues Spiel und
 Akteurswahl.
 
+**WK8-M2 abgeschlossen 2026-11-27 – Neues Spiel und Akteurswahl:** Der linke Weltkartenarbeitsbereich bietet
+Szenario-, Spielerakteurs- und Schwierigkeitswahl samt explizitem Start. `StartFreePlaySession` validiert das
+gesamte WK2–WK8-Paket, baut den regionalen Zustand auf einer Arbeitskopie auf und veröffentlicht ihn erst nach
+vollständiger Prüfung. Die gewählte Seite wird `Human`, andere spielbare Seiten `AI`; identische Auswahl und Seed
+erzeugen bytegleiches Session-JSON. Ungültige Akteure verändern die vorhandene Ausgabe nicht. Editor-Build,
+1/1 WK8-Test und 67/67 Weltkartentests sind grün; keine Binärassets geändert. Nächster Schritt: WK8-M3 –
+Strategische Ziele und Siegbedingungen.
+
 **Zusammenführung (2026-11-19):** Branch `zusammenfuehrung` = `korrekturen-ortschaft-wasser` + `weltkarte` (bis
 WK7-M8). Konflikte nur in `MilSimGame.Build.cs`, `MilSimTests.Build.cs` (Modullisten vereinigt), `ARCHITECTURE.md`,
 `PERFORMANCE.md` (beide Abschnitte behalten); doppelter Abschnitt `ProjectPackagingSettings` in `DefaultGame.ini`

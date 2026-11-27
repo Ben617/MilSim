@@ -576,3 +576,12 @@ Grund und Hinweise für spätere Merges mit Claude oder anderen Branches.
 - **Merge-Hinweis:** `MilStrategicFreePlay`, das neue Sessionfeld samt 16→17-Migration und
   `WK8_CentralEuropeFreePlay.json` gemeinsam übernehmen. Keine Dateien aus `Saved`, keine `.uasset`- und keine
   `.umap`-Datei auswählen.
+
+## 2026-11-27 – WK8-M2, Branch `weltkarte`
+
+- **Binärdateien verändert:** keine.
+- **Warum:** Auswahlvertrag, atomarer Session-Builder, Slate-Bedienfluss, Automationstest und Dokumentation sind
+  ausschließlich C++- und Markdown-Änderungen.
+- **Merge-Hinweis:** `MilStrategicFreePlay`, `SMilWorldMap` und `MilWorldMapFreePlayTests` gemeinsam übernehmen.
+  Der Startfluss setzt den gewählten Akteur erst nach vollständiger Initialisierung auf `Human`; diese Reihenfolge
+  nicht in UI-Sonderlogik duplizieren. Keine Dateien aus `Saved`, keine `.uasset`- und keine `.umap`-Datei wählen.

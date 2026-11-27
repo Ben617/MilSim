@@ -1833,6 +1833,18 @@ Teile und unbekannter Schlüssel liefern `false`, damit der einfache Platzhalter
   `LegacySandbox`-Standard und erfindet keine Benutzerentscheidung.
 - Das Freies-Spiel-Paket bleibt JSON und benötigt weder `UWorld` noch taktische Binärassets.
 
+## WK8-M2 – Atomarer Spielstart (2026-11-27)
+
+- `FMilFreePlayNewGameSelection` ist eine Anforderung, kein zweiter Simulationszustand. Szenario, Akteur,
+  Schwierigkeit und Seed werden erst durch `StartFreePlaySession` in eine laufende `FMilWorldMapSession`
+  überführt.
+- Der Builder arbeitet auf einer lokalen Session, initialisiert die bestehenden Politik-, Logistik-,
+  Einheitenwerte- und Operationsverträge und validiert anschließend den Gesamtzustand. Bei jedem Fehler bleibt
+  die übergebene Ausgabe unverändert.
+- Die Steuerungsrolle wird nach Aufbau der neutral reproduzierbaren Ausgangslage gesetzt: genau der gewählte
+  Akteur ist `Human`, weitere spielbare Szenarioakteure sind `AI`. Stabile Eingaben erzeugen stabile Session-ID
+  und bytegleiches JSON.
+
 ## GS-M6 – Atomarer End-to-End-Rücklauf (2026-11-26)
 
 - `MilSimWorldMap` bleibt unabhängig von `MilSimGame`. `SMilWorldMenu` im Spielmodul reicht Start- und

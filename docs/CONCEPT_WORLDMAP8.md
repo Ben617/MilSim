@@ -47,10 +47,25 @@ dynamische Layer und werden nicht in Hexagone oder andere Gebietskacheln zerlegt
 - Editor-Build, 1/1 WK8-Test und 67/67 Weltkartentests sind grün. Die reguläre Gesamtsuite bestand 511/512;
   einzig das bestehende WK3-Interaktivitätsbudget streute unter dem langen Lauf auf 2788 ms. Der unveränderte
   Test bestand isoliert in 0,009 s, sodass kein fachlicher oder Migrationsfehler vorliegt.
-- Keine Binärassets wurden verändert. Als Nächstes folgt **WK8-M2 – Neues Spiel und Akteurswahl**.
+- Keine Binärassets wurden verändert.
 
-## 5. Bekannte Grenze nach M1
+## 5. WK8-M2 – umgesetzt am 27.11.2026
 
-Das Paket ist noch nicht an einen Menübildschirm angeschlossen. Die Schwierigkeit wird persistiert, ihre Faktoren
-werden aber erst durch die späteren KI-/Logistikschritte wirksam. Siegbedingungen sind in M1 Definitionen, noch
-keine laufenden Fortschrittszustände.
+- `FMilFreePlayNewGameSelection` hält die bewusste Auswahl von Szenario, Spielerakteur, Schwierigkeit und Seed.
+  `StartFreePlaySession` validiert alle Paketbindungen und erzeugt den vollständigen WK4–WK7-Ausgangszustand auf
+  einer Arbeitskopie. Erst eine vollständig gültige Session ersetzt das Ausgabeargument.
+- Die Session-ID wird ausschließlich aus den stabilen Auswahlwerten abgeleitet. Dieselbe Auswahl erzeugt einen
+  bytegleich serialisierten Anfangszustand; es gibt keine Uhrzeit oder zufällige GUID im Startpfad.
+- Nur der gewählte spielbare Akteur wird `Human`; alle anderen im Szenario spielbaren Seiten werden `AI`.
+  Nicht spielbare oder szenariofremde Akteure werden abgelehnt.
+- Der linke Arbeitsbereich bietet den Startfluss für Szenario, Spielerakteur und Schwierigkeit. Nach dem Start
+  zeigen Politik, Militär, Operationen und Logistik dieselbe neue Session; die Overlayleiste bleibt rechts.
+- Der Automationstest deckt Rot als Spieler, Blau als KI, Szenariobeginn, Reproduzierbarkeit und atomare
+  Ablehnung ab. Editor-Build, 1/1 WK8-Test und 67/67 Weltkartentests sind grün.
+- Keine Binärassets wurden verändert. Als Nächstes folgt **WK8-M3 – Strategische Ziele und Siegbedingungen**.
+
+## 6. Bekannte Grenze nach M2
+
+Die Schwierigkeit wird ausgewählt und persistiert; ihre KI- und Versorgungsfaktoren werden in den späteren
+strategischen Planungsphasen wirksam. Siegbedingungen sind weiterhin Definitionen ohne laufenden Fortschritt;
+diese Auswertung folgt in WK8-M3.

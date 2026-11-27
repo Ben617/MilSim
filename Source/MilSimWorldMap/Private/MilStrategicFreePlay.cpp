@@ -6,6 +6,7 @@
 #include "MilStrategicLogistics.h"
 #include "MilStrategicOperations.h"
 #include "MilStrategicPolitics.h"
+#include "MilStrategicSimulation.h"
 #include "MilStrategicUnitValues.h"
 #include "MilWorldMapData.h"
 #include "Misc/FileHelper.h"
@@ -206,5 +207,67 @@ bool MilSim::WorldMap::BuildFreePlaySessionContract(const FMilFreePlayScenarioPa
 		return false;
 	}
 	OutContract = MoveTemp(Contract);
+	return true;
+}
+
+bool MilSim::WorldMap::StartFreePlaySession(const FMilWorldMapDocument& Map,
+	const FMilStrategicForcePackage& Forces, const FMilStrategicPoliticsPackage& Politics,
+	const FMilStrategicLogisticsPackage& Logistics, const FMilStrategicUnitValuesPackage& UnitValues,
+	const FMilStrategicOperationsPackage& Operations, const FMilFreePlayScenarioPackage& Package,
+	const FMilFreePlayNewGameSelection& Selection, FMilWorldMapSession& OutSession, FString* OutError)
+{
+	auto Fail = [OutError](const FString& Message)
+	{
+		if (OutError) *OutError = Message;
+		return false;
+	};
+	TArray<FString> Errors;
+	if (!Package.Validate(Map, Forces, Politics, Logistics, UnitValues, Operations, Errors))
+		return Fail(FString::Join(Errors, TEXT("; ")));
+	const FMilFreePlayScenarioDefinition* Scenario = Package.FindScenario(Selection.ScenarioId);
+	if (!Scenario) return Fail(TEXT("Ausgewaehltes Freies-Spiel-Szenario ist unbekannt"));
+
+	const FName DifficultyId = Selection.DifficultyId.IsNone()
+		? Scenario->DefaultDifficultyId : Selection.DifficultyId;
+	const FName SessionId(*FString::Printf(TEXT("freeplay-session:%s:%s:%s:%d"),
+		*Selection.ScenarioId.ToString(), *Selection.PlayerActorId.ToString(),
+		*DifficultyId.ToString(), Selection.RandomSeed));
+	FMilFreePlaySessionContract Contract;
+	FString Error;
+	if (!BuildFreePlaySessionContract(Package, Selection.ScenarioId, SessionId,
+		Selection.PlayerActorId, DifficultyId, Selection.RandomSeed, Contract, &Error))
+	{
+		return Fail(Error);
+	}
+
+	FMilWorldMapSession Candidate;
+	if (!Candidate.InitializeRegionalLogisticsSlice(Map, Forces, Politics, Logistics, &Error))
+		return Fail(Error);
+	Candidate.InitializePersonnelFromPackage(UnitValues);
+	Candidate.InitializeEquipmentFromPackage(UnitValues);
+	Candidate.InitializeReadinessFromPackage(UnitValues);
+	Candidate.OperationsPackageId = Operations.PackageId;
+	Candidate.OperationsPackageRevision = Operations.PackageRevision;
+	if (Candidate.RebuildFrontSections(Map, Forces, Operations,
+		TEXT("WK8-M2 reproduzierbarer Spielstart"), &Error) == INDEX_NONE)
+	{
+		return Fail(Error);
+	}
+	Candidate.CurrentTime = Scenario->StartsAt;
+	Candidate.FreePlay = Contract;
+	for (FName ActorId : Scenario->PlayableActorIds)
+	{
+		const EMilStrategicControlMode Mode = ActorId == Selection.PlayerActorId
+			? EMilStrategicControlMode::Human : EMilStrategicControlMode::AI;
+		if (!Candidate.SetActorControlMode(Forces, ActorId, Mode,
+			TEXT("WK8-M2 Akteurswahl beim Spielstart"), &Error))
+		{
+			return Fail(Error);
+		}
+	}
+	Errors.Reset();
+	if (!Candidate.Validate(Map, Forces, Politics, Logistics, UnitValues, Operations, Errors))
+		return Fail(FString::Join(Errors, TEXT("; ")));
+	OutSession = MoveTemp(Candidate);
 	return true;
 }

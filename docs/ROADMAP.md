@@ -528,6 +528,12 @@ Sessionformat 17 persistiert die konkrete Auswahl; Format 16 migriert ohne erfun
 Legacy-Sandbox. Build, 1/1 WK8- und 67/67 Weltkartentests sind grün. Als Nächstes folgt WK8-M2 „Neues Spiel und
 Akteurswahl“.
 
+**Umsetzung 2026-11-27:** WK8-M2 „Neues Spiel und Akteurswahl“ ist abgeschlossen. Der linke Arbeitsbereich
+enthält die datengetriebene Wahl von Szenario, spielbarem Akteur und Schwierigkeit. Ein gemeinsamer atomarer
+Startpfad erzeugt Politik, Logistik, Einheitenwerte und Operationslage reproduzierbar; nur die gewählte Seite
+wird menschlich gesteuert, die übrigen spielbaren Seiten werden KI-gesteuert. Build, 1/1 WK8- und 67/67
+Weltkartentests sind grün. Als Nächstes folgt WK8-M3 „Strategische Ziele und Siegbedingungen“.
+
 Die vollständige Vorgabe samt Einordnung des heutigen Standes steht in `docs/VISION_LONGTERM.md`. Die dortigen
 Grundsätze (dauerhafte IDs über alle Ebenen, ein Zustand in mehreren Auflösungen, datengetrieben ohne Sonderwerte im
 Kerncode, See/Luft außerhalb des Gefechtsraums aggregiert, gekennzeichnete Platzhalter) gelten **ab sofort** für

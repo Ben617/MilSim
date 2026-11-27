@@ -977,12 +977,28 @@ void SMilWorldMap::Construct(const FArguments& InArgs)
 				FPaths::ProjectContentDir() / TEXT("MilSim/WorldMap/WK6_CentralEuropeUnitValues.json"),
 				Document, ForcePackage, LogisticsPackage, UnitValuesPackage, UnitValuesErrors);
 		TArray<FString> OperationsErrors;
+		TArray<FString> FreePlayErrors;
 		bOperationsPackageLoaded = bPoliticsPackageLoaded && bLogisticsPackageLoaded
 			&& bUnitValuesPackageLoaded
 			&& FMilStrategicOperationsPackage::LoadJsonFile(
 				FPaths::ProjectContentDir() / TEXT("MilSim/WorldMap/WK7_CentralEuropeOperations.json"),
 				Document, ForcePackage, PoliticsPackage, LogisticsPackage, UnitValuesPackage,
 				OperationsPackage, OperationsErrors);
+		FString FreePlayLoadError;
+		bFreePlayPackageLoaded = bOperationsPackageLoaded
+			&& FMilFreePlayScenarioPackage::LoadJsonFile(
+				FPaths::ProjectContentDir() / TEXT("MilSim/WorldMap/WK8_CentralEuropeFreePlay.json"),
+				FreePlayPackage, &FreePlayLoadError)
+			&& FreePlayPackage.Validate(Document, ForcePackage, PoliticsPackage, LogisticsPackage,
+				UnitValuesPackage, OperationsPackage, FreePlayErrors);
+		if (!FreePlayLoadError.IsEmpty()) FreePlayErrors.Add(FreePlayLoadError);
+		if (bFreePlayPackageLoaded && !FreePlayPackage.Scenarios.IsEmpty())
+		{
+			const FMilFreePlayScenarioDefinition& Scenario = FreePlayPackage.Scenarios[0];
+			NewGameSelection.ScenarioId = Scenario.Id;
+			NewGameSelection.PlayerActorId = Scenario.DefaultPlayerActorId;
+			NewGameSelection.DifficultyId = Scenario.DefaultDifficultyId;
+		}
 		SelectedActorId = TEXT("actor:exercise:blue");
 		if (bPoliticsPackageLoaded)
 		{
@@ -1033,6 +1049,11 @@ void SMilWorldMap::Construct(const FArguments& InArgs)
 			: bPoliticsPackageLoaded
 				? FString::Printf(TEXT("Logistikpaket nicht geladen: %s"), *FString::Join(LogisticsErrors, TEXT("; ")))
 				: FString::Printf(TEXT("Politikpaket nicht geladen: %s"), *FString::Join(PoliticsErrors, TEXT("; ")));
+		if (bFreePlayPackageLoaded)
+			Status = TEXT("WK8-M2: Freies-Spiel-Auswahl bereit; Szenario, Akteur und Schwierigkeit waehlen.");
+		else if (bOperationsPackageLoaded)
+			Status = FString::Printf(TEXT("Freies-Spiel-Paket nicht geladen: %s"),
+				*FString::Join(FreePlayErrors, TEXT("; ")));
 	}
 	else
 	{
@@ -1139,6 +1160,31 @@ void SMilWorldMap::Construct(const FArguments& InArgs)
 						+ SScrollBox::Slot()
 						[
 						SNew(SVerticalBox)
+						+ SVerticalBox::Slot().AutoHeight()
+						[
+							SNew(STextBlock).Font(FCoreStyle::GetDefaultFontStyle("Bold", 16))
+							.Text(FText::FromString(TEXT("NEUES SPIEL")))
+							.ColorAndOpacity(FLinearColor(0.75f, 0.9f, 0.55f))
+						]
+						+ SVerticalBox::Slot().AutoHeight().Padding(0, 6, 0, 6)
+						[
+							SNew(STextBlock).AutoWrapText(true).Text_Lambda([this]()
+							{
+								return FText::FromString(NewGameSelectionText());
+							})
+						]
+						+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 4)
+						[ ToolButton(TEXT("Szenario wechseln"), [this]() { CycleNewGameScenario(); }) ]
+						+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 4)
+						[ ToolButton(TEXT("Spielerakteur wechseln"), [this]() { CycleNewGameActor(); }) ]
+						+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 4)
+						[ ToolButton(TEXT("Schwierigkeit wechseln"), [this]() { CycleNewGameDifficulty(); }) ]
+						+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 10)
+						[ ToolButton(TEXT("Freies Spiel starten"), [this]() { StartNewFreePlay(); }) ]
+						+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 6)
+						[
+							SNew(SBorder).Padding(FMargin(0, 1)).BorderBackgroundColor(FLinearColor(0.2f, 0.25f, 0.3f))
+						]
 						+ SVerticalBox::Slot().AutoHeight()
 						[
 							SNew(STextBlock).Font(FCoreStyle::GetDefaultFontStyle("Bold", 16))
@@ -1532,6 +1578,92 @@ void SMilWorldMap::RunSearch()
 	const bool bFocused = MapView.IsValid() && MapView->FocusFeature(First.Kind, First.Id);
 	Status = FString::Printf(TEXT("Suche '%s': %d Treffer; erster Treffer %s (%s)%s."), *Query, Results.Num(),
 		*First.DisplayName, *First.Id.ToString(), bFocused ? TEXT(" fokussiert") : TEXT(" nicht kartierbar"));
+}
+
+FString SMilWorldMap::NewGameSelectionText() const
+{
+	if (!bFreePlayPackageLoaded) return TEXT("Freies-Spiel-Paket nicht verfuegbar.");
+	const FMilFreePlayScenarioDefinition* Scenario = FreePlayPackage.FindScenario(NewGameSelection.ScenarioId);
+	const FMilFreePlayDifficultyDefinition* Difficulty = FreePlayPackage.FindDifficulty(NewGameSelection.DifficultyId);
+	const FMilStrategicActorDefinition* Actor = ForcePackage.FindActor(NewGameSelection.PlayerActorId);
+	if (!Scenario) return TEXT("Keine gueltige Szenarioauswahl.");
+	const FString Running = Session.FreePlay.bEnabled
+		? FString::Printf(TEXT("\nAktiv: %s / Seed %d"), *Session.FreePlay.SessionId.ToString(), Session.FreePlay.RandomSeed)
+		: FString();
+	return FString::Printf(TEXT("Szenario: %s\nSpieler: %s\nSchwierigkeit: %s\nZeitraum: %s - %s\nSeed: %d%s"),
+		*Scenario->DisplayName, Actor ? *Actor->DisplayName : *NewGameSelection.PlayerActorId.ToString(),
+		Difficulty ? *Difficulty->DisplayName : *NewGameSelection.DifficultyId.ToString(),
+		*Scenario->StartsAt.ToString(TEXT("%d.%m.%Y %H:%M")),
+		*Scenario->EndsAt.ToString(TEXT("%d.%m.%Y %H:%M")), NewGameSelection.RandomSeed, *Running);
+}
+
+void SMilWorldMap::CycleNewGameScenario()
+{
+	if (!bFreePlayPackageLoaded || FreePlayPackage.Scenarios.IsEmpty()) return;
+	const int32 Index = FreePlayPackage.Scenarios.IndexOfByPredicate([this](const auto& Scenario)
+	{
+		return Scenario.Id == NewGameSelection.ScenarioId;
+	});
+	const FMilFreePlayScenarioDefinition& Scenario =
+		FreePlayPackage.Scenarios[(FMath::Max(Index, -1) + 1) % FreePlayPackage.Scenarios.Num()];
+	NewGameSelection.ScenarioId = Scenario.Id;
+	NewGameSelection.PlayerActorId = Scenario.DefaultPlayerActorId;
+	NewGameSelection.DifficultyId = Scenario.DefaultDifficultyId;
+	Status = FString::Printf(TEXT("Szenario gewaehlt: %s."), *Scenario.DisplayName);
+}
+
+void SMilWorldMap::CycleNewGameActor()
+{
+	const FMilFreePlayScenarioDefinition* Scenario = bFreePlayPackageLoaded
+		? FreePlayPackage.FindScenario(NewGameSelection.ScenarioId) : nullptr;
+	if (!Scenario || Scenario->PlayableActorIds.IsEmpty()) return;
+	const int32 Index = Scenario->PlayableActorIds.IndexOfByKey(NewGameSelection.PlayerActorId);
+	NewGameSelection.PlayerActorId =
+		Scenario->PlayableActorIds[(FMath::Max(Index, -1) + 1) % Scenario->PlayableActorIds.Num()];
+	const FMilStrategicActorDefinition* Actor = ForcePackage.FindActor(NewGameSelection.PlayerActorId);
+	Status = FString::Printf(TEXT("Spielerakteur gewaehlt: %s."),
+		Actor ? *Actor->DisplayName : *NewGameSelection.PlayerActorId.ToString());
+}
+
+void SMilWorldMap::CycleNewGameDifficulty()
+{
+	const FMilFreePlayScenarioDefinition* Scenario = bFreePlayPackageLoaded
+		? FreePlayPackage.FindScenario(NewGameSelection.ScenarioId) : nullptr;
+	if (!Scenario || Scenario->DifficultyIds.IsEmpty()) return;
+	const int32 Index = Scenario->DifficultyIds.IndexOfByKey(NewGameSelection.DifficultyId);
+	NewGameSelection.DifficultyId =
+		Scenario->DifficultyIds[(FMath::Max(Index, -1) + 1) % Scenario->DifficultyIds.Num()];
+	const FMilFreePlayDifficultyDefinition* Difficulty =
+		FreePlayPackage.FindDifficulty(NewGameSelection.DifficultyId);
+	Status = FString::Printf(TEXT("Schwierigkeit gewaehlt: %s."),
+		Difficulty ? *Difficulty->DisplayName : *NewGameSelection.DifficultyId.ToString());
+}
+
+void SMilWorldMap::StartNewFreePlay()
+{
+	if (!bFreePlayPackageLoaded)
+	{
+		Status = TEXT("Freies Spiel kann ohne gueltiges WK8-Paket nicht gestartet werden.");
+		return;
+	}
+	FMilWorldMapSession NewSession;
+	FString Error;
+	if (!MilSim::WorldMap::StartFreePlaySession(Document, ForcePackage, PoliticsPackage, LogisticsPackage,
+		UnitValuesPackage, OperationsPackage, FreePlayPackage, NewGameSelection, NewSession, &Error))
+	{
+		Status = FString::Printf(TEXT("Spielstart abgelehnt: %s"), *Error);
+		return;
+	}
+	Session = MoveTemp(NewSession);
+	SelectedActorId = Session.FreePlay.PlayerActorId;
+	SelectedRegionId = NAME_None;
+	SelectedSeaAreaId = NAME_None;
+	SelectedNodeId = NAME_None;
+	SelectedFormationId = NAME_None;
+	Status = FString::Printf(TEXT("WK8-M2 gestartet: %s als %s auf %s (Seed %d)."),
+		*Session.FreePlay.ScenarioId.ToString(), *SelectedActorId.ToString(),
+		*Session.FreePlay.DifficultyId.ToString(), Session.FreePlay.RandomSeed);
+	RefreshMapView();
 }
 
 void SMilWorldMap::CycleActor()

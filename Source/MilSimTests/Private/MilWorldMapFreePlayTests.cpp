@@ -59,6 +59,39 @@ bool FMilWorldMapFreePlayContractTest::RunTest(const FString& Parameters)
 			TEXT("scenario:regional-exercise-2022"), TEXT("freeplay-session:test:bad"),
 			TEXT("actor:de"), TEXT("difficulty:normal"), 1, Contract, &Error));
 
+	FMilFreePlayNewGameSelection Selection;
+	Selection.ScenarioId = TEXT("scenario:regional-exercise-2022");
+	Selection.PlayerActorId = TEXT("actor:exercise:red");
+	Selection.DifficultyId = TEXT("difficulty:hard");
+	Selection.RandomSeed = 4242;
+	FMilWorldMapSession FirstStart;
+	FMilWorldMapSession RepeatedStart;
+	TestTrue(*FString::Printf(TEXT("vollstaendiger roter Spielstart: %s"), *Error),
+		MilSim::WorldMap::StartFreePlaySession(Map, Forces, Politics, Logistics, UnitValues, Operations,
+			FreePlay, Selection, FirstStart, &Error));
+	TestTrue(TEXT("identische Auswahl startet reproduzierbar"),
+		MilSim::WorldMap::StartFreePlaySession(Map, Forces, Politics, Logistics, UnitValues, Operations,
+			FreePlay, Selection, RepeatedStart, &Error));
+	const FMilStrategicActorState* RedState = FirstStart.FindActorState(TEXT("actor:exercise:red"));
+	const FMilStrategicActorState* BlueState = FirstStart.FindActorState(TEXT("actor:exercise:blue"));
+	TestTrue(TEXT("gewaehltes Rot ist Human und Gegenseite Blau ist AI"),
+		RedState && RedState->ControlMode == EMilStrategicControlMode::Human
+		&& BlueState && BlueState->ControlMode == EMilStrategicControlMode::AI);
+	TestEqual(TEXT("Spielstart verwendet Szenariobeginn"), FirstStart.GetCurrentTime(),
+		FDateTime(2022, 1, 1, 6, 0));
+	FString FirstJson;
+	FString RepeatedJson;
+	TestTrue(TEXT("reproduzierbare Starts sind bytegleich serialisierbar"),
+		FirstStart.ToJsonString(FirstJson, &Error) && RepeatedStart.ToJsonString(RepeatedJson, &Error)
+		&& FirstJson == RepeatedJson);
+	FMilWorldMapSession Untouched = FirstStart;
+	Selection.PlayerActorId = TEXT("actor:state:de");
+	TestFalse(TEXT("ungueltige Auswahl wird atomar abgelehnt"),
+		MilSim::WorldMap::StartFreePlaySession(Map, Forces, Politics, Logistics, UnitValues, Operations,
+			FreePlay, Selection, Untouched, &Error));
+	TestEqual(TEXT("abgelehnter Start ersetzt bestehende Ausgabe nicht"),
+		Untouched.FreePlay.SessionId, FirstStart.FreePlay.SessionId);
+
 	FMilWorldMapSession Session;
 	if (!Session.InitializeRegionalLogisticsSlice(Map, Forces, Politics, Logistics, &Error))
 	{

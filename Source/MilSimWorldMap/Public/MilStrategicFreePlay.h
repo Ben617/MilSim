@@ -9,6 +9,7 @@ struct FMilStrategicPoliticsPackage;
 struct FMilStrategicLogisticsPackage;
 struct FMilStrategicUnitValuesPackage;
 struct FMilStrategicOperationsPackage;
+struct FMilWorldMapSession;
 
 UENUM(BlueprintType)
 enum class EMilFreePlayLifecycle : uint8
@@ -129,9 +130,26 @@ struct MILSIMWORLDMAP_API FMilFreePlaySessionContract
 	bool ValidateBasic(TArray<FString>& OutErrors) const;
 };
 
+USTRUCT(BlueprintType)
+struct MILSIMWORLDMAP_API FMilFreePlayNewGameSelection
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") FName ScenarioId;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") FName PlayerActorId;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") FName DifficultyId;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") int32 RandomSeed = 8128;
+};
+
 namespace MilSim::WorldMap
 {
 	MILSIMWORLDMAP_API bool BuildFreePlaySessionContract(const FMilFreePlayScenarioPackage& Package,
 		FName ScenarioId, FName SessionId, FName PlayerActorId, FName DifficultyId, int32 RandomSeed,
 		FMilFreePlaySessionContract& OutContract, FString* OutError = nullptr);
+	MILSIMWORLDMAP_API bool StartFreePlaySession(const FMilWorldMapDocument& Map,
+		const FMilStrategicForcePackage& Forces, const FMilStrategicPoliticsPackage& Politics,
+		const FMilStrategicLogisticsPackage& Logistics, const FMilStrategicUnitValuesPackage& UnitValues,
+		const FMilStrategicOperationsPackage& Operations, const FMilFreePlayScenarioPackage& Package,
+		const FMilFreePlayNewGameSelection& Selection, FMilWorldMapSession& OutSession,
+		FString* OutError = nullptr);
 }
