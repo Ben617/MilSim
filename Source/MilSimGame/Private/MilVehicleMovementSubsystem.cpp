@@ -1,4 +1,5 @@
 #include "MilVehicleMovementSubsystem.h"
+#include "MilGroundMarksSubsystem.h"
 #include "MilPerception.h"
 #include "MilStructure.h"
 #include "MilNavAreas.h"
@@ -1334,6 +1335,14 @@ void UMilVehicleMovementSubsystem::SimulateStep(float StepSeconds)
 		}
 		float SpeedFactor = SlopeFactor * Factors.SpeedFactor * ComputeMobilityFactor(i) * MediumFactor
 			* (Engineering && Definition->Category == EMilVehicleCategory::Land ? Engineering->VehicleSpeedFactorAt(Transform.Location, Definition->Movement.bTracked) : 1.f);
+		// ZG-M3: Krater bremsen Landfahrzeuge
+		if (Definition->Category == EMilVehicleCategory::Land)
+		{
+			if (const UMilGroundMarksSubsystem* GroundMarks = GetWorld()->GetSubsystem<UMilGroundMarksSubsystem>())
+			{
+				SpeedFactor *= GroundMarks->CraterSpeedFactor(Transform.Location, Definition->Movement.bTracked);
+			}
+		}
 		// NA-M4: nachts ohne Licht langsamer (Fahrer mit dem Geraet des Fahrzeugs)
 		if (Definition->Category == EMilVehicleCategory::Land && !Store.GetStates()[i].bLightsOn)
 		{

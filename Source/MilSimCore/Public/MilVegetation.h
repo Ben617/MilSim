@@ -42,6 +42,12 @@ struct MILSIMCORE_API FMilVegetationRule
 	// sonst gilt die kleinere von beiden.
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Vegetation", meta = (ClampMin = "0", Units = "Centimeters"))
 	float CullDistance = 0.f;
+
+	// ZG-M6: nur auf Schlaegen dieser Fruchtart (MilSim::TerrainLook::FieldParcelAt: 0 gepfluegt, 1 Getreide,
+	// 2 gruene Saat, 3 Raps, 4 Stoppel, 5 = Mais als Teil der gruenen Saat, 6 = Grasstreifen am Schlagrand);
+	// -1 = jeder Untergrund der Regel. Die Fruechte 0..5 lassen den Grasstreifen (FieldEdgeCm) frei.
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Vegetation", meta = (ClampMin = "-1", ClampMax = "6"))
+	int32 FieldCrop = -1;
 };
 
 namespace MilSim::Vegetation
@@ -54,6 +60,10 @@ namespace MilSim::Vegetation
 		float Scale = 1.f;
 		int32 Rule = INDEX_NONE;	// Index in der Regelliste
 	};
+
+	// ZG-M6: Liegt der Punkt auf einem Schlag dieser Fruchtart (ausserhalb des Grasstreifens am Rand)?
+	inline constexpr float FieldEdgeCm = 300.f;
+	MILSIMCORE_API bool MatchesFieldCrop(const FVector2D& Point, int32 Crop);
 
 	// Anteil der vollen Dichte je Vegetationsstufe der Grafikeinstellungen (FoliageQuality 0..3)
 	MILSIMCORE_API float DensityFactor(int32 FoliageQuality);

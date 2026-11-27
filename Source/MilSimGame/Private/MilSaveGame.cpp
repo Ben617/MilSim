@@ -248,6 +248,10 @@ UMilSaveGame* UMilSaveSubsystem::CreateSnapshot(const FString& DisplayName) cons
 	{
 		Battle->CaptureState(Save->BattleRequestJson, Save->BattleTrackingJson);	// GS-M5
 	}
+	if (const UMilGroundMarksSubsystem* GroundMarks = World ? World->GetSubsystem<UMilGroundMarksSubsystem>() : nullptr)
+	{
+		GroundMarks->CaptureState(Save->GroundMarks);	// ZG-M3/M4
+	}
 	if (const UMilSimulationSubsystem* Simulation = World ? World->GetSubsystem<UMilSimulationSubsystem>() : nullptr)
 	{
 		Save->SimulatedSteps = Simulation->GetSimulatedSteps();
@@ -481,6 +485,10 @@ bool UMilSaveSubsystem::ApplySnapshot(const UMilSaveGame& Save, FString* OutReas
 	if (UMilBattleSubsystem* Battle = World ? World->GetSubsystem<UMilBattleSubsystem>() : nullptr)
 	{
 		Battle->RestoreState(Save.BattleRequestJson, Save.BattleTrackingJson);	// GS-M5
+	}
+	if (UMilGroundMarksSubsystem* GroundMarks = World ? World->GetSubsystem<UMilGroundMarksSubsystem>() : nullptr)
+	{
+		GroundMarks->RestoreState(Save.GroundMarks);	// ZG-M3/M4
 	}
 	if (UMilSimulationSubsystem* Simulation = World ? World->GetSubsystem<UMilSimulationSubsystem>() : nullptr)
 	{

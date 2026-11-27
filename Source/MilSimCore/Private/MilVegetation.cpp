@@ -1,7 +1,24 @@
 #include "MilVegetation.h"
+#include "MilTerrainLook.h"
 
 namespace MilSim::Vegetation
 {
+	bool MatchesFieldCrop(const FVector2D& Point, int32 Crop)
+	{
+		const MilSim::TerrainLook::FFieldParcel Parcel = MilSim::TerrainLook::FieldParcelAt(Point);
+		if (Crop == 6)
+		{
+			return Parcel.RandCm < FieldEdgeCm;	// Grasstreifen am Schlagrand
+		}
+		if (Parcel.RandCm < FieldEdgeCm)
+		{
+			return false;
+		}
+		// Mais: jeder dritte Schlag der gruenen Saat (fest aus der Lage des Schlags)
+		const bool bMaize = Parcel.Crop == 2 && (FMath::FloorToInt(Point.X / 15000.f) + FMath::FloorToInt(Point.Y / 9000.f)) % 3 == 0;
+		return Crop == 5 ? bMaize : (Crop == 2 ? Parcel.Crop == 2 && !bMaize : Parcel.Crop == Crop);
+	}
+
 	namespace
 	{
 		// Mischfunktion (Finalizer von MurmurHash3): kleine Aenderungen am Eingang verteilen sich ueber alle Bits
@@ -77,6 +94,10 @@ namespace MilSim::Vegetation
 					if (SurfaceAt(Point) != Rule.Surface)
 					{
 						continue;
+					}
+					if (Rule.FieldCrop >= 0 && !MatchesFieldCrop(Point, Rule.FieldCrop))
+					{
+						continue;	// ZG-M6: falsche Frucht bzw. Grasstreifen am Schlagrand
 					}
 					if (MaxInstances > 0 && OutInstances.Num() >= MaxInstances)
 					{

@@ -223,4 +223,5 @@ def main():
         mk.previews(plants[1], "Veg", (0, 0, 4.5), 26.0)
 
 
-main()
+if __name__ == "__main__":
+    main()

@@ -533,7 +533,10 @@ zusammengefasst. Build grün, 506/506 Tests grün. Als Nächstes: Gefechtsschnit
 - **Kapitel ZG Zerstörung und Gelände (`docs/CONCEPT_DESTRUCTION_TERRAIN.md`):**
   - ZG-M1: Einsturz der Häuser mit Physik (nur Bild).
   - ZG-M2: Brückenfelder fallen.
-  - Weiter: Krater, Fahrzeugspuren, Wiese, Felder, Straßen.
+  - ZG-M3: Krater mit Deckung und Bremswirkung, Brandflecken.
+  - ZG-M4: Ketten- und Reifenspuren.
+  - ZG-M5/M6: Wiese (hohes Gras, Blumen) und Felder (Getreide, Mais, Raps, Saat, Stoppel) aus Blender.
+  - Weiter: Straßen.
   - Vorgemerkt: Kartengröße erhöhen.
 - **Gefechtsschnittstelle GS-M3 bis GS-M6 (2026-11-27, `docs/CONCEPT_BATTLE_INTERFACE.md` §14):** auf Wunsch des Benutzers
   hier ohne Zusammenführung gebaut. Neues `UMilBattleSubsystem`:

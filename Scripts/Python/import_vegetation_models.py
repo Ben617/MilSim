@@ -20,7 +20,11 @@ DEST = "/Game/MilSim/Art/Vegetation"
 MATERIALS = "/Game/MilSim/Materials"
 VISUALS = "/Game/MilSim/Data/Visuals"
 PLANTS = [("SM_Tree_Conifer", "DA_Visual_Tree"), ("SM_Tree_Leaf", "DA_Visual_TreeLeaf"), ("SM_Bush", "DA_Visual_Bush"),
-          ("SM_Grass", "DA_Visual_Grass"), ("SM_Reed", "DA_Visual_Reed")]	# LA-M4
+          ("SM_Grass", "DA_Visual_Grass"), ("SM_Reed", "DA_Visual_Reed"),	# LA-M4
+          # ZG-M5/M6 (Scripts/Blender/build_crops.py)
+          ("SM_GrassTall", "DA_Visual_GrassTall"), ("SM_Flowers", "DA_Visual_Flowers"), ("SM_Wheat", "DA_Visual_Wheat"),
+          ("SM_Maize", "DA_Visual_Maize"), ("SM_Rapeseed", "DA_Visual_Rapeseed"), ("SM_Sprout", "DA_Visual_Sprout"),
+          ("SM_Stubble", "DA_Visual_Stubble")]
 
 eal = unreal.EditorAssetLibrary
 mel = unreal.MaterialEditingLibrary

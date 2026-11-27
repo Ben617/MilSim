@@ -83,3 +83,40 @@ verlässlich laden.
     Die Auflager (je 4 m) bleiben, die Felder fallen bis zum Flussbett. Dazu Spritzwasser.
   - 155 mm zerstört die 24-m-Brücke nach 17 Treffern (Werte unverändert).
   - Test `MilSim.Game.Integration.BridgeCollapse`.
+- **ZG-M3/M4 (2026-11-27), `UMilGroundMarksSubsystem`:**
+  - **Modelle:** `Scripts/Blender/build_ground_marks.py` baut Krater (Mulde über dem Gelände: Grund 3 cm, Rand bis
+    30 cm, Auswurf), Brandfleck, Ketten- und Reifenspur. Eingelesen werden sie mit
+    `Scripts/Python/import_ground_marks.py` nach `/Game/MilSim/Art/Ground`, Material `M_MilFoliage`.
+  - **Einschläge:** Grundlage ist `UMilCombatSubsystem::OnExplosion`.
+    - Ab 20 m Wirkungsradius (Feldgeschütz, 155 mm, Bomben) entsteht ein Krater mit Radius 6 % des
+      Wirkungsradius, 1,2 bis 6 m.
+    - Er bringt vier Deckungspunkte am Innenhang (liegend, Exposure 0,35) und bremst Landfahrzeuge: Kette ×0,7,
+      Rad ×0,45.
+    - Darunter entsteht ein Brandfleck. Luftdetonationen (über 5 m über Grund) und Wasser hinterlassen nichts.
+    - Schalter `MilSim.GroundMarks.Craters 0`: nur Flecken.
+  - **Spuren:**
+    - Je 2 m Fahrt eines Landfahrzeugs ein Stück in Fahrzeugbreite, nicht auf Straße und Wasser.
+    - Ein Sprung über 12 m (Aufsetzen, Laden) bleibt ohne Spur.
+    - Auf das Gelände geneigt; aus über 600 m Entfernung ausgeblendet.
+  - **Obergrenzen:** 2 000 Krater, 6 000 Flecken, je 20 000 Ketten- und Reifenspuren; darüber ersetzt das neueste das
+    älteste.
+  - **Spielstand:** `UMilSaveGame::GroundMarks`. Die Krater wirken nach dem Laden wieder, auch als Deckung.
+  - **Lastfälle:** Ergebnisse bitgleich mit und ohne Krater (Combined 11 309 / 1 449, Armor 18 803 / 609); Fight
+    bitgleich.
+  - Test `MilSim.Game.Integration.GroundMarks`.
+- **ZG-M5/M6 (2026-11-27), Wiese und Felder:**
+  - **Pflanzen:** `Scripts/Blender/build_crops.py` baut hohes Gras mit Rispen, Wiesenblumen, Getreide mit Ähren,
+    Mais (2,1 m), Raps mit Blütenständen, junge Saat und Stoppel. Eingelesen werden sie mit
+    `import_vegetation_models.py`, die Darstellungssätze `DA_Visual_*` legt `create_visual_content.py` an
+    (27 Sätze).
+  - **Streuregel:** Neues Feld `FMilVegetationRule::FieldCrop` setzt die Fruchtart des Schlags aus
+    `MilSim::TerrainLook::FieldParcelAt`: 0 gepflügt, 1 Getreide, 2 grüne Saat, 3 Raps, 4 Stoppel, 5 Mais (jeder
+    dritte Schlag der grünen Saat), 6 Grasstreifen am Schlagrand. Die Früchte lassen den Randstreifen frei
+    (`MilSim::Vegetation::MatchesFieldCrop`).
+  - **Regeln in `DefaultGame.ini`:**
+    - Wiese: Gras wie bisher, dazu hohes Gras (900/ha) und Wiesenblumen (300/ha).
+    - Felder: je Frucht 1 500 bis 2 000/ha und Gras am Rand.
+    - Sichtweite 90 bis 180 m; dahinter zeigt der Boden die Farbe der Frucht.
+  - **Nur Bild:** Die Simulation liest weiter den Untergrund.
+  - Test `MilSim.Core.Vegetation.FieldCrops`. Die Kosten auf der Grafikkarte prüft der Sichttest; die Dichte
+    hängt an der Grafikstufe.

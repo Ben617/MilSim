@@ -4,6 +4,12 @@
 #include "Tests/AutomationCommon.h"
 #include "Tests/AutomationEditorCommon.h"
 #include "MilDebrisSubsystem.h"
+#include "MilVegetation.h"
+#include "MilTerrainLook.h"
+#include "MilCombatSubsystem.h"
+#include "MilGroundMarksSubsystem.h"
+#include "MilVehicleDefinition.h"
+#include "MilVehicleSubsystem.h"
 #include "MilEngineeringSubsystem.h"
 #include "MilStructure.h"
 #include "MilStructureActor.h"
@@ -175,6 +181,141 @@ bool FMilBridgeCollapseIntegrationTest::RunTest(const FString& Parameters)
 	}));
 	ADD_LATENT_AUTOMATION_COMMAND(FEndPlayMapCommand());
 	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([]() { MilTest::SetCombatEnabled(true); MilTest::SetAIEnabled(true); return true; }));
+	return true;
+}
+
+// ZG-M3/M4: Krater (gross: Mulde mit Deckung und Bremswirkung; klein: Fleck), Fahrzeugspuren, Obergrenze, Speichern
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMilGroundMarksIntegrationTest, "MilSim.Game.Integration.GroundMarks",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FMilGroundMarksIntegrationTest::RunTest(const FString& Parameters)
+{
+	MilTest::SetCombatEnabled(false);
+	MilTest::SetAIEnabled(false);
+	if (!TestTrue(TEXT("Testkarte geoeffnet"), AutomationOpenMap(TEXT("/Game/MilSim/Maps/L_Phase1_Test"))))
+	{
+		return false;
+	}
+	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([this]()
+	{
+		UWorld* World = AutomationCommon::GetAnyGameWorld();
+		UMilUnitSubsystem* Units = World ? World->GetSubsystem<UMilUnitSubsystem>() : nullptr;
+		if (!Units || Units->GetStore().Num() == 0)
+		{
+			return false;
+		}
+		UMilGroundMarksSubsystem* Marks = World->GetSubsystem<UMilGroundMarksSubsystem>();
+		UMilCombatSubsystem* Combat = World->GetSubsystem<UMilCombatSubsystem>();
+		if (!TestNotNull(TEXT("Bodenspuren"), Marks) || !TestNotNull(TEXT("Kampf"), Combat))
+		{
+			return true;
+		}
+		// Einschlaege ueber das Ereignis des Kampfsystems: 155 mm (30 m) -> Krater, Moerser (15 m) -> Fleck
+		const FVector Big(2000.f, 3000.f, 0.f);
+		Combat->OnExplosion.Broadcast(Big, 3000.f);
+		Combat->OnExplosion.Broadcast(FVector(2500.f, -3000.f, 0.f), 1500.f);
+		TestEqual(TEXT("ein Krater"), Marks->Num(EMilGroundMarkKind::Crater), 1);
+		TestEqual(TEXT("ein Brandfleck"), Marks->Num(EMilGroundMarkKind::Scorch), 1);
+		TestEqual(TEXT("Krater gezeichnet"), Marks->NumInstances(EMilGroundMarkKind::Crater), 1);
+		TestTrue(TEXT("im Krater"), Marks->IsInCrater(Big + FVector(50.f, 0.f, 0.f)));
+		TestFalse(TEXT("neben dem Krater nicht"), Marks->IsInCrater(Big + FVector(1000.f, 0.f, 0.f)));
+		TestTrue(TEXT("Rad im Krater langsamer als Kette"), Marks->CraterSpeedFactor(Big, false) < Marks->CraterSpeedFactor(Big, true)
+			&& Marks->CraterSpeedFactor(Big, true) < 1.f);
+		TestEqual(TEXT("Fleck bremst nicht"), Marks->CraterSpeedFactor(FVector(2500.f, -3000.f, 0.f), false), 1.f);
+		TestEqual(TEXT("Luftdetonation hinterlaesst nichts"), static_cast<int32>(Marks->HandleExplosion(Big + FVector(0.f, 0.f, 3000.f), 3000.f)),
+			static_cast<int32>(EMilGroundMarkKind::Num));
+		// Fahrzeugspuren: ein Fahrzeug faehrt 20 m
+		const UMilVehicleDefinition* TankDef = LoadObject<UMilVehicleDefinition>(nullptr, TEXT("/Game/MilSim/Data/Vehicles/DA_Vehicle_Tank.DA_Vehicle_Tank"));
+		if (TestNotNull(TEXT("Panzer"), TankDef))
+		{
+			UMilVehicleSubsystem* Vehicles = World->GetSubsystem<UMilVehicleSubsystem>();
+			FMilVehicleSpawnParams Params;
+			Params.Faction = FGameplayTag::RequestGameplayTag(TEXT("MilSim.Faction.Blue"));
+			Params.Location = FVector(-6000.f, 6000.f, 0.f);
+			const FMilVehicleId Tank = Vehicles->CreateVehicle(*TankDef, Params);
+			Marks->UpdateTracks();
+			for (int32 k = 1; k <= 8; ++k)
+			{
+				Vehicles->GetStoreMutable().FindTransformMutable(Tank)->Location = Params.Location + FVector(k * 250.f, 0.f, 0.f);
+				Marks->UpdateTracks();
+			}
+			TestEqual(TEXT("acht Kettenspurstuecke"), Marks->Num(EMilGroundMarkKind::Track), 8);
+			// Sprung: keine Spur ueber die Luecke
+			Vehicles->GetStoreMutable().FindTransformMutable(Tank)->Location = Params.Location + FVector(20000.f, 0.f, 0.f);
+			Marks->UpdateTracks();
+			TestEqual(TEXT("Sprung ohne Spur"), Marks->Num(EMilGroundMarkKind::Track), 8);
+		}
+		// Speichern/Laden
+		FMilSavedGroundMarks Saved;
+		Marks->CaptureState(Saved);
+		Marks->RestoreState(FMilSavedGroundMarks());
+		TestEqual(TEXT("geleert"), Marks->NumCraters(), 0);
+		Marks->RestoreState(Saved);
+		TestEqual(TEXT("Krater wieder da"), Marks->Num(EMilGroundMarkKind::Crater), 1);
+		TestTrue(TEXT("Mulde wirkt nach dem Laden"), Marks->IsInCrater(Big));
+		TestEqual(TEXT("Spuren wieder da"), Marks->Num(EMilGroundMarkKind::Track), 8);
+		// Obergrenze: Flecken ueber 6 000 ersetzen die aeltesten
+		const int32 Max = UMilGroundMarksSubsystem::MaxMarks[static_cast<int32>(EMilGroundMarkKind::Scorch)];
+		for (int32 k = 0; k < Max + 50; ++k)
+		{
+			Marks->HandleExplosion(FVector(-8000.f + (k % 100) * 100.f, -8000.f + (k / 100) * 100.f, 0.f), 500.f);
+		}
+		TestEqual(TEXT("Obergrenze der Flecken"), Marks->Num(EMilGroundMarkKind::Scorch), Max);
+		TestEqual(TEXT("Instanzen gleich der Obergrenze"), Marks->NumInstances(EMilGroundMarkKind::Scorch), Max);
+		return true;
+	}));
+	ADD_LATENT_AUTOMATION_COMMAND(FEndPlayMapCommand());
+	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([]() { MilTest::SetCombatEnabled(true); MilTest::SetAIEnabled(true); return true; }));
+	return true;
+}
+
+// ZG-M5/M6: Feldfruechte je Schlag - jeder Punkt eines Feldes gehoert genau einer Frucht bzw. dem Grasstreifen; die
+// Streuung legt Getreide nur auf Getreideschlaege
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMilFieldCropTest, "MilSim.Core.Vegetation.FieldCrops",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FMilFieldCropTest::RunTest(const FString& Parameters)
+{
+	using namespace MilSim::Vegetation;
+	int32 Counts[7] = { 0, 0, 0, 0, 0, 0, 0 };
+	int32 Wrong = 0;
+	for (int32 k = 0; k < 4000; ++k)
+	{
+		const FVector2D Point(Hash01(1u, 0, k, 0, 0) * 200000.f, Hash01(1u, 0, k, 0, 1) * 200000.f);
+		int32 Matches = 0;
+		for (int32 Crop = 0; Crop <= 6; ++Crop)
+		{
+			if (MatchesFieldCrop(Point, Crop))
+			{
+				++Matches;
+				++Counts[Crop];
+			}
+		}
+		Wrong += Matches == 1 ? 0 : 1;
+	}
+	TestEqual(TEXT("jeder Punkt genau eine Frucht oder Rand"), Wrong, 0);
+	for (int32 Crop = 0; Crop <= 6; ++Crop)
+	{
+		TestTrue(*FString::Printf(TEXT("Frucht %d kommt vor"), Crop), Counts[Crop] > 0);
+	}
+	// Streuung: Getreide nur auf Getreideschlaegen, nicht im Randstreifen
+	FMilVegetationRule Wheat;
+	Wheat.Surface = FGameplayTag::RequestGameplayTag(TEXT("MilSim.Surface.Field"));
+	Wheat.Visual = FGameplayTag::RequestGameplayTag(TEXT("MilSim.Visual.Wheat"));
+	Wheat.PerHectare = 400.f;
+	Wheat.FieldCrop = 1;
+	TArray<FInstance> Plants;
+	const FGameplayTag Field = Wheat.Surface;
+	Scatter(FVector2D(0.f, 0.f), FVector2D(60000.f, 60000.f), 7u, MakeArrayView(&Wheat, 1), 1.f,
+		[&Field](const FVector2D&) { return Field; }, Plants);
+	int32 Misplaced = 0;
+	for (const FInstance& Plant : Plants)
+	{
+		Misplaced += MilSim::TerrainLook::FieldParcelAt(Plant.Location).Crop == 1 && MatchesFieldCrop(Plant.Location, 1) ? 0 : 1;
+	}
+	AddInfo(FString::Printf(TEXT("%d Getreidebueschel auf 36 ha"), Plants.Num()));
+	TestTrue(TEXT("Getreide gestreut"), Plants.Num() > 0);
+	TestEqual(TEXT("nur auf Getreideschlaegen"), Misplaced, 0);
 	return true;
 }
 

@@ -215,6 +215,21 @@ SETS = [
      (40.0, 40.0, 50.0), (0.12, 0.20, 0.05), None, "Gras"),
     ("DA_Visual_Reed", "MilSim.Visual.Reed", "cone",
      (50.0, 50.0, 180.0), (0.18, 0.19, 0.08), None, "Schilf"),
+    # Kapitel ZG (ZG-M5/M6): Wiese und Feldfruechte - Platzhalter, bis import_vegetation_models.py die Modelle eintraegt
+    ("DA_Visual_GrassTall", "MilSim.Visual.GrassTall", "cone",
+     (50.0, 50.0, 80.0), (0.16, 0.23, 0.07), None, "Hohes Gras"),
+    ("DA_Visual_Flowers", "MilSim.Visual.Flowers", "cone",
+     (40.0, 40.0, 45.0), (0.3, 0.3, 0.15), None, "Wiesenblumen"),
+    ("DA_Visual_Wheat", "MilSim.Visual.Wheat", "cone",
+     (60.0, 60.0, 90.0), (0.44, 0.36, 0.15), None, "Getreide"),
+    ("DA_Visual_Maize", "MilSim.Visual.Maize", "cone",
+     (140.0, 140.0, 210.0), (0.11, 0.21, 0.05), None, "Mais"),
+    ("DA_Visual_Rapeseed", "MilSim.Visual.Rapeseed", "cone",
+     (60.0, 60.0, 120.0), (0.6, 0.53, 0.05), None, "Raps"),
+    ("DA_Visual_Sprout", "MilSim.Visual.Sprout", "cone",
+     (70.0, 70.0, 30.0), (0.11, 0.23, 0.05), None, "Junge Saat"),
+    ("DA_Visual_Stubble", "MilSim.Visual.Stubble", "cone",
+     (70.0, 70.0, 15.0), (0.38, 0.32, 0.17), None, "Stoppel"),
 ]
 
 
