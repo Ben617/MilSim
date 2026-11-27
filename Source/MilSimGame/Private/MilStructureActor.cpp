@@ -749,6 +749,7 @@ void AMilStructureActor::SetRubble()
 	{
 		return;
 	}
+	bRubbleShown = true;
 	HideModel();
 	CollapseParts(0);	// ZG-M1: die Bauteile fallen als Stuecke (nur Bild)
 	ClearParts();	// Truemmerhaufen: keine Waende mehr

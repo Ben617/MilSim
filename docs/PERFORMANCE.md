@@ -43,6 +43,13 @@ Ryzen 5 3600 / 32 GB / RX 9060 XT. Simulation im Lastfall Fight mit 5 000 Soldat
 
 **Testnamen:** `MilSimPerf.Stress.<Fall>_<N>` mit N = 500/1000/2500/**5000** (tatsächlich 5 040 Soldaten) – nicht `_5040`; ein falscher Filter misst nichts, `Scripts/run_perf.sh` zeigt dann die letzten alten Zeilen aus `summary.csv`.
 
+## ZG-M9 Trümmer im Spielstand und Straßenausstattung (2026-11-27)
+
+- `MilSimPerf.World.Mech_5000`: 8,65 / 13,37 ms (vorher 8,34 / 12,84), Schüsse/Treffer 35 537 / 763 bitgleich.
+  `Stress.Fight_5000` bitgleich (11 984 / 2 313).
+- Grafik Talkarte nah (`MilSimPerf.GraphicsForest.Forest_Near`), mit / ohne `MilSim.Roads.Furniture`: Mittel P1
+  9,24 / 9,35 ms Bild, Hoch P2 10,14 / 10,86 ms – Streuung; die Ausstattung sind dort 178 Instanzen.
+
 ## Kapitel ZG abgeschlossen (ZG-M8, 2026-11-27)
 
 Alle 24 Lastfälle der Stress-Karte und die 4 der großen Karte mit 5 000 Soldaten in einem Lauf (Mittel / p99 in ms,

@@ -541,6 +541,10 @@ zusammengefasst. Build grün, 506/506 Tests grün. Als Nächstes: Gefechtsschnit
     alle Lastfälle gemessen (`docs/PERFORMANCE.md`, „Kapitel ZG abgeschlossen“): ohne messbare Kosten,
     Testkorrektur `RoadsBridges` (Wartezeit auf den Navmesh).
   - **Kapitel ZG abgeschlossen.** Offen: Sichttest; Trümmerstücke nicht im Spielstand; Straßenschilder.
+  - ZG-M9: Trümmerstücke im Spielstand (`FMilSavedDebris`); Fehler behoben, dass ein zerstörtes Haus nach dem Laden
+    ohne Trümmerhaufen und Fahrzeugsperre zurückkam; Leitpfosten und Schilder „Vorfahrt gewähren“ (PLATZHALTER,
+    `MilSim.Roads.Furniture`); Untersuchung `VehicleCrossing` eingegrenzt (Ausdehnung der unsichtbaren Platten
+    entscheidet, Leser offen; `docs/CONCEPT_DESTRUCTION_TERRAIN.md`, ZG-M9).
   - Vorgemerkt: Kartengröße erhöhen.
 - **Gefechtsschnittstelle GS-M3 bis GS-M6 (2026-11-27, `docs/CONCEPT_BATTLE_INTERFACE.md` §14):** auf Wunsch des Benutzers
   hier ohne Zusammenführung gebaut. Neues `UMilBattleSubsystem`:

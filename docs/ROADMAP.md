@@ -539,3 +539,9 @@ jede Änderung.
 - Straßen.
 
 **Vorgemerkt (Benutzer 2026-11-27):** Kartengröße später nochmals erhöhen.
+ZG-M9 (Nachzügler: Trümmer im Spielstand, Leitpfosten und Schilder) umgesetzt 2026-11-27.
+
+## Kapitel KG Größere Karten (Benutzer 2026-11-27)
+
+Konzept `docs/CONCEPT_MAPSIZE.md`, **Entwurf – Entscheidungen in §6 offen** (Zielgröße, Gefechtsschnittstelle,
+Ladezeit, Siedlungsdichte). Meilensteine KG-M1 (Messung) bis KG-M6 (Abschluss).

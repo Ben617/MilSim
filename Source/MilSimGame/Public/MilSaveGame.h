@@ -7,6 +7,7 @@
 #include "MilCommandTypes.h"
 #include "MilIds.h"
 #include "MilScenarioSetup.h"
+#include "MilDebrisSubsystem.h"
 #include "MilGroundMarksSubsystem.h"
 #include "MilSeaSubsystem.h"
 #include "MilSupply.h"
@@ -309,6 +310,9 @@ public:
 
 	// ZG-M3/M4: Krater, Brandflecken und Fahrzeugspuren
 	UPROPERTY(SaveGame) FMilSavedGroundMarks GroundMarks;
+
+	// ZG-M9: liegende Truemmerstuecke eingestuerzter Haeuser und Bruecken (nur Bild; leer in aelteren Spielstaenden)
+	UPROPERTY(SaveGame) FMilSavedDebris Debris;
 
 	// Verstrichene Zeit und Takt: Der Schrittzaehler steuert die Staffelung des Simulations-LOD; ohne ihn liefe
 	// die Staffelung nach dem Laden anders als vorher.

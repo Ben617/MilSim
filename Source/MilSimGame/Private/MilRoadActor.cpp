@@ -2,6 +2,7 @@
 #include "AI/NavigationSystemBase.h"
 #include "Components/BoxComponent.h"
 #include "Components/StaticMeshComponent.h"
+#include "Components/InstancedStaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
 #include "Materials/MaterialInstanceDynamic.h"
@@ -16,6 +17,10 @@
 
 static TAutoConsoleVariable<int32> CVarMilRoadRibbon(TEXT("MilSim.Roads.Ribbon"), 1,
 	TEXT("ZG-M7: Strassen als Band mit Querschnitt (1) bzw. als einfache Platten (0)"));
+static TAutoConsoleVariable<int32> CVarMilRoadPlanes(TEXT("MilSim.Roads.Planes"), 1,
+	TEXT("ZG-M9 (Untersuchung): unsichtbare Platten je Abschnitt unter dem Band anlegen (1) bzw. nicht (0)"));
+static TAutoConsoleVariable<int32> CVarMilRoadFurniture(TEXT("MilSim.Roads.Furniture"), 1,
+	TEXT("ZG-M9: Leitpfosten und Vorfahrtschilder an den Strassen (1) bzw. keine (0); wirkt beim naechsten Aufbau"));
 
 namespace MilSim::Roads
 {
@@ -74,6 +79,20 @@ namespace MilSim::Roads
 		case EMilRoadClass::Town: return 1;
 		default: return 0;
 		}
+	}
+
+	bool HasPosts(EMilRoadClass RoadClass)
+	{
+		return RoadClass == EMilRoadClass::Highway || RoadClass == EMilRoadClass::Main;
+	}
+
+	bool NeedsYieldSign(EMilRoadClass Minor, EMilRoadClass Major)
+	{
+		if (Minor == EMilRoadClass::Track || Major == EMilRoadClass::Track)
+		{
+			return false;
+		}
+		return !(Minor == EMilRoadClass::Town && Major == EMilRoadClass::Town);	// im Ort rechts vor links
 	}
 
 	float LiftCm(EMilRoadClass RoadClass)
@@ -189,7 +208,12 @@ void AMilRoadActor::Rebuild()
 	// Die Platten bleiben auch mit Band bestehen (unsichtbar): Ohne sie verlor im Test VehicleCrossing die Haelfte der
 	// Fahrzeuge auf der Talkarte ihren Weg - die Ursache ist offen (die Platten haben weder Kollision noch Navigation).
 	const bool bHidePlanes = RibbonTriangles > 0;
-	UStaticMesh* Plane = Visual ? Visual->ResolveMesh(MilSimTags::Visual_Road) : nullptr;
+	const int32 PlaneMode = CVarMilRoadPlanes.GetValueOnGameThread();
+	UStaticMesh* Plane = Visual && (!bHidePlanes || PlaneMode == 1 || PlaneMode >= 3) ? Visual->ResolveMesh(MilSimTags::Visual_Road) : nullptr;
+	if (PlaneMode == 2)
+	{
+		GetDefault<UMilSimSettings>()->WaterMaterial.LoadSynchronous();	// Untersuchung: nur das Laden
+	}
 	const UMilSimSettings* Settings = GetDefault<UMilSimSettings>();
 	const float W = GetWidth();
 	for (int32 k = 0; k + 1 < Points.Num(); ++k)
@@ -214,14 +238,14 @@ void AMilRoadActor::Rebuild()
 		{
 			UStaticMeshComponent* Mesh = NewObject<UStaticMeshComponent>(this, *FString::Printf(TEXT("RoadSurface%d"), k), RF_Transient);
 			Mesh->SetupAttachment(Root);
-			Mesh->SetStaticMesh(Plane);
+			Mesh->SetStaticMesh(PlaneMode == 4 ? nullptr : Plane);
 			Mesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 			Mesh->SetCanEverAffectNavigation(false);
 			Mesh->SetCastShadow(false);
 			Mesh->SetRelativeLocation(Mid + FVector(0.f, 0.f, 2.f));
 			Mesh->SetRelativeRotation(Rotation);
 			Mesh->SetRelativeScale3D(FVector(Length / 100.f, W / 100.f, 1.f));
-			if (UMaterialInterface* Base = Settings->WaterMaterial.LoadSynchronous())
+			if (UMaterialInterface* Base = PlaneMode >= 3 ? nullptr : Settings->WaterMaterial.LoadSynchronous())
 			{
 				Mesh->SetMaterial(0, Base);
 			}
@@ -437,6 +461,253 @@ void AMilRoadActor::BuildRibbon()
 		Ribbon->SetMaterial(Section, Material);
 		RibbonTriangles += Triangles.Num() / 3;
 		++Section;
+	}
+	BuildFurniture();
+}
+
+bool AMilRoadActor::CoveredByOtherRoad(const FVector& World) const
+{
+	if (!JunctionCells)
+	{
+		return false;
+	}
+	const TArray<AMilRoadActor*>* InCell = JunctionCells->Find(FIntPoint(FMath::FloorToInt(World.X / SegmentCellSize), FMath::FloorToInt(World.Y / SegmentCellSize)));
+	if (!InCell || InCell->Num() < 2)
+	{
+		return false;
+	}
+	for (const AMilRoadActor* Other : *InCell)
+	{
+		if (Other != this && Other->Contains(World))
+		{
+			return true;
+		}
+	}
+	return false;
+}
+
+void AMilRoadActor::BuildFurniture()
+{
+	for (UInstancedStaticMeshComponent* Set : { PostBodies.Get(), PostBands.Get(), SignPoles.Get() })
+	{
+		if (Set) { Set->DestroyComponent(); }
+	}
+	if (SignPlates) { SignPlates->DestroyComponent(); }
+	PostBodies = PostBands = SignPoles = nullptr;
+	SignPlates = nullptr;
+	PostCount = 0;
+	SignCount = 0;
+	UWorld* World = GetWorld();
+	UMilVisualSubsystem* Visual = World ? World->GetSubsystem<UMilVisualSubsystem>() : nullptr;
+	UStaticMesh* Cube = Visual ? Visual->GetPlaceholderMesh(EMilPlaceholderShape::Cube) : nullptr;
+	UMaterialInterface* Placeholder = Visual ? Visual->GetPlaceholderMaterial() : nullptr;
+	if (!Cube || !Placeholder || Points.Num() < 2 || CVarMilRoadFurniture.GetValueOnGameThread() == 0)
+	{
+		return;
+	}
+	using namespace MilSim::Roads;
+	const FTransform& ToWorld = GetActorTransform();
+	const UMilWorldSubsystem* Heights = World->GetSubsystem<UMilWorldSubsystem>();
+	const bool bRelief = Heights && Heights->HasRelief();
+	const float Half = GetWidth() * 0.5f;
+	// Boden an einer Stelle (lokal); false auf Bruecken (Linienzug deutlich ueber dem Gelaende)
+	auto Ground = [&](const FVector& Local, float& OutZ) -> bool
+	{
+		if (!bRelief)
+		{
+			OutZ = Local.Z;
+			return true;
+		}
+		const FVector W = ToWorld.TransformPosition(Local);
+		const float G = Heights->GetHeightAt(W, W.Z) - static_cast<float>(ToWorld.GetLocation().Z);
+		if (Local.Z > G + 150.f)
+		{
+			return false;
+		}
+		OutZ = FMath::Max(static_cast<float>(Local.Z), G);
+		return true;
+	};
+	auto MakeSet = [&](const TCHAR* Name, const FLinearColor& Color) -> UInstancedStaticMeshComponent*
+	{
+		UInstancedStaticMeshComponent* Set = NewObject<UInstancedStaticMeshComponent>(this, Name, RF_Transient);
+		Set->SetupAttachment(Root);
+		Set->SetStaticMesh(Cube);
+		Set->SetMaterial(0, Placeholder);
+		Set->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		Set->SetCanEverAffectNavigation(false);
+		Set->SetCullDistances(0, 40000);	// kleine Teile: ab 400 m nicht mehr zeichnen
+		Set->RegisterComponent();
+		if (UMaterialInstanceDynamic* Dynamic = Set->CreateDynamicMaterialInstance(0))
+		{
+			Dynamic->SetVectorParameterValue(TEXT("Color"), Color);
+		}
+		return Set;
+	};
+
+	// Leitpfosten: je PostSpacingCm auf beiden Seiten (weiss mit schwarzem Kopf), nicht auf Bruecken und Kreuzungen
+	TArray<FTransform> Bodies, Bands;
+	if (HasPosts(RoadClass))
+	{
+		float Along = 0.f;
+		float Next = PostSpacingCm * 0.5f;
+		for (int32 k = 0; k + 1 < Points.Num(); ++k)
+		{
+			const FVector A = Points[k], B = Points[k + 1];
+			const FVector Dir = (B - A).GetSafeNormal2D();
+			const float Length = static_cast<float>(FVector::Dist2D(A, B));
+			if (Dir.IsNearlyZero())
+			{
+				continue;
+			}
+			const FVector Side(-Dir.Y, Dir.X, 0.f);
+			const FQuat Yaw = FRotator(0.f, Dir.Rotation().Yaw, 0.f).Quaternion();
+			for (; Next < Along + Length; Next += PostSpacingCm)
+			{
+				const FVector OnLine = FMath::Lerp(A, B, (Next - Along) / Length);
+				for (const float S : { -1.f, 1.f })
+				{
+					FVector At = OnLine + Side * S * (Half + PostOffsetCm);
+					float Z = 0.f;
+					if (!Ground(At, Z))
+					{
+						continue;
+					}
+					// an Kreuzungen: Pfosten nahe am Rand oder in der anderen Strasse weglassen
+					const FVector Edge = OnLine + Side * S * Half;
+					if (CoveredByOtherRoad(ToWorld.TransformPosition(At)) || CoveredByOtherRoad(ToWorld.TransformPosition(Edge + Dir * 1000.f))
+						|| CoveredByOtherRoad(ToWorld.TransformPosition(Edge - Dir * 1000.f)))
+					{
+						continue;
+					}
+					At.Z = Z;
+					Bodies.Add(FTransform(Yaw, At + FVector(0.f, 0.f, 37.5f), FVector(0.12f, 0.10f, 0.75f)));
+					Bands.Add(FTransform(Yaw, At + FVector(0.f, 0.f, 87.5f), FVector(0.12f, 0.10f, 0.25f)));
+				}
+			}
+			Along += Length;
+		}
+	}
+	if (!Bodies.IsEmpty())
+	{
+		PostBodies = MakeSet(TEXT("RoadPostBodies"), FLinearColor(0.85f, 0.85f, 0.82f));
+		PostBands = MakeSet(TEXT("RoadPostBands"), FLinearColor(0.03f, 0.03f, 0.03f));
+		PostBodies->AddInstances(Bodies, false, false);
+		PostBands->AddInstances(Bands, false, false);
+		PostCount = Bodies.Num();
+	}
+
+	// Schilder "Vorfahrt gewaehren": nur waehrend ShapeJunctions bekannt. Entlang der Mittellinie in Schritten von
+	// JunctionStepCm: Wechsel von frei nach "unter einer vorfahrtberechtigten Strasse" = Einmuendung
+	if (!JunctionCells || RoadClass == EMilRoadClass::Track)
+	{
+		return;
+	}
+	auto UnderMajor = [&](const FVector& Local) -> bool
+	{
+		const FVector W = ToWorld.TransformPosition(Local);
+		const TArray<AMilRoadActor*>* InCell = JunctionCells->Find(FIntPoint(FMath::FloorToInt(W.X / SegmentCellSize), FMath::FloorToInt(W.Y / SegmentCellSize)));
+		if (!InCell || InCell->Num() < 2)
+		{
+			return false;
+		}
+		for (const AMilRoadActor* Other : *InCell)
+		{
+			if (Other != this && Other->WinsJunctionOver(*this) && NeedsYieldSign(RoadClass, Other->RoadClass) && Other->Contains(W))
+			{
+				return true;
+			}
+		}
+		return false;
+	};
+	struct FSign { FVector At; FVector Facing; };
+	TArray<FSign> Signs;
+	for (int32 k = 0; k + 1 < Points.Num(); ++k)
+	{
+		const FVector A = Points[k], B = Points[k + 1];
+		const FVector Dir = (B - A).GetSafeNormal2D();
+		const float Length = static_cast<float>(FVector::Dist2D(A, B));
+		if (Dir.IsNearlyZero())
+		{
+			continue;
+		}
+		const FVector Side(-Dir.Y, Dir.X, 0.f);	// rechts in Fahrtrichtung A -> B
+		const int32 Steps = FMath::Max(1, FMath::CeilToInt(Length / JunctionStepCm));
+		bool bPrev = UnderMajor(A);
+		for (int32 s = 1; s <= Steps; ++s)
+		{
+			const float T = FMath::Min(1.f, s * JunctionStepCm / Length);
+			const FVector P = FMath::Lerp(A, B, T);
+			const bool bNow = UnderMajor(P);
+			if (bNow != bPrev)
+			{
+				const FVector Prev = FMath::Lerp(A, B, FMath::Max(0.f, (s - 1) * JunctionStepCm / Length));
+				// Fahrt in Richtung der Einmuendung: Schild rechts, Blick gegen die Fahrtrichtung
+				const FVector Travel = bNow ? Dir : -Dir;
+				const FVector Free = bNow ? Prev : P;
+				const FVector At = Free - Travel * SignBackCm + FVector(Travel.Y * -1.f, Travel.X, 0.f) * (Half + PostOffsetCm * 0.6f);
+				if (!CoveredByOtherRoad(ToWorld.TransformPosition(At)))
+				{
+					Signs.Add({ At, -Travel });
+				}
+			}
+			bPrev = bNow;
+		}
+	}
+	if (Signs.IsEmpty())
+	{
+		return;
+	}
+	SignPoles = MakeSet(TEXT("RoadSignPoles"), FLinearColor(0.35f, 0.35f, 0.36f));
+	UMaterialInterface* Terrain = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/MilSim/Materials/M_MilTerrain.M_MilTerrain"), nullptr, LOAD_NoWarn | LOAD_Quiet);
+	TArray<FVector> Vertices, Normals;
+	TArray<int32> Triangles;
+	TArray<FVector2D> UVs;
+	TArray<FColor> Colors;
+	// Dreieck mit der Spitze nach unten (Kante Size), um Center in der Ebene (Right, Up), beidseitig
+	auto Triangle = [&](const FVector& Center, const FVector& Right, const FVector& Normal, float Size, const FColor& Color)
+	{
+		const float Height = Size * 0.8660254f;
+		const FVector P[3] = { Center - Right * Size * 0.5f + FVector(0.f, 0.f, Height / 3.f), Center + Right * Size * 0.5f + FVector(0.f, 0.f, Height / 3.f),
+			Center - FVector(0.f, 0.f, Height * 2.f / 3.f) };
+		for (const float Face : { 1.f, -1.f })
+		{
+			const int32 Base = Vertices.Num();
+			Vertices.Append({ P[0], P[1], P[2] });
+			Normals.Append({ Normal * Face, Normal * Face, Normal * Face });
+			Colors.Append({ Color, Color, Color });
+			UVs.Append({ FVector2D(0, 0), FVector2D(1, 0), FVector2D(0.5, 1) });
+			if (Face > 0.f) { Triangles.Append({ Base, Base + 2, Base + 1 }); }
+			else { Triangles.Append({ Base, Base + 1, Base + 2 }); }
+		}
+	};
+	TArray<FTransform> Poles;
+	for (const FSign& Sign : Signs)
+	{
+		FVector At = Sign.At;
+		float Z = 0.f;
+		if (!Ground(At, Z))
+		{
+			continue;
+		}
+		At.Z = Z;
+		Poles.Add(FTransform(FRotator(0.f, Sign.Facing.Rotation().Yaw, 0.f), At + FVector(0.f, 0.f, 105.f), FVector(0.07f, 0.07f, 2.1f)));
+		const FVector Right(-Sign.Facing.Y, Sign.Facing.X, 0.f);
+		const FVector Plate = At + FVector(0.f, 0.f, 195.f);
+		Triangle(Plate + Sign.Facing * 4.5f, Right, Sign.Facing, 90.f, FColor(200, 30, 30, 0));		// roter Rand
+		Triangle(Plate + Sign.Facing * 5.5f, Right, Sign.Facing, 62.f, FColor(235, 235, 232, 0));	// weisses Feld
+		Triangle(Plate + Sign.Facing * 3.5f, Right, -Sign.Facing, 90.f, FColor(110, 110, 112, 0));	// Rueckseite
+	}
+	SignPoles->AddInstances(Poles, false, false);
+	SignCount = Poles.Num();
+	if (Terrain && !Vertices.IsEmpty())
+	{
+		SignPlates = NewObject<UProceduralMeshComponent>(this, TEXT("RoadSignPlates"), RF_Transient);
+		SignPlates->SetupAttachment(Root);
+		SignPlates->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		SignPlates->SetCanEverAffectNavigation(false);
+		SignPlates->RegisterComponent();
+		SignPlates->CreateMeshSection(0, Vertices, Triangles, Normals, UVs, Colors, TArray<FProcMeshTangent>(), false);
+		SignPlates->SetMaterial(0, Terrain);
 	}
 }
 

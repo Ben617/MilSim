@@ -5,6 +5,7 @@
 #include "Engine/World.h"
 #include "GameFramework/Actor.h"
 #include "Materials/MaterialInterface.h"
+#include "Materials/MaterialInstanceDynamic.h"
 #include "MilSimLog.h"
 
 bool UMilDebrisSubsystem::DoesSupportWorldType(const EWorldType::Type WorldType) const
@@ -16,6 +17,147 @@ void UMilDebrisSubsystem::Deinitialize()
 {
 	Collapses.Reset();
 	Super::Deinitialize();
+}
+
+void UMilDebrisSubsystem::Clear()
+{
+	for (const FCollapse& Collapse : Collapses)
+	{
+		if (AActor* Holder = Collapse.Holder.Get())
+		{
+			Holder->Destroy();
+		}
+	}
+	Collapses.Reset();
+}
+
+void UMilDebrisSubsystem::CaptureState(FMilSavedDebris& Out) const
+{
+	Out = FMilSavedDebris();
+	TMap<TTuple<UStaticMesh*, UMaterialInterface*>, int32> LookIndex;
+	for (const FCollapse& Collapse : Collapses)
+	{
+		const AActor* Holder = Collapse.Holder.Get();
+		if (!Holder)
+		{
+			continue;
+		}
+		FMilSavedDebrisCollapse& Saved = Out.Collapses.AddDefaulted_GetRef();
+		TInlineComponentArray<UStaticMeshComponent*> Bodies(Holder);
+		for (const UStaticMeshComponent* Body : Bodies)
+		{
+			UStaticMesh* Mesh = Body->GetStaticMesh();
+			if (!Mesh)
+			{
+				continue;
+			}
+			UMaterialInterface* Material = Body->GetMaterial(0);
+			int32* Found = LookIndex.Find({ Mesh, Material });
+			if (!Found)
+			{
+				FMilSavedDebrisLook Look;
+				Look.Mesh = Mesh;
+				if (const UMaterialInstanceDynamic* Dynamic = Cast<UMaterialInstanceDynamic>(Material))
+				{
+					Look.Material = Dynamic->Parent;
+					FLinearColor Color;
+					if (Dynamic->GetVectorParameterValue(FHashedMaterialParameterInfo(TEXT("Color")), Color))
+					{
+						Look.bTinted = true;
+						Look.Color = Color;
+					}
+				}
+				else
+				{
+					Look.Material = Material;
+				}
+				Found = &LookIndex.Add({ Mesh, Material }, Out.Looks.Add(Look));
+			}
+			// fallende Stuecke werden in ihrer jetzigen Lage gespeichert (beim Laden eingefroren)
+			Saved.Pieces.Add({ *Found, Body->GetComponentTransform() });
+		}
+		if (Saved.Pieces.IsEmpty())
+		{
+			Out.Collapses.Pop();
+		}
+	}
+}
+
+void UMilDebrisSubsystem::BeginRestore()
+{
+	Clear();
+	bRestoring = true;
+}
+
+void UMilDebrisSubsystem::RestoreState(const FMilSavedDebris& In)
+{
+	Clear();
+	bRestoring = false;
+	UWorld* World = GetWorld();
+	if (!World)
+	{
+		return;
+	}
+	struct FLoaded { UStaticMesh* Mesh = nullptr; UMaterialInterface* Material = nullptr; };
+	TArray<FLoaded> Looks;
+	for (const FMilSavedDebrisLook& Look : In.Looks)
+	{
+		FLoaded Loaded;
+		Loaded.Mesh = Cast<UStaticMesh>(Look.Mesh.TryLoad());
+		UMaterialInterface* Base = Cast<UMaterialInterface>(Look.Material.TryLoad());
+		if (Base && Look.bTinted)
+		{
+			UMaterialInstanceDynamic* Dynamic = UMaterialInstanceDynamic::Create(Base, this);
+			Dynamic->SetVectorParameterValue(TEXT("Color"), Look.Color);
+			Loaded.Material = Dynamic;
+		}
+		else
+		{
+			Loaded.Material = Base;
+		}
+		Looks.Add(Loaded);
+	}
+	for (const FMilSavedDebrisCollapse& Saved : In.Collapses)
+	{
+		if (Saved.Pieces.IsEmpty())
+		{
+			continue;
+		}
+		FActorSpawnParameters Params;
+		Params.ObjectFlags |= RF_Transient;
+		const FVector At = Saved.Pieces[0].World.GetLocation();
+		AActor* Holder = World->SpawnActor<AActor>(AActor::StaticClass(), FTransform(At), Params);
+		if (!Holder)
+		{
+			continue;
+		}
+		USceneComponent* Root = NewObject<USceneComponent>(Holder, TEXT("Root"));
+		Holder->SetRootComponent(Root);
+		Root->RegisterComponent();
+		Root->SetWorldTransform(FTransform(At));
+		FCollapse& Record = Collapses.AddDefaulted_GetRef();
+		Record.Holder = Holder;
+		for (const FMilSavedDebrisPiece& Piece : Saved.Pieces)
+		{
+			if (!Looks.IsValidIndex(Piece.Look) || !Looks[Piece.Look].Mesh)
+			{
+				continue;
+			}
+			UStaticMeshComponent* Body = NewObject<UStaticMeshComponent>(Holder);
+			Body->SetStaticMesh(Looks[Piece.Look].Mesh);
+			Body->SetMaterial(0, Looks[Piece.Look].Material);
+			Body->SetMobility(EComponentMobility::Movable);
+			Body->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+			Body->SetCanEverAffectNavigation(false);
+			Body->SetGenerateOverlapEvents(false);
+			Body->CastShadow = Piece.World.GetScale3D().GetMax() > 0.5f;
+			Body->SetupAttachment(Root);
+			Body->SetWorldTransform(Piece.World);
+			Body->RegisterComponent();
+			++Record.Pieces;
+		}
+	}
+	UE_LOG(LogMilSim, Log, TEXT("Truemmer geladen: %d Einstuerze, %d Stuecke"), Collapses.Num(), NumPieces());
 }
 
 float UMilDebrisSubsystem::NextFloat()
@@ -65,9 +207,9 @@ int32 UMilDebrisSubsystem::Collapse(TConstArrayView<FPiece> Parts, const FVector
 	const FVector2D& HalfExtent, float Yaw, int32* OutPhysics)
 {
 	UWorld* World = GetWorld();
-	if (!World || Parts.IsEmpty())
+	if (!World || Parts.IsEmpty() || bRestoring)
 	{
-		return 0;
+		return 0;	// ZG-M9: beim Laden liegen die gespeicherten Stuecke, nichts faellt neu
 	}
 	FActorSpawnParameters Params;
 	Params.ObjectFlags |= RF_Transient;

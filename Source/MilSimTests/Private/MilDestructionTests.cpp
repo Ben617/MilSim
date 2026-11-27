@@ -5,6 +5,7 @@
 #include "Tests/AutomationEditorCommon.h"
 #include "MilDebrisSubsystem.h"
 #include "MilRoadActor.h"
+#include "MilSaveGame.h"
 #include "MilVegetation.h"
 #include "MilTerrainLook.h"
 #include "MilCombatSubsystem.h"
@@ -123,6 +124,37 @@ bool FMilCollapseIntegrationTest::RunTest(const FString& Parameters)
 		}
 		TestEqual(TEXT("alle Stuecke eingefroren"), Debris->NumActiveBodies(), 0);
 		TestTrue(TEXT("Truemmer bleiben liegen"), Debris->NumPieces() > 20);
+		// ZG-M9: Spielstand - die Stuecke liegen nach dem Laden gleich da, nichts faellt neu, das Haus ist Truemmer
+		UMilSaveSubsystem* Saves = World->GetSubsystem<UMilSaveSubsystem>();
+		if (!TestNotNull(TEXT("Spielstandsystem"), Saves))
+		{
+			return true;
+		}
+		const int32 Pieces = Debris->NumPieces();
+		const int32 Collapses = Debris->NumCollapses();
+		const UMilSaveGame* Save = Saves->CreateSnapshot(TEXT("Truemmer"));
+		if (!TestNotNull(TEXT("Schnappschuss"), Save))
+		{
+			return true;
+		}
+		TestEqual(TEXT("Einstuerze im Spielstand"), Save->Debris.Collapses.Num(), Collapses);
+		FString Reason;
+		TestTrue(TEXT("Spielstand angewendet"), Saves->ApplySnapshot(*Save, &Reason));
+		AddInfo(FString::Printf(TEXT("geladen: %d Stuecke in %d Einstuerzen (vorher %d / %d)"), Debris->NumPieces(), Debris->NumCollapses(), Pieces, Collapses));
+		TestEqual(TEXT("gleich viele Stuecke"), Debris->NumPieces(), Pieces);
+		TestEqual(TEXT("gleich viele Einstuerze"), Debris->NumCollapses(), Collapses);
+		TestEqual(TEXT("nichts faellt neu"), Debris->NumActiveBodies(), 0);
+		TestFalse(TEXT("Einstuerze wieder zugelassen"), Debris->IsRestoring());
+		bool bRubble = false;
+		for (const FMilStructureState& State : World->GetSubsystem<UMilEngineeringSubsystem>()->GetStructures())
+		{
+			if (State.IsRubble())
+			{
+				const AMilStructureActor* Actor = Cast<AMilStructureActor>(State.Actor.Get());
+				bRubble = Actor && Actor->IsRubbleShown();
+			}
+		}
+		TestTrue(TEXT("zerstoertes Haus nach dem Laden als Truemmerhaufen"), bRubble);
 		return true;
 	}));
 	ADD_LATENT_AUTOMATION_COMMAND(FEndPlayMapCommand());
@@ -451,6 +483,17 @@ bool FMilRoadJunctionTest::RunTest(const FString& Parameters)
 		// feinere Reihen an der Kreuzung: mehr Dreiecke als allein, trotz der weggelassenen
 		TestTrue(TEXT("feinere Reihen an der Kreuzung"), B->GetRibbonTriangles() > 0 && AloneB > 0);
 		TestTrue(TEXT("Strassen weiter als Untergrund erkannt"), Loser->Contains(O + FVector(0.f, 0.f, 0.f)) || Winner->Contains(O));
+		// ZG-M9: Ausstattung - Leitpfosten je 50 m beidseits (120 m Landstrasse: bei 25 und 75 m, je zwei),
+		// zwei Vorfahrtschilder an der durchgehenden Kreuzung (Verlierer, beide Seiten), keines am Feldweg
+		AddInfo(FString::Printf(TEXT("Leitpfosten: Sieger %d, Verlierer %d, Feldweg %d; Schilder: Sieger %d, Verlierer %d, Feldweg %d"),
+			Winner->GetPostCount(), Loser->GetPostCount(), T->GetPostCount(), Winner->GetSignCount(), Loser->GetSignCount(), T->GetSignCount()));
+		TestTrue(TEXT("Leitpfosten an der Landstrasse"), Winner->GetPostCount() >= 2 && Winner->GetPostCount() <= 4);
+		TestEqual(TEXT("keine Leitpfosten am Feldweg"), T->GetPostCount(), 0);
+		TestEqual(TEXT("Verlierer: zwei Schilder"), Loser->GetSignCount(), 2);
+		TestEqual(TEXT("Sieger: kein Schild"), Winner->GetSignCount(), 0);
+		TestEqual(TEXT("Feldweg: kein Schild"), T->GetSignCount(), 0);
+		TestTrue(TEXT("Vorfahrt: Landstrasse in Fernstrasse ja, Ort in Ort nein"), NeedsYieldSign(EMilRoadClass::Main, EMilRoadClass::Highway)
+			&& !NeedsYieldSign(EMilRoadClass::Town, EMilRoadClass::Town) && !NeedsYieldSign(EMilRoadClass::Track, EMilRoadClass::Main));
 		return true;
 	}));
 	ADD_LATENT_AUTOMATION_COMMAND(FEndPlayMapCommand());

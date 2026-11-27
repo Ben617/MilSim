@@ -76,6 +76,7 @@ public:
 	void SetGapBlocked(bool bBlocked);
 	// Gebaeude (H-M4): Truemmerhaufen - keine Waende mehr (Sicht frei), Navmesh fuer Fahrzeuge gesperrt, Infanterie passiert
 	void SetRubble();
+	bool IsRubbleShown() const { return bRubbleShown; }	// ZG-M9 (Test)
 	// Kapitel ZG (ZG-M1): Einsturz mit Physik (nur Bild) - die Bauteile oberhalb von MinFloor (0 = alle) fallen als
 	// Stuecke (UMilDebrisSubsystem). Liefert die Zahl der Stuecke.
 	int32 CollapseParts(int32 MinFloor);
@@ -181,6 +182,7 @@ private:
 	int32 SliceTriangles = 0;
 	// Netz aufbauen und Grube anmelden; false, wenn es kein Gelaende gibt (dann festes Modell wie bisher)
 	bool ShowSlice();
+	bool bRubbleShown = false;
 	bool bDestroyedShown = false;	// Darstellung "zerstoert" aktiv (Schadensstufen aendern sie nicht mehr)
 	FVector CollapseFrom = FVector::ZeroVector;
 	bool bHasCollapseFrom = false;

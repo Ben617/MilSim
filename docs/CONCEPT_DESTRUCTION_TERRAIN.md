@@ -156,3 +156,29 @@ verlässlich laden.
   - **Lastfälle:** alle 28 gemessen, Kapitel ZG ohne messbare Kosten; Krater verändern den Lastfall Recon (gewollt).
     Werte in `docs/PERFORMANCE.md`, „Kapitel ZG abgeschlossen“.
   - **Kapitel ZG abgeschlossen.** Offen: Sichttest, Trümmerstücke im Spielstand, Straßenschilder und Leitpfosten.
+- **ZG-M9 (2026-11-27), Nachzügler:**
+  - **Trümmer im Spielstand** (`FMilSavedDebris` in `UMilSaveGame::Debris`): Die liegenden Stücke aller Einstürze
+    werden mit Lage, Modell und Werkstoff gespeichert (bei eingefärbten Werkstoffen Elternmaterial und Farbton
+    `Color`). Noch fallende Stücke werden in ihrer jetzigen Lage gespeichert. Beim Laden räumt
+    `UMilDebrisSubsystem::BeginRestore` alle Trümmer ab und unterdrückt neue Einstürze, solange die Bauwerke ihren
+    Zustand zurückerhalten; `RestoreState` legt die Stücke eingefroren hin. Ältere Spielstände: keine Stücke.
+  - **Fehler behoben:** Ein zerstörtes Haus kam beim Laden ohne Trümmerhaufen und ohne Sperre für Fahrzeuge zurück
+    (nur gesprengte Brücken wurden wiederhergestellt). `RestoreState` macht jetzt dasselbe wie das Zerstören.
+    Test: `MilSim.Game.Integration.Collapse` speichert und lädt nach dem Einfrieren (313 Stücke in 2 Einstürzen
+    gleich, nichts fällt neu, Haus als Trümmerhaufen).
+  - **Straßenausstattung** (nur Bild, PLATZHALTER aus Grundkörpern):
+    - Leitpfosten an Fern- und Landstraßen alle 50 m auf beiden Seiten, 1 m neben dem Fahrbahnrand (weiß mit
+      schwarzem Kopf, 1 m hoch); nicht auf Brücken und nicht an Kreuzungen. Ab 400 m nicht mehr gezeichnet.
+    - Schild „Vorfahrt gewähren“ an der Einmündung in eine vorfahrtberechtigte Straße, 3 m vor ihrem Rand rechts
+      in Fahrtrichtung. Nicht an Feldwegen und nicht zwischen zwei Ortsstraßen (rechts vor links).
+    - Schalter `MilSim.Roads.Furniture 0`. Test `MilSim.Game.Integration.RoadJunction` (4 Leitpfosten je 120 m
+      Landstraße, 2 Schilder an der unterlegenen Straße der Kreuzung, keine am Feldweg).
+  - **Untersuchung `VehicleCrossing`** (Schalter `MilSim.Roads.Planes`, nur zur Untersuchung): Ohne Platten
+    (`=0`) kommen 6 von 14 Fahrzeugen über die Brücke, 7 geben ihren Weg auf.
+    - Nur das Laden des Wasser-Materials (`=2`): wie ohne Platten.
+    - Platten ohne Material (`=3`): 14 von 14.
+    - Bauteile ohne Modell (`=4`, keine Ausdehnung): wie ohne Platten.
+    - Der Navmesh-Aufbau ist in beiden Fällen gleich (7,6 s).
+    - **Es kommt also auf die Ausdehnung unsichtbarer Bauteile ohne Kollision und Navigation an.** Wer sie liest,
+      ist noch offen; Kamera, Minikarte, Deckungspunkte und Luftunterstützung lesen nur Navmesh-Volumen oder
+      `AStaticMeshActor`. Die Platten bleiben deshalb bestehen.

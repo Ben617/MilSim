@@ -5739,6 +5739,17 @@ void UMilEngineeringSubsystem::RestoreState(const TArray<FMilSavedStructure>& In
 				Actor->SetDestroyedVisual();
 				Actor->SetGapBlocked(true);
 			}
+			else if (State.bDestroyed)
+			{
+				// ZG-M9: wie beim Zerstoeren (Befund: ein zerstoertes Haus kam ohne Truemmerhaufen und ohne Sperre fuer
+				// Fahrzeuge zurueck)
+				Actor->SetDestroyedVisual();
+				Actor->SetObstacleActive(false);
+				if (State.Definition && State.Definition->Floors > 0)
+				{
+					Actor->SetRubble();
+				}
+			}
 		}
 	}
 	// K7-4: Grabenlinien aus der gespeicherten Zeichnung wieder anmelden

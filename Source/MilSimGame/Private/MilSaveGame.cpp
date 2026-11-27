@@ -252,6 +252,10 @@ UMilSaveGame* UMilSaveSubsystem::CreateSnapshot(const FString& DisplayName) cons
 	{
 		GroundMarks->CaptureState(Save->GroundMarks);	// ZG-M3/M4
 	}
+	if (const UMilDebrisSubsystem* Debris = World ? World->GetSubsystem<UMilDebrisSubsystem>() : nullptr)
+	{
+		Debris->CaptureState(Save->Debris);	// ZG-M9
+	}
 	if (const UMilSimulationSubsystem* Simulation = World ? World->GetSubsystem<UMilSimulationSubsystem>() : nullptr)
 	{
 		Save->SimulatedSteps = Simulation->GetSimulatedSteps();
@@ -449,6 +453,12 @@ bool UMilSaveSubsystem::ApplySnapshot(const UMilSaveGame& Save, FString* OutReas
 	}
 	// --- SL-M3: Subsysteme. Erst nach Einheiten und Fahrzeugen, weil die Zuordnung Soldat -> Bauwerk und die
 	// Auftraege auf die geladenen Kennungen zeigen.
+	// ZG-M9: Truemmer abraeumen; waehrend die Bauwerke ihren Zustand zurueckerhalten, faellt nichts neu
+	UMilDebrisSubsystem* Debris = World ? World->GetSubsystem<UMilDebrisSubsystem>() : nullptr;
+	if (Debris)
+	{
+		Debris->BeginRestore();
+	}
 	if (UMilEngineeringSubsystem* Engineering = World ? World->GetSubsystem<UMilEngineeringSubsystem>() : nullptr)
 	{
 		Engineering->RestoreState(Save.Structures, Save.Minefields, Save.IEDs);
@@ -489,6 +499,10 @@ bool UMilSaveSubsystem::ApplySnapshot(const UMilSaveGame& Save, FString* OutReas
 	if (UMilGroundMarksSubsystem* GroundMarks = World ? World->GetSubsystem<UMilGroundMarksSubsystem>() : nullptr)
 	{
 		GroundMarks->RestoreState(Save.GroundMarks);	// ZG-M3/M4
+	}
+	if (Debris)
+	{
+		Debris->RestoreState(Save.Debris);	// ZG-M9: gespeicherte Stuecke eingefroren hinlegen
 	}
 	if (UMilSimulationSubsystem* Simulation = World ? World->GetSubsystem<UMilSimulationSubsystem>() : nullptr)
 	{

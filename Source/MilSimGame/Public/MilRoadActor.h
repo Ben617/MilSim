@@ -7,6 +7,7 @@
 class UBoxComponent;
 class UStaticMeshComponent;
 class UProceduralMeshComponent;
+class UInstancedStaticMeshComponent;
 
 // Strassenklasse (Kapitel H2, H2-M1): Breite und Darstellung; alle Klassen sind fuer Fahrzeuge guenstige Navmesh-Flaechen
 UENUM(BlueprintType)
@@ -43,6 +44,15 @@ namespace MilSim::Roads
 	MILSIMGAME_API int32 JunctionRank(EMilRoadClass RoadClass);
 	// Reihenabstand des Bandes nahe an anderen Strassen (statt RowStepCm), damit die Kanten der Kreuzung sauber sind
 	inline constexpr float JunctionStepCm = 150.f;
+	// ZG-M9: Strassenausstattung (nur Bild, PLATZHALTER aus Grundkoerpern): Leitpfosten an Fern- und Landstrassen je
+	// PostSpacingCm auf beiden Seiten, PostOffsetCm neben dem Fahrbahnrand; Schild "Vorfahrt gewaehren" an der
+	// Einmuendung in eine vorfahrtberechtigte Strasse, SignBackCm vor ihrem Rand
+	inline constexpr float PostSpacingCm = 5000.f;
+	inline constexpr float PostOffsetCm = 100.f;
+	inline constexpr float SignBackCm = 300.f;
+	MILSIMGAME_API bool HasPosts(EMilRoadClass RoadClass);
+	// Bekommt die Einmuendung von Minor in Major ein Schild? (nicht Feldwege, nicht Ortsstrasse in Ortsstrasse)
+	MILSIMGAME_API bool NeedsYieldSign(EMilRoadClass Minor, EMilRoadClass Major);
 }
 
 // Strasse als Linienzug (H2-M1): Punkte relativ zum Actor, Breite; erzeugt je Abschnitt eine Navmesh-Flaeche (UMilNavArea_Road, von
@@ -108,7 +118,18 @@ public:
 	// Messwerte des letzten Bandes: weggelassene Vierecke (unter einer anderen Strasse) und umgefaerbte (Muendung)
 	int32 GetJunctionDropped() const { return JunctionDropped; }
 	int32 GetJunctionRecolored() const { return JunctionRecolored; }
+	// ZG-M9: Zahl der Leitpfosten und Schilder dieser Strasse
+	int32 GetPostCount() const { return PostCount; }
+	int32 GetSignCount() const { return SignCount; }
 private:
+	void BuildFurniture();
+	bool CoveredByOtherRoad(const FVector& World) const;	// nur waehrend ShapeJunctions
+	UPROPERTY(Transient) TObjectPtr<UInstancedStaticMeshComponent> PostBodies;
+	UPROPERTY(Transient) TObjectPtr<UInstancedStaticMeshComponent> PostBands;
+	UPROPERTY(Transient) TObjectPtr<UInstancedStaticMeshComponent> SignPoles;
+	UPROPERTY(Transient) TObjectPtr<UProceduralMeshComponent> SignPlates;
+	int32 PostCount = 0;
+	int32 SignCount = 0;
 	int32 RibbonTriangles = 0;
 	int32 JunctionDropped = 0;
 	int32 JunctionRecolored = 0;
