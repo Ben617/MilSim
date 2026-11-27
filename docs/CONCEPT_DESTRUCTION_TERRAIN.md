@@ -120,3 +120,21 @@ verlässlich laden.
   - **Nur Bild:** Die Simulation liest weiter den Untergrund.
   - Test `MilSim.Core.Vegetation.FieldCrops`. Die Kosten auf der Grafikkarte prüft der Sichttest; die Dichte
     hängt an der Grafikstufe.
+- **ZG-M7 (2026-11-27), Straßen:**
+  - Jede Straße ist ein durchgehendes Band (`AMilRoadActor::BuildRibbon`, prozedurales Netz, Material
+    `M_MilTerrain`) statt je Abschnitt einer flachen Platte mit dem Wassermaterial.
+  - Reihen liegen alle 6 m und an jedem Punkt; an Knicken ist die Richtung gemittelt und die Breite gestreckt (ohne
+    Lücke).
+  - Jede Ecke folgt dem Linienzug (Brücken) und liegt nie unter dem Gelände (Querneigung).
+  - **Querschnitt** (`MilSim::Roads::CrossSection`):
+    - Land- und Fernstraße: Bankett aus Schotter (75 cm), Randlinien, Belag, Leitlinie in der Mitte (6 m Strich,
+      12 m Lücke).
+    - Ortsstraße: Bordsteine.
+    - Feldweg: Grasrand, zwei Fahrspuren, Grasnarbe in der Mitte.
+    - Leichte Fleckigkeit des Belags je Reihe.
+  - **Kreuzungen:** Die höhere Klasse liegt 1 cm höher (Fernstraße 7 cm, Feldweg 4 cm über dem Gelände).
+  - Navmesh-Flächen und Untergrund unverändert. Test `MilSim.Game.Integration.RoadRibbon`.
+  - **Unerklärter Befund:** Ohne die alten Platten je Abschnitt verliert im Test `VehicleCrossing` die Hälfte der
+    Fahrzeuge auf der Talkarte reproduzierbar ihren Weg, obwohl die Platten weder Kollision noch Navigation haben.
+    Die Platten bleiben deshalb bestehen, nur unsichtbar. Schalter `MilSim.Roads.Ribbon 0`: Platten statt Band.
+  - Offen: Kreuzungen sind überlagert, nicht ausgeformt; keine Straßenschilder und Leitpfosten.

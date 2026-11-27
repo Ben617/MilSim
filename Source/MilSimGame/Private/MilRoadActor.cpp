@@ -10,6 +10,71 @@
 #include "MilSurfaceSubsystem.h"
 #include "MilVisualSubsystem.h"
 #include "MilGameplayTags.h"
+#include "MilWorldSubsystem.h"
+#include "ProceduralMeshComponent.h"
+#include "HAL/IConsoleManager.h"
+
+static TAutoConsoleVariable<int32> CVarMilRoadRibbon(TEXT("MilSim.Roads.Ribbon"), 1,
+	TEXT("ZG-M7: Strassen als Band mit Querschnitt (1) bzw. als einfache Platten (0)"));
+
+namespace MilSim::Roads
+{
+	void CrossSection(EMilRoadClass RoadClass, float Width, TArray<FBand>& OutBands)
+	{
+		OutBands.Reset();
+		const float H = Width * 0.5f;
+		const FColor Asphalt(74, 74, 76), Line(222, 222, 214), Gravel(128, 120, 102), Curb(158, 156, 150);
+		const FColor Rut(112, 94, 70), Grass(94, 114, 56);
+		auto Add = [&OutBands](float Y0, float Y1, FColor C, bool bDashed = false, FColor Gap = FColor::Black)
+		{
+			OutBands.Add({ Y0, Y1, C, bDashed, Gap });
+		};
+		switch (RoadClass)
+		{
+		case EMilRoadClass::Track:
+			// Feldweg: Grasrand, zwei Fahrspuren, Grasnarbe in der Mitte
+			Add(-H, -H * 0.8f, Grass);
+			Add(-H * 0.8f, -H * 0.22f, Rut);
+			Add(-H * 0.22f, H * 0.22f, Grass);
+			Add(H * 0.22f, H * 0.8f, Rut);
+			Add(H * 0.8f, H, Grass);
+			break;
+		case EMilRoadClass::Town:
+			// Ortsstrasse: Bordsteine, Belag, keine Markierung
+			Add(-H, -H + 25.f, Curb);
+			Add(-H + 25.f, H - 25.f, Asphalt);
+			Add(H - 25.f, H, Curb);
+			break;
+		default:
+			// Land- und Fernstrasse: Bankett, Randlinie, Belag, gestrichelte Mitte (Leitlinie), Belag, Randlinie, Bankett
+			Add(-H - 75.f, -H, Gravel);
+			Add(-H, -H + 15.f, Line);
+			Add(-H + 15.f, -7.5f, Asphalt);
+			Add(-7.5f, 7.5f, Line, true, Asphalt);
+			Add(7.5f, H - 15.f, Asphalt);
+			Add(H - 15.f, H, Line);
+			Add(H, H + 75.f, Gravel);
+			break;
+		}
+	}
+
+	bool DashOn(float AlongCm)
+	{
+		// Leitlinie: 6 m Strich, 12 m Luecke
+		return FMath::Fmod(FMath::Max(AlongCm, 0.f), 1800.f) < 600.f;
+	}
+
+	float LiftCm(EMilRoadClass RoadClass)
+	{
+		switch (RoadClass)
+		{
+		case EMilRoadClass::Highway: return 7.f;
+		case EMilRoadClass::Main: return 6.f;
+		case EMilRoadClass::Town: return 5.f;
+		default: return 4.f;
+		}
+	}
+}
 
 AMilRoadActor::AMilRoadActor()
 {
@@ -105,8 +170,13 @@ void AMilRoadActor::Rebuild()
 	for (UStaticMeshComponent* Mesh : Surfaces) { if (Mesh) { Mesh->DestroyComponent(); } }
 	NavBoxes.Reset();
 	Surfaces.Reset();
-	// GR-M2: Strassenbelag ueber den Austauschpunkt
+	// ZG-M7: Fahrbahn als Band mit Querschnitt (statt je Abschnitt einer flachen Platte); ohne Gelaendematerial
+	// bleibt der Platzhalter ueber den Austauschpunkt (GR-M2)
+	BuildRibbon();
 	UMilVisualSubsystem* Visual = GetWorld() ? GetWorld()->GetSubsystem<UMilVisualSubsystem>() : nullptr;
+	// Die Platten bleiben auch mit Band bestehen (unsichtbar): Ohne sie verlor im Test VehicleCrossing die Haelfte der
+	// Fahrzeuge auf der Talkarte ihren Weg - die Ursache ist offen (die Platten haben weder Kollision noch Navigation).
+	const bool bHidePlanes = RibbonTriangles > 0;
 	UStaticMesh* Plane = Visual ? Visual->ResolveMesh(MilSimTags::Visual_Road) : nullptr;
 	const UMilSimSettings* Settings = GetDefault<UMilSimSettings>();
 	const float W = GetWidth();
@@ -143,6 +213,7 @@ void AMilRoadActor::Rebuild()
 			{
 				Mesh->SetMaterial(0, Base);
 			}
+			Mesh->SetVisibility(!bHidePlanes);
 			Mesh->RegisterComponent();
 			if (UMaterialInstanceDynamic* Material = Mesh->CreateDynamicMaterialInstance(0))
 			{
@@ -151,6 +222,132 @@ void AMilRoadActor::Rebuild()
 			}
 			Surfaces.Add(Mesh);
 		}
+	}
+}
+
+void AMilRoadActor::BuildRibbon()
+{
+	if (Ribbon)
+	{
+		Ribbon->DestroyComponent();
+		Ribbon = nullptr;
+	}
+	RibbonTriangles = 0;
+	UMaterialInterface* Material = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/MilSim/Materials/M_MilTerrain.M_MilTerrain"), nullptr, LOAD_NoWarn | LOAD_Quiet);
+	if (!Material || Points.Num() < 2 || !GetWorld() || CVarMilRoadRibbon.GetValueOnGameThread() == 0)
+	{
+		return;
+	}
+	TArray<MilSim::Roads::FBand> Bands;
+	MilSim::Roads::CrossSection(RoadClass, GetWidth(), Bands);
+	// Reihen entlang der Mittellinie: an jedem Punkt (Richtung gemittelt, Breite an Knicken gestreckt) und
+	// dazwischen je RowStepCm
+	struct FRow { FVector Center; FVector Side; float Along; };
+	TArray<FRow> Rows;
+	float Along = 0.f;
+	for (int32 k = 0; k + 1 < Points.Num(); ++k)
+	{
+		const FVector A = Points[k], B = Points[k + 1];
+		const FVector Dir = (B - A).GetSafeNormal2D();
+		if (Dir.IsNearlyZero())
+		{
+			continue;
+		}
+		const float Length = static_cast<float>(FVector::Dist2D(A, B));
+		FVector Joint = Dir;
+		float Stretch = 1.f;
+		if (k > 0)
+		{
+			const FVector Prev = (A - Points[k - 1]).GetSafeNormal2D();
+			if (!Prev.IsNearlyZero())
+			{
+				Joint = (Prev + Dir).GetSafeNormal2D();
+				Stretch = 1.f / FMath::Max(static_cast<float>(FVector::DotProduct(Joint, Dir)), 0.5f);
+			}
+		}
+		const FVector SideOf = FVector(-Joint.Y, Joint.X, 0.f) * Stretch;
+		Rows.Add({ A, SideOf, Along });
+		const int32 Steps = FMath::FloorToInt(Length / MilSim::Roads::RowStepCm);
+		for (int32 s = 1; s <= Steps; ++s)
+		{
+			const float T = s * MilSim::Roads::RowStepCm / Length;
+			if (T < 0.999f)
+			{
+				Rows.Add({ FMath::Lerp(A, B, T), FVector(-Dir.Y, Dir.X, 0.f), Along + s * MilSim::Roads::RowStepCm });
+			}
+		}
+		Along += Length;
+		if (k + 2 == Points.Num())
+		{
+			Rows.Add({ B, FVector(-Dir.Y, Dir.X, 0.f), Along });
+		}
+	}
+	if (Rows.Num() < 2)
+	{
+		return;
+	}
+	const UMilWorldSubsystem* Heights = GetWorld()->GetSubsystem<UMilWorldSubsystem>();
+	const bool bRelief = Heights && Heights->HasRelief();
+	const FTransform& ToWorld = GetActorTransform();
+	const float Lift = MilSim::Roads::LiftCm(RoadClass);
+	// Hoehe einer Ecke: Linienzug (traegt Bruecken), aber nie unter dem Gelaende (Querneigung)
+	auto Corner = [&](const FRow& Row, float Y) -> FVector
+	{
+		FVector Local = Row.Center + Row.Side * Y;
+		if (bRelief)
+		{
+			const FVector World = ToWorld.TransformPosition(Local);
+			const float Ground = Heights->GetHeightAt(World, World.Z) - static_cast<float>(ToWorld.GetLocation().Z);
+			Local.Z = FMath::Max(Local.Z, Ground);
+		}
+		Local.Z += Lift;
+		return Local;
+	};
+	Ribbon = NewObject<UProceduralMeshComponent>(this, TEXT("RoadRibbon"), RF_Transient);
+	Ribbon->SetupAttachment(Root);
+	Ribbon->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	Ribbon->SetCanEverAffectNavigation(false);
+	Ribbon->SetCastShadow(false);
+	Ribbon->RegisterComponent();
+	// Abschnitte zu je hoechstens RowsPerSection Reihen (lange Strassen der erzeugten Welt)
+	constexpr int32 RowsPerSection = 400;
+	int32 Section = 0;
+	for (int32 First = 0; First + 1 < Rows.Num(); First += RowsPerSection)
+	{
+		const int32 Last = FMath::Min(First + RowsPerSection, Rows.Num() - 1);
+		TArray<FVector> Vertices;
+		TArray<int32> Triangles;
+		TArray<FVector> Normals;
+		TArray<FVector2D> UVs;
+		TArray<FColor> Colors;
+		for (int32 r = First; r < Last; ++r)
+		{
+			const FRow& R0 = Rows[r];
+			const FRow& R1 = Rows[r + 1];
+			const bool bDash = MilSim::Roads::DashOn((R0.Along + R1.Along) * 0.5f);
+			// leichte Fleckigkeit des Belags (Ausbesserungen, Abnutzung) je Reihe
+			const float Shade = 0.94f + 0.12f * static_cast<float>(GetTypeHash(FIntPoint(r, Section) ) % 1000u) / 1000.f;
+			for (const MilSim::Roads::FBand& Band : Bands)
+			{
+				const FColor Base = Band.bDashed && !bDash ? Band.GapColor : Band.Color;
+				const FColor C(static_cast<uint8>(FMath::Clamp(Base.R * Shade, 0.f, 255.f)), static_cast<uint8>(FMath::Clamp(Base.G * Shade, 0.f, 255.f)),
+					static_cast<uint8>(FMath::Clamp(Base.B * Shade, 0.f, 255.f)), 0);
+				const FVector P0 = Corner(R0, Band.Y0), P1 = Corner(R0, Band.Y1), P2 = Corner(R1, Band.Y1), P3 = Corner(R1, Band.Y0);
+				const FVector N = FVector::CrossProduct(P2 - P0, P1 - P3).GetSafeNormal();
+				const FVector Up = N.Z < 0.f ? -N : N;
+				const int32 Base0 = Vertices.Num();
+				Vertices.Append({ P0, P1, P2, P3 });
+				Normals.Append({ Up, Up, Up, Up });
+				Colors.Append({ C, C, C, C });
+				UVs.Append({ FVector2D(0, 0), FVector2D(1, 0), FVector2D(1, 1), FVector2D(0, 1) });
+				// gleiche Umlaufrichtung wie das Gelaendenetz (AMilTerrainActor): von oben sichtbar
+				Triangles.Append({ Base0, Base0 + 1, Base0 + 3, Base0 + 3, Base0 + 1, Base0 + 2 });
+			}
+		}
+		Ribbon->CreateMeshSection(Section, Vertices, Triangles, Normals, UVs, Colors, TArray<FProcMeshTangent>(), false);
+		Ribbon->SetMaterial(Section, Material);
+		RibbonTriangles += Triangles.Num() / 3;
+		++Section;
 	}
 }
 

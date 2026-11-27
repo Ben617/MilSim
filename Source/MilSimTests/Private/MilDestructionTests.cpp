@@ -4,6 +4,7 @@
 #include "Tests/AutomationCommon.h"
 #include "Tests/AutomationEditorCommon.h"
 #include "MilDebrisSubsystem.h"
+#include "MilRoadActor.h"
 #include "MilVegetation.h"
 #include "MilTerrainLook.h"
 #include "MilCombatSubsystem.h"
@@ -316,6 +317,71 @@ bool FMilFieldCropTest::RunTest(const FString& Parameters)
 	AddInfo(FString::Printf(TEXT("%d Getreidebueschel auf 36 ha"), Plants.Num()));
 	TestTrue(TEXT("Getreide gestreut"), Plants.Num() > 0);
 	TestEqual(TEXT("nur auf Getreideschlaegen"), Misplaced, 0);
+	return true;
+}
+
+// ZG-M7: Strassen als Band mit Querschnitt - Baender lueckenlos ueber die Breite, Leitlinie 6/12 m, Feldweg mit
+// Grasnarbe; ein Strassen-Actor baut sein Band
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMilRoadRibbonTest, "MilSim.Game.Integration.RoadRibbon",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FMilRoadRibbonTest::RunTest(const FString& Parameters)
+{
+	using namespace MilSim::Roads;
+	for (const EMilRoadClass Class : { EMilRoadClass::Highway, EMilRoadClass::Main, EMilRoadClass::Town, EMilRoadClass::Track })
+	{
+		TArray<FBand> Bands;
+		CrossSection(Class, 700.f, Bands);
+		bool bContiguous = Bands.Num() >= 3;
+		for (int32 k = 1; k < Bands.Num(); ++k)
+		{
+			bContiguous &= FMath::IsNearlyEqual(Bands[k].Y0, Bands[k - 1].Y1);
+		}
+		TestTrue(*FString::Printf(TEXT("Querschnitt %d lueckenlos"), static_cast<int32>(Class)), bContiguous);
+		TestTrue(TEXT("mindestens die Fahrbahnbreite"), Bands.Last().Y1 - Bands[0].Y0 >= 700.f - 1.f);
+		const bool bDashed = Bands.ContainsByPredicate([](const FBand& B) { return B.bDashed; });
+		TestEqual(TEXT("Leitlinie nur auf Land- und Fernstrasse"), bDashed, Class == EMilRoadClass::Highway || Class == EMilRoadClass::Main);
+	}
+	TestTrue(TEXT("Strich am Anfang"), DashOn(100.f));
+	TestFalse(TEXT("Luecke nach 6 m"), DashOn(900.f));
+	TestTrue(TEXT("naechster Strich nach 18 m"), DashOn(1900.f));
+	TestTrue(TEXT("hoehere Klasse oben"), LiftCm(EMilRoadClass::Highway) > LiftCm(EMilRoadClass::Track));
+
+	MilTest::SetCombatEnabled(false);
+	MilTest::SetAIEnabled(false);
+	if (!TestTrue(TEXT("Testkarte geoeffnet"), AutomationOpenMap(TEXT("/Game/MilSim/Maps/L_Phase1_Test"))))
+	{
+		return false;
+	}
+	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([this]()
+	{
+		UWorld* World = AutomationCommon::GetAnyGameWorld();
+		UMilUnitSubsystem* Units = World ? World->GetSubsystem<UMilUnitSubsystem>() : nullptr;
+		if (!Units || Units->GetStore().Num() == 0)
+		{
+			return false;
+		}
+		const FTransform At(FVector(-8000.f, 8000.f, 0.f));
+		AMilRoadActor* Road = World->SpawnActorDeferred<AMilRoadActor>(AMilRoadActor::StaticClass(), At);
+		Road->RoadClass = EMilRoadClass::Main;
+		Road->Points = { FVector::ZeroVector, FVector(6000.f, 0.f, 0.f), FVector(9000.f, 3000.f, 0.f) };
+		Road->FinishSpawning(At);
+		// 60 m + 42 m: rund 18 Reihen, je 7 Baender, je 2 Dreiecke
+		AddInfo(FString::Printf(TEXT("Band: %d Dreiecke"), Road->GetRibbonTriangles()));
+		TestTrue(TEXT("Band gebaut"), Road->GetRibbonTriangles() >= 16 * 7 * 2);
+		TestTrue(TEXT("Strasse weiter als Untergrund erkannt"), Road->Contains(At.GetLocation() + FVector(3000.f, 100.f, 0.f)));
+		// nur Bild: Ein Strahl von oben trifft den Boden, nicht das Band (6 cm darueber)
+		FHitResult Hit;
+		const FVector Probe = At.GetLocation() + FVector(3000.f, 0.f, 0.f);
+		if (World->LineTraceSingleByChannel(Hit, Probe + FVector(0.f, 0.f, 500.f), Probe - FVector(0.f, 0.f, 500.f), ECC_WorldStatic))
+		{
+			AddInfo(FString::Printf(TEXT("Treffer %s bei z = %.1f"), *GetNameSafe(Hit.GetComponent()), Hit.ImpactPoint.Z));
+			TestFalse(TEXT("Band ohne Kollision"), Hit.GetActor() == Road);
+		}
+		return true;
+	}));
+	ADD_LATENT_AUTOMATION_COMMAND(FEndPlayMapCommand());
+	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([]() { MilTest::SetCombatEnabled(true); MilTest::SetAIEnabled(true); return true; }));
 	return true;
 }
 

@@ -6,6 +6,7 @@
 
 class UBoxComponent;
 class UStaticMeshComponent;
+class UProceduralMeshComponent;
 
 // Strassenklasse (Kapitel H2, H2-M1): Breite und Darstellung; alle Klassen sind fuer Fahrzeuge guenstige Navmesh-Flaechen
 UENUM(BlueprintType)
@@ -16,6 +17,26 @@ enum class EMilRoadClass : uint8
 	Town,		// Ortsstrasse
 	Track,		// Feldweg
 };
+
+// ZG-M7: Querschnitt einer Strasse - Baender quer zur Fahrtrichtung (Y von der Mitte, cm) mit Farbe (sRGB wie die
+// Gelaendefarben); gestrichelte Baender wechseln zwischen Linie und Belag (6 m Linie, 12 m Luecke)
+namespace MilSim::Roads
+{
+	struct FBand
+	{
+		float Y0 = 0.f;
+		float Y1 = 0.f;
+		FColor Color = FColor::Black;
+		bool bDashed = false;
+		FColor GapColor = FColor::Black;	// Farbe in der Luecke einer gestrichelten Linie
+	};
+	MILSIMGAME_API void CrossSection(EMilRoadClass RoadClass, float Width, TArray<FBand>& OutBands);
+	// Liniensegment an Laengsposition (cm): gestrichelte Linie sichtbar?
+	MILSIMGAME_API bool DashOn(float AlongCm);
+	inline constexpr float RowStepCm = 600.f;
+	// Hoehe ueber dem Gelaende je Klasse: die hoehere Klasse liegt an Kreuzungen oben
+	MILSIMGAME_API float LiftCm(EMilRoadClass RoadClass);
+}
 
 // Strasse als Linienzug (H2-M1): Punkte relativ zum Actor, Breite; erzeugt je Abschnitt eine Navmesh-Flaeche (UMilNavArea_Road, von
 // Fahrzeugen bevorzugt ueber UMilNavFilter_Vehicle), eine Platzhalter-Flaeche (Darstellung) und meldet sich beim Untergrund-Subsystem
@@ -67,5 +88,12 @@ private:
 	mutable bool bSegmentGridValid = false;
 	UPROPERTY(Transient) TArray<TObjectPtr<UBoxComponent>> NavBoxes;
 	UPROPERTY(Transient) TArray<TObjectPtr<UStaticMeshComponent>> Surfaces;
+	// ZG-M7: Fahrbahn als durchgehendes Band (Querschnitt nach Klasse, folgt dem Gelaende)
+	UPROPERTY(Transient) TObjectPtr<UProceduralMeshComponent> Ribbon;
+	void BuildRibbon();
+public:
+	int32 GetRibbonTriangles() const { return RibbonTriangles; }
+private:
+	int32 RibbonTriangles = 0;
 	UPROPERTY(VisibleAnywhere, Category = "MilSim") TObjectPtr<USceneComponent> Root;
 };
