@@ -43,9 +43,12 @@ public:
 	void SetCraftLevel(FMilUnitId Id, int32 Level);
 	void SetPhysicalLevel(FMilUnitId Id, int32 Level);
 	bool AddCraftPoints(FMilUnitId Id, float Points);
+	// Kapitel G: Koerperstufe nach den Punkten anheben (Punkte bleiben erhalten); true bei Aufstieg
+	bool RaisePhysicalLevelFromPoints(FMilUnitId Id);
 	FString GetCraftName(FMilUnitId Id, bool bShort = false) const;
 	FString GetPhysicalName(FMilUnitId Id, bool bShort = false) const;
 	FMilExperienceEvent OnCraftLevelUp;
+	FMilExperienceEvent OnPhysicalLevelUp;	// Kapitel G
 
 	// Aufgeben (N-M6): Soldat gilt als gefangen (nicht mehr handlungsfaehig, kein Ziel mehr)
 	void CaptureUnit(FMilUnitId Id);

@@ -15,7 +15,7 @@ Schießen, Bauen – und das andere auf Körperliche)“. Entscheidungen auf Rü
 |---|---|---|
 | Erfahrung (seit N-M1) | Reaktion, Unterdrückung, Moralverlust, Wahrnehmung, Nahkampf | Treffer, Zeit unter Feuer, überstandene Gefechte, Nahkampfsiege |
 | Handwerk (neu) | Streuung (Gewehr, Handgranate, Zusatzwaffe, Steilfeuer, Bordwaffe), Nachladen, Bautempo, Bereitmachen schwerer Waffen | Schüsse, Treffer, Sekunden Bauarbeit |
-| Körper (neu) | Tempo zu Fuß, Zuwachs und Erholung der Erschöpfung, Nahkampfkraft | im Gefecht fest |
+| Körper (neu) | Tempo zu Fuß, Zuwachs und Erholung der Erschöpfung, Nahkampfkraft | Fußmarsch, erschöpft schneller (seit Kapitel G, 2026-11-27; vorher fest) |
 
 Die Streuung aller Erfahrungsstufen ist in den Daten jetzt 1,0. Der Faktor bleibt im Code und kann wieder genutzt
 werden.
@@ -35,15 +35,19 @@ werden.
 Wachstum: 0,02 Punkte je Schuss, 0,3 je Treffer, 0,02 je Sekunde Bauarbeit. Ein regulärer Soldat braucht etwa
 170 Treffer für die nächste Stufe; in einem Gefecht steigt kaum jemand auf.
 
-**Körper** (Tempo / Erschöpfung / Erholung / Nahkampf):
+**Körper** (Schwelle in Punkten seit Kapitel G; Tempo / Erschöpfung / Erholung / Nahkampf):
 
-| Stufe | Tempo | Erschöpfung | Erholung | Nahkampf |
-|---|---|---|---|---|
-| Untrainiert | 0,85 | 1,5 | 0,7 | 0,8 |
-| Grundfitness | 0,93 | 1,2 | 0,85 | 0,9 |
-| Regulär | 1,0 | 1,0 | 1,0 | 1,0 |
-| Gut trainiert | 1,05 | 0,8 | 1,2 | 1,1 |
-| Elite | 1,1 | 0,6 | 1,4 | 1,25 |
+| Stufe | Schwelle | Tempo | Erschöpfung | Erholung | Nahkampf |
+|---|---|---|---|---|---|
+| Untrainiert | 0 | 0,85 | 1,5 | 0,7 | 0,8 |
+| Grundfitness | 15 | 0,93 | 1,2 | 0,85 | 0,9 |
+| Regulär | 40 | 1,0 | 1,0 | 1,0 | 1,0 |
+| Gut trainiert | 100 | 1,05 | 0,8 | 1,2 | 1,1 |
+| Elite | 250 | 1,1 | 0,6 | 1,4 | 1,25 |
+
+Wachstum (Kapitel G): 1 Punkt je Kilometer zu Fuß, mal (1 + 2 × Erschöpfung 0..1) – erschöpft bis 3 Punkte je km.
+Ein regulärer Soldat braucht 60 km gemütlich oder etwa 20 km am Limit bis „Gut trainiert“; in einem Gefecht steigt
+kaum jemand auf. Auch gefahrene Soldaten sammeln nichts (sie bewegen sich nicht selbst).
 
 **Ausgangsstufen** (Vorlagen und reale Soldaten nach Namen; PLATZHALTER):
 - Scharfschützen: Handwerk Elite, Körper gut.
@@ -82,7 +86,26 @@ Keine pauschalen Nationsunterschiede. Je Soldat überschreibbar mit den Spalten 
 - **Tests:** `MilSim.Game.Scenario.TrainingSetup` (Umlauf, Beschriftung, JSON) und
   `MilSim.Game.Integration.TrainingSetup` (gewählte Stufen bei allen Soldaten der Kraft, Gegenseite mit Vorgabe).
 
-## 5. Offen
+## 5. Kapitel G: Körper wächst (2026-11-27)
 
-- Körper wächst nicht (Entscheidung); ein Wachstum durch Märsche wäre leicht nachzurüsten.
+Vorgabe des Benutzers (2026-11-27, Auswahl zu „Erfahrung von Soldaten“): „Körper wächst“ und „Veteranen“.
+
+- **Daten:** `FMilPhysicalLevel::Threshold`, `FMilPhysicalGain` (`PerFootKm`, `FatigueBonus`) an
+  `UMilTrainingDefinition::PhysicalGain`, Punkte `FMilUnitTraining::PhysicalPoints` (im Spielstand; alte Stände
+  beginnen bei 0 und steigen erst ab der nächsten Schwelle). Werte in `create_training_content.py` (PLATZHALTER).
+- **Kern:** `MilSim::Training::PhysicalLevelForPoints`, `MarchPoints`; `SetPhysicalLevel` setzt die Punkte auf die
+  Schwelle der Stufe (wie beim Handwerk).
+- **Simulation:** im Erschöpfungsdurchgang von `UMilMovementSubsystem::SimulateStep` (kein eigener Durchlauf). Aufstiege
+  werden gesammelt und nach der Schleife über `UMilUnitSubsystem::RaisePhysicalLevelFromPoints` angewandt: Werte über
+  das Verhältnis neu/alt, Punkte bleiben, Ereignis `OnPhysicalLevelUp`, Logzeile.
+- **Ergebnisse:** Lastfälle bitgleich (Fight 11 984 / 2 313), weil im Lastfall niemand eine Schwelle erreicht.
+- **Tests:** `MilSim.Core.Training.PhysicalGrowth`, `MilSim.Game.Integration.PhysicalGrowth` (direkter Aufstieg und
+  Aufstieg im Bewegungsschritt).
+- **Veteranen** (gewachsene Stufen über die Weltkarte an den Verband zurück): zurückgestellt. Sie brauchen die
+  Gefechtsschnittstelle GS-M3 bis GS-M6 vom Branch `weltkarte`; eine Zusammenführung hat der Benutzer am 2026-11-27
+  abgelehnt.
+
+## 6. Offen
+
 - Werte sind PLATZHALTER.
+- Körper sinkt nicht (Verwundung, lange Ruhe).

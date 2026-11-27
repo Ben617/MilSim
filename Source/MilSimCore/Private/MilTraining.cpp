@@ -45,7 +45,26 @@ namespace MilSim::Training
 			return;
 		}
 		Training.PhysicalLevel = FMath::Clamp(Level, 0, Levels.Num() - 1);
+		Training.PhysicalPoints = Levels[Training.PhysicalLevel].Threshold;
 		Training.Physical = Levels[Training.PhysicalLevel].Factors;
+	}
+
+	int32 PhysicalLevelForPoints(TConstArrayView<FMilPhysicalLevel> Levels, float Points)
+	{
+		int32 Result = Levels.IsEmpty() ? INDEX_NONE : 0;
+		for (int32 k = 0; k < Levels.Num(); ++k)
+		{
+			if (Points >= Levels[k].Threshold - UE_KINDA_SMALL_NUMBER)
+			{
+				Result = k;
+			}
+		}
+		return Result;
+	}
+
+	float MarchPoints(const FMilPhysicalGain& Gain, float Km, float Fatigue)
+	{
+		return FMath::Max(Km, 0.f) * Gain.PerFootKm * (1.f + Gain.FatigueBonus * FMath::Clamp(Fatigue, 0.f, 1.f));
 	}
 
 	bool AddCraftPoints(FMilUnitTraining& Training, TConstArrayView<FMilCraftLevel> Levels, float Points)

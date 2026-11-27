@@ -218,6 +218,28 @@ bool UMilUnitSubsystem::AddCraftPoints(FMilUnitId Id, float Points)
 	return true;
 }
 
+bool UMilUnitSubsystem::RaisePhysicalLevelFromPoints(FMilUnitId Id)
+{
+	const UMilTrainingDefinition* Training = GetTrainingDefinition();
+	FMilUnitTraining* Unit = Store.FindTrainingMutable(Id);
+	if (!Training || !Unit || Training->PhysicalLevels.IsEmpty())
+	{
+		return false;
+	}
+	const int32 NewLevel = MilSim::Training::PhysicalLevelForPoints(Training->PhysicalLevels, Unit->PhysicalPoints);
+	if (NewLevel <= Unit->PhysicalLevel)
+	{
+		return false;
+	}
+	const float Points = Unit->PhysicalPoints;
+	SetPhysicalLevel(Id, NewLevel);
+	Unit->PhysicalPoints = Points;
+	UE_LOG(LogMilSim, Log, TEXT("Einheit %s: Koerper steigt auf %s (%.1f Punkte)"), *Id.ToString(),
+		*Training->PhysicalLevels[NewLevel].DisplayName.ToString(), Points);
+	OnPhysicalLevelUp.Broadcast(Id, NewLevel);
+	return true;
+}
+
 FString UMilUnitSubsystem::GetCraftName(FMilUnitId Id, bool bShort) const
 {
 	const UMilTrainingDefinition* Training = GetTrainingDefinition();

@@ -214,6 +214,9 @@ bis GR-M10 – `UMilVisualSet`, ein Austauschpunkt statt 14 Stellen mit `/Engine
 Vegetation aus der Landnutzung W-M7, eigener Grafik-Lastfall) und die Geräusche (Block **TO**, TO-M1 bis TO-M7 –
 `UMilSoundSubsystem` mit Stimmenbudget, Zusammenfassung fernen Feuers und Schalllaufzeit). Das vierte Thema,
 **Erfahrung von Soldaten**, bleibt offen, weil noch zu erfragen ist, was über `MilExperience` hinaus fehlt.
+**Nachtrag 2026-11-27:** beantwortet – Kapitel AU (Handwerk und Körper, 2026-11-25) und Kapitel G
+(`docs/CONCEPT_TRAINING.md` §5: Körper wächst durch Fußmarsch; Veteranen über die Weltkarte zurückgestellt,
+keine Zusammenführung mit `weltkarte`).
 
 **Alle dreizehn Entscheidungen des Konzepts hat der Benutzer am 2026-11-05 getroffen** (§10), damit steht die
 GR-M3 ist umgesetzt (zusammengesetzte Platzhalter fuer Soldat und Fahrzeug; Umfang berichtigt: Baum gehoert

@@ -63,6 +63,12 @@ void UMilMovementSubsystem::SimulateStep(float StepSeconds)
 	const TConstArrayView<FMilUnitMovement> Movements = Store.GetMovements();
 	PostureMoraleFactors.SetNumUninitialized(SpeedCapScratch.Num());
 	bPostureMoraleFresh = true;
+	// Kapitel G: Koerper waechst durch Fussmarsch. Aufstiege sind selten; gesammelt und nach der Schleife angewandt.
+	const UMilTrainingDefinition* TrainingDefinition = UnitSubsystem->GetTrainingDefinition();
+	const TConstArrayView<FMilPhysicalLevel> PhysicalLevels = TrainingDefinition ? TConstArrayView<FMilPhysicalLevel>(TrainingDefinition->PhysicalLevels)
+		: TConstArrayView<FMilPhysicalLevel>();
+	const TArrayView<FMilUnitTraining> TrainingView = Store.GetTrainingMutable();
+	TArray<int32, TInlineAllocator<8>> PhysicalLevelUps;
 	for (int32 i = 0; i < SpeedCapScratch.Num(); ++i)
 	{
 		// Unterdrueckung bremst (P4-M6)
@@ -92,12 +98,28 @@ void UMilMovementSubsystem::SimulateStep(float StepSeconds)
 		}
 		FatigueView[i].Value = FMath::Clamp(FatigueView[i].Value
 			+ MilSim::Fatigue::Delta(Stats[i].Fatigue, SpeedFraction, SlopeDegrees, PostureFactor, StepSeconds), 0.f, 1.f);
+		if (!PhysicalLevels.IsEmpty() && TrainingView.IsValidIndex(i) && SpeedFraction > 0.f)
+		{
+			FMilUnitTraining& UnitTraining = TrainingView[i];
+			UnitTraining.PhysicalPoints += MilSim::Training::MarchPoints(TrainingDefinition->PhysicalGain,
+				Movements[i].Velocity.Size2D() * StepSeconds * 1.0e-5f, FatigueView[i].Value);
+			if (PhysicalLevels.IsValidIndex(UnitTraining.PhysicalLevel + 1)
+				&& UnitTraining.PhysicalPoints >= PhysicalLevels[UnitTraining.PhysicalLevel + 1].Threshold - UE_KINDA_SMALL_NUMBER)
+			{
+				PhysicalLevelUps.Add(i);
+			}
+		}
 		// Erschoepfung bremst - ausser auf dem Weg in die Deckung: Das ist der kurze Sprung, fuer den ein
 		// Soldat auch am Ende seiner Kraefte noch alles gibt (Maske des Deckungssystems, kein Lookup je Einheit).
 		if (!CoverMask.IsValidIndex(i) || CoverMask[i] == 0)
 		{
 			SpeedCapScratch[i] *= MilSim::Fatigue::SpeedFactor(FatigueView[i], Stats[i].Fatigue);
 		}
+	}
+	for (const int32 i : PhysicalLevelUps)
+	{
+		// Die Werte gelten ab dem naechsten Schritt (die Hoechstgeschwindigkeit dieses Schritts ist schon gerechnet)
+		UnitSubsystem->RaisePhysicalLevelFromPoints(Store.GetIdentities()[i].Id);
 	}
 	// NA-M4: nachts langsamer, ohne Geraet deutlich
 	if (const UMilScenarioSubsystem* NightScenario = GetWorld()->GetSubsystem<UMilScenarioSubsystem>())

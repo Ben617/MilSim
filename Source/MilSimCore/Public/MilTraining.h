@@ -8,7 +8,8 @@
 // Kapitel AU Ausbildung (docs/CONCEPT_TRAINING.md, Entscheidungen des Benutzers 2026-11-25): neben der Erfahrung
 // (Gefecht: Reaktion, Moral, Wahrnehmung, Unterdrueckung) zwei Ausbildungswerte je Soldat mit je fuenf Stufen:
 //  - Handwerk: Schiessen, Nachladen, Bauen, Bedienen schwerer Waffen. Waechst durch Tun (Schuesse, Treffer, Bauen).
-//  - Koerper: Tempo, Ausdauer (Erschoepfung, Erholung), Nahkampfkraft. Im Gefecht fest.
+//  - Koerper: Tempo, Ausdauer (Erschoepfung, Erholung), Nahkampfkraft. Waechst langsam durch Fussmarsch, erschoepft
+//    schneller (Kapitel G, 2026-11-27; vorher im Gefecht fest).
 // Ausgangsstufe aus der Einheitendefinition (Typ, Nation), sonst die Vorgabe der Ausbildungsdefinition.
 // Stufe "Regulaer" = alle Faktoren 1,0 (bisheriges Verhalten).
 
@@ -79,6 +80,9 @@ struct MILSIMCORE_API FMilPhysicalLevel
 	FText DisplayName;
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Training")
 	FString ShortName;
+	// Ab diesen Punkten gilt die Stufe (Kapitel G: Wachstum durch Fussmarsch)
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Training", meta = (ClampMin = "0"))
+	float Threshold = 0.f;
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Training")
 	FMilPhysicalFactors Factors;
 };
@@ -96,6 +100,20 @@ struct MILSIMCORE_API FMilCraftGain
 	// je Sekunde Bauarbeit auf der Baustelle
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Training", meta = (ClampMin = "0"))
 	float PerBuildSecond = 0.02f;
+};
+
+// Wachstum des Koerpers durch Fussmarsch (Kapitel G)
+USTRUCT(BlueprintType)
+struct MILSIMCORE_API FMilPhysicalGain
+{
+	GENERATED_BODY()
+
+	// Punkte je Kilometer zu Fuss
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Training", meta = (ClampMin = "0"))
+	float PerFootKm = 1.f;
+	// Aufschlag bei Erschoepfung: Punkte x (1 + FatigueBonus x Erschoepfung 0..1)
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Training", meta = (ClampMin = "0"))
+	float FatigueBonus = 2.f;
 };
 
 UCLASS(BlueprintType)
@@ -119,6 +137,8 @@ public:
 	int32 DefaultPhysicalLevel = 2;
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Training")
 	FMilCraftGain Gain;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Training")
+	FMilPhysicalGain PhysicalGain;
 };
 
 // Ausbildung je Soldat (Fragment im Einheitenspeicher)
@@ -137,6 +157,10 @@ struct MILSIMCORE_API FMilUnitTraining
 	FMilCraftFactors Craft;
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, SaveGame, Category = "MilSim")
 	FMilPhysicalFactors Physical;
+	// Kapitel G: Koerperpunkte (Fussmarsch); alte Spielstaende ohne Feld beginnen bei 0 und steigen erst ab der
+	// naechsten Schwelle
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, SaveGame, Category = "MilSim")
+	float PhysicalPoints = 0.f;
 };
 
 namespace MilSim::Training
@@ -148,4 +172,7 @@ namespace MilSim::Training
 	MILSIMCORE_API void SetPhysicalLevel(FMilUnitTraining& Training, TConstArrayView<FMilPhysicalLevel> Levels, int32 Level);
 	// Punkte hinzufuegen; true, wenn die Handwerksstufe gestiegen ist
 	MILSIMCORE_API bool AddCraftPoints(FMilUnitTraining& Training, TConstArrayView<FMilCraftLevel> Levels, float Points);
+	// Kapitel G: Koerperstufe zu Punkten; Punkte fuer eine Marschstrecke (km) bei Erschoepfung 0..1
+	MILSIMCORE_API int32 PhysicalLevelForPoints(TConstArrayView<FMilPhysicalLevel> Levels, float Points);
+	MILSIMCORE_API float MarchPoints(const FMilPhysicalGain& Gain, float Km, float Fatigue);
 }

@@ -519,6 +519,12 @@ zusammengefasst. Build grün, 506/506 Tests grün. Als Nächstes: Gefechtsschnit
 - **Grundlast Teil 3 (2026-11-26):** Ruckler der Pionier-KI behoben (Bauwerksdefinitionen zu Spielbeginn laden).
   Das Vorab-Rechnen der Sichtlinien brachte nichts messbar und ist wieder entfernt. Fight bitgleich
   (`docs/PERFORMANCE.md`).
+- **Kapitel G Körper wächst (2026-11-27, `docs/CONCEPT_TRAINING.md` §5):** Körperpunkte durch Fußmarsch (1 je km,
+  erschöpft bis 3), Schwellen 0/15/40/100/250, Aufstieg mit umgerechneten Werten; Lastfälle bitgleich. Veteranen
+  zurückgestellt (brauchen GS-M3..M6 von `weltkarte`; keine Zusammenführung, Benutzer 2026-11-27).
+- **Mech wieder im Budget (2026-11-27):** 8,72 / 9,37 ms (≤ 10,5), keine Budgetentscheidung nötig
+  (`docs/PERFORMANCE.md`).
+- **Oberfläche im Gefecht (D):** vom Benutzer am 2026-11-27 auf später gestellt.
 - **Kapitel NE Großbritannien, China, Frankreich abgeschlossen (2026-11-26, `docs/CONCEPT_NATIONAL_GBR_CHN_FRA.md`):**
   NE-M1 umgesetzt – drei Nationen, Gattungstabellen, je 22 Soldaten und drei Handwaffen, Ersetzung durch alle Ebenen,
   je 84 Gliederungen aus dem Generator `Scripts/make_nation_data.py` (Fahrzeuge noch generisch; Panzer und

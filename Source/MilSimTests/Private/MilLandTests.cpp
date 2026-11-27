@@ -9,6 +9,7 @@
 #include "MilVehicleSystemsSubsystem.h"
 #include "MilPerception.h"
 #include "MilTraining.h"
+#include "MilMovementSubsystem.h"
 #include "MilUnitDefinition.h"
 #include "MilPerceptionSubsystem.h"
 #include "MilSmokeSubsystem.h"
@@ -1617,6 +1618,96 @@ bool FMilNightFlareTest::RunTest(const FString& Parameters)
 		TestEqual(TEXT("am Tag keine Leuchtkugel"), Day, 0);
 		TestTrue(TEXT("nachts Leuchtkugel auf den gehoerten Gegner"), Night > 0);
 		Scenario->SetSetupForTest(Saved);
+		return true;
+	}));
+	ADD_LATENT_AUTOMATION_COMMAND(FEndPlayMapCommand());
+	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([]() { MilTest::SetCombatEnabled(true); MilTest::SetAIEnabled(true); return true; }));
+	return true;
+}
+
+// Kapitel G (2026-11-27): Koerper waechst durch Fussmarsch - Punkte je km, Aufschlag bei Erschoepfung, Aufstieg mit
+// umgerechneten Werten, Punkte bleiben erhalten; Anbindung im Bewegungsschritt
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMilPhysicalGrowthUnitTest, "MilSim.Core.Training.PhysicalGrowth",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FMilPhysicalGrowthUnitTest::RunTest(const FString& Parameters)
+{
+	using namespace MilSim::Training;
+	FMilPhysicalGain Gain;
+	Gain.PerFootKm = 1.f;
+	Gain.FatigueBonus = 2.f;
+	TestEqual(TEXT("ausgeruht: 1 Punkt je km"), MarchPoints(Gain, 1.f, 0.f), 1.f);
+	TestEqual(TEXT("erschoepft: 3 Punkte je km"), MarchPoints(Gain, 1.f, 1.f), 3.f);
+	TestEqual(TEXT("kein Rueckwaertszaehlen"), MarchPoints(Gain, -1.f, 0.5f), 0.f);
+	TArray<FMilPhysicalLevel> Levels;
+	for (const float Threshold : { 0.f, 15.f, 40.f })
+	{
+		FMilPhysicalLevel& Level = Levels.AddDefaulted_GetRef();
+		Level.Threshold = Threshold;
+	}
+	TestEqual(TEXT("unter der Schwelle"), PhysicalLevelForPoints(Levels, 14.9f), 0);
+	TestEqual(TEXT("ab der Schwelle"), PhysicalLevelForPoints(Levels, 15.f), 1);
+	TestEqual(TEXT("hoechste Stufe"), PhysicalLevelForPoints(Levels, 999.f), 2);
+	FMilUnitTraining Training;
+	SetPhysicalLevel(Training, Levels, 1);
+	TestEqual(TEXT("Stufe setzen setzt die Punkte auf die Schwelle"), Training.PhysicalPoints, 15.f);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMilPhysicalGrowthIntegrationTest, "MilSim.Game.Integration.PhysicalGrowth",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FMilPhysicalGrowthIntegrationTest::RunTest(const FString& Parameters)
+{
+	using namespace MilLandTest;
+	if (!OpenMap(*this, false))
+	{
+		return false;
+	}
+	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([this]()
+	{
+		FContext C;
+		if (!C.Init())
+		{
+			return false;
+		}
+		const UMilTrainingDefinition* Training = C.Units->GetTrainingDefinition();
+		UMilMovementSubsystem* Movement = C.World->GetSubsystem<UMilMovementSubsystem>();
+		if (!TestNotNull(TEXT("Ausbildungsdefinition"), Training) || !TestNotNull(TEXT("Bewegung"), Movement)
+			|| !TestEqual(TEXT("fuenf Koerperstufen"), Training->PhysicalLevels.Num(), 5))
+		{
+			return true;
+		}
+		TestTrue(TEXT("Schwellen steigen"), Training->PhysicalLevels[4].Threshold > Training->PhysicalLevels[2].Threshold
+			&& Training->PhysicalLevels[2].Threshold > 0.f);
+		const FMilOrgId Team = C.Spawn(TEXT("DA_Org_Fireteam"), C.Blue, FVector(-20000.f, 540000.f, 0.f), 0.f);
+		const TArray<FMilUnitId> Units = C.UnitsOf(Team);
+		if (!TestTrue(TEXT("Trupp"), Units.Num() >= 1))
+		{
+			return true;
+		}
+		FMilUnitStore& Store = C.Units->GetStoreMutable();
+		const FMilUnitId Unit = Units[0];
+		C.Units->SetPhysicalLevel(Unit, Training->DefaultPhysicalLevel);
+		const int32 Start = Store.FindTraining(Unit)->PhysicalLevel;
+		const float Fast = Store.FindStats(Unit)->FastMoveSpeed;
+		// Direkt: Punkte ueber die naechste Schwelle -> Aufstieg, schneller, Punkte bleiben
+		const float Next = Training->PhysicalLevels[Start + 1].Threshold;
+		Store.FindTrainingMutable(Unit)->PhysicalPoints = Next + 1.f;
+		TestTrue(TEXT("Aufstieg"), C.Units->RaisePhysicalLevelFromPoints(Unit));
+		TestEqual(TEXT("eine Stufe hoeher"), Store.FindTraining(Unit)->PhysicalLevel, Start + 1);
+		TestEqual(TEXT("Punkte bleiben erhalten"), Store.FindTraining(Unit)->PhysicalPoints, Next + 1.f);
+		TestTrue(TEXT("schneller"), Store.FindStats(Unit)->FastMoveSpeed > Fast);
+		TestFalse(TEXT("kein zweiter Aufstieg"), C.Units->RaisePhysicalLevelFromPoints(Unit));
+		// Bewegungsschritt: knapp unter der naechsten Schwelle marschieren -> Punkte wachsen, Stufe steigt
+		C.Units->SetPhysicalLevel(Unit, Start);
+		const int32 Index = Store.IndexOf(Unit);
+		const float NextAgain = Training->PhysicalLevels[Start + 1].Threshold;
+		Store.FindTrainingMutable(Unit)->PhysicalPoints = NextAgain - 1.0e-5f;
+		Store.GetMovementsMutable()[Index].Velocity = FVector(300.f, 0.f, 0.f);
+		Movement->SimulateStep(0.05f);
+		TestTrue(TEXT("Punkte durch Marsch gewachsen"), Store.FindTraining(Unit)->PhysicalPoints > NextAgain - 1.0e-5f);
+		TestEqual(TEXT("Stufe durch Marsch gestiegen"), Store.FindTraining(Unit)->PhysicalLevel, Start + 1);
 		return true;
 	}));
 	ADD_LATENT_AUTOMATION_COMMAND(FEndPlayMapCommand());

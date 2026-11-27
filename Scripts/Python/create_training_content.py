@@ -26,13 +26,14 @@ CRAFT = [
     ("CraftGood", "Gut ausgebildet", "G", 80.0, 0.85, 0.9, 1.2, 0.85),
     ("CraftElite", "Elite", "E", 200.0, 0.7, 0.8, 1.4, 0.7),
 ]
-# (Tag, Name, Kurz, Tempo, Erschoepfung, Erholung, Nahkampf)
+# (Tag, Name, Kurz, Schwelle, Tempo, Erschoepfung, Erholung, Nahkampf) - Schwelle in Punkten (Kapitel G: 1 Punkt je
+# km zu Fuss, erschoepft bis 3) - PLATZHALTER
 PHYSICAL = [
-    ("PhysicalUntrained", "Untrainiert", "U", 0.85, 1.5, 0.7, 0.8),
-    ("PhysicalBasic", "Grundfitness", "B", 0.93, 1.2, 0.85, 0.9),
-    ("PhysicalRegular", "Regulär", "R", 1.0, 1.0, 1.0, 1.0),
-    ("PhysicalGood", "Gut trainiert", "G", 1.05, 0.8, 1.2, 1.1),
-    ("PhysicalElite", "Elite", "E", 1.1, 0.6, 1.4, 1.25),
+    ("PhysicalUntrained", "Untrainiert", "U", 0.0, 0.85, 1.5, 0.7, 0.8),
+    ("PhysicalBasic", "Grundfitness", "B", 15.0, 0.93, 1.2, 0.85, 0.9),
+    ("PhysicalRegular", "Regulär", "R", 40.0, 1.0, 1.0, 1.0, 1.0),
+    ("PhysicalGood", "Gut trainiert", "G", 100.0, 1.05, 0.8, 1.2, 1.1),
+    ("PhysicalElite", "Elite", "E", 250.0, 1.1, 0.6, 1.4, 1.25),
 ]
 
 # Ausgangsstufen nach Namensbestandteilen (Vorlagen und reale Soldaten); erster Treffer gilt
@@ -71,10 +72,11 @@ def create_training():
         level.set_editor_property("factors", f)
         craft.append(level)
     physical = []
-    for tag, name, short, speed, gain, recovery, close in PHYSICAL:
+    for tag, name, short, threshold, speed, gain, recovery, close in PHYSICAL:
         level = unreal.MilPhysicalLevel()
         level.set_editor_property("display_name", unreal.Text(name))
         level.set_editor_property("short_name", short)
+        level.set_editor_property("threshold", threshold)
         f = unreal.MilPhysicalFactors()
         f.set_editor_property("speed", speed)
         f.set_editor_property("fatigue_gain", gain)
@@ -91,6 +93,10 @@ def create_training():
     gain.set_editor_property("per_hit", 0.3)
     gain.set_editor_property("per_build_second", 0.02)
     asset.set_editor_property("gain", gain)
+    physical_gain = unreal.MilPhysicalGain()
+    physical_gain.set_editor_property("per_foot_km", 1.0)
+    physical_gain.set_editor_property("fatigue_bonus", 2.0)
+    asset.set_editor_property("physical_gain", physical_gain)
     save(asset)
     log("DA_Training_Default: {} Handwerks-, {} Koerperstufen".format(len(craft), len(physical)))
 

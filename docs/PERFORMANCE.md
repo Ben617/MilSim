@@ -1413,3 +1413,9 @@ Frame-Last (`MilSimPerf.Frame`, Gefecht in Echtzeit, Spielthread ohne GPU):
 5. **Darstellung:** ein Actor je Soldat → 18 ms Spielthread bei 5 000 (Budget 3 ms). → P3-M3 (ISM).
 6. **Unkritisch:** Pfadbewegung, Abstandshaltung (0,5 ms), KI, Raster, Speicher (3,4 MB bei 5 000).
 7. **Folgerung für Mass (P3-M2):** Die Schleifen über die Arrays (Movement, Separation, Grid) kosten zusammen < 1,1 ms bei 5 000. Die Kosten liegen in Abfragen (Raster-Radius, Navmesh, Traces) und Actors – ein Speicherwechsel auf Mass würde sie nicht senken.
+
+## Mech wieder im Budget (2026-11-27)
+
+Nach Grundlast Teil 2 und 3 misst Mech mit 5 040 Soldaten **8,72 / 9,37 ms** im Mittel (Budget ≤ 10,5), p99 12,05 /
+12,76 ms (Budget ≤ 16). Ergebnisse bitgleich (26 224 Schüsse / 1 163 Treffer). Der offene Punkt „Mech über dem
+Budget" vom 2026-11-24 ist damit erledigt; eine Budgetentscheidung ist nicht nötig.

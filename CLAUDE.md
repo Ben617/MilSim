@@ -150,7 +150,9 @@ Kein Multiplayer implementieren, aber nichts verbauen:
 - **Kapitel AU Ausbildung abgeschlossen** (`docs/CONCEPT_TRAINING.md`: `MilTraining.h`, Fragment `FMilUnitTraining`,
   `DA_Training_Default` aus `Scripts/Python/create_training_content.py`, `StartCraftLevel`/`StartPhysicalLevel`,
   Spalten `craft_training`/`physical_training` in `soldiers.csv`; Treffsicherheit liegt im Handwerk, die Streuung der
-  Erfahrungsstufen ist 1,0).
+  Erfahrungsstufen ist 1,0). **Kapitel G** (§5): Körper wächst durch Fußmarsch (`PhysicalPoints`, Schwellen,
+  `PhysicalGain`). Nach `create_training_content.py` immer `import_real_data.py` erneut ausführen – sonst
+  verlieren die NE-Soldaten ihre Ausgangsstufen.
 - **Kapitel NE Großbritannien, China, Frankreich abgeschlossen** (`docs/CONCEPT_NATIONAL_GBR_CHN_FRA.md`: alle Daten
   der drei Staaten aus dem Generator `Scripts/make_nation_data.py` (danach `import_real_data.py`), Modelle
   `Scripts/Blender/build_vehicles10.py`; Gliederungen gespiegelt aus den US-Gliederungen). **Kapitel NR** (§6):
