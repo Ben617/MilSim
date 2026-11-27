@@ -511,6 +511,14 @@ Unentschieden ab; Ergebnis und Erklärung bestehen Save/Load. Sessionformat 18 m
 der Spielerauswahl, aber ohne erfundenen Fortschritt. Editor-Build, 1/1 WK8-Test und 67/67 Weltkartentests sind
 grün; keine Binärassets geändert. Nächster Schritt: WK8-M4 – Gemeinsamer strategischer Zeitschritt.
 
+**WK8-M4 abgeschlossen 2026-11-27 – Gemeinsamer strategischer Zeitschritt:** Eine einzige atomare Funktion
+führt Zeit/Bewegung, Politik, Logistik, Einheitenwerte, Frontabschnitte, Gefechtskandidaten und Zielauswertung in
+fester Reihenfolge aus. Der stabile Seed stammt aus Sessionseed und Schrittrevision. Sessionformat 19 speichert
+pro Schritt Dauer, Seed und sieben erklärte Phasenergebnisse; identische Ausgangszustände erzeugen bytegleiches
+JSON. Pause und Fehler bewirken vollständigen Rollback. `+6 h` benutzt nur noch diesen Pfad. Editor-Build,
+1/1 WK8-Test und 67/67 Weltkartentests sind grün; keine Binärassets geändert. Nächster Schritt: WK8-M5 –
+Strategische KI und Prioritäten.
+
 **Zusammenführung (2026-11-19):** Branch `zusammenfuehrung` = `korrekturen-ortschaft-wasser` + `weltkarte` (bis
 WK7-M8). Konflikte nur in `MilSimGame.Build.cs`, `MilSimTests.Build.cs` (Modullisten vereinigt), `ARCHITECTURE.md`,
 `PERFORMANCE.md` (beide Abschnitte behalten); doppelter Abschnitt `ProjectPackagingSettings` in `DefaultGame.ini`

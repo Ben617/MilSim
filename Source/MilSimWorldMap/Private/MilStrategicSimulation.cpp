@@ -337,6 +337,8 @@ void FMilWorldMapSession::Initialize(const FMilWorldMapDocument& Map, int32 Form
 	CurrentTime = FDateTime(2022, 1, 1, 6, 0);
 	bPaused = false;
 	FreePlay = FMilFreePlaySessionContract();
+	StrategicStepRevision = 0;
+	StrategicStepHistory.Reset();
 	FrontLines = Map.FrontLines;
 	TerritorialClaims = Map.TerritorialClaims;
 	ControlAreas = Map.ControlAreas;
@@ -865,6 +867,23 @@ bool FMilWorldMapSession::Validate(const FMilWorldMapDocument& Map, TArray<FStri
 {
 	OutErrors.Reset();
 	FreePlay.ValidateBasic(OutErrors);
+	if (StrategicStepRevision != StrategicStepHistory.Num())
+		OutErrors.Add(TEXT("Strategische Schrittrevision stimmt nicht mit der Historie ueberein"));
+	FDateTime PreviousStepEnd;
+	for (int32 Index = 0; Index < StrategicStepHistory.Num(); ++Index)
+	{
+		const FMilStrategicStepRecord& Record = StrategicStepHistory[Index];
+		FString StepError;
+		if (!Record.Validate(&StepError) || Record.Revision != Index + 1
+			|| Record.Id != FName(*FString::Printf(TEXT("strategic-step:%08d"), Index + 1))
+			|| (PreviousStepEnd.GetTicks() > 0 && Record.StartedAt != PreviousStepEnd)
+			|| Record.EndedAt > CurrentTime)
+		{
+			OutErrors.Add(FString::Printf(TEXT("Ungueltiger strategischer Schritt %d: %s"),
+				Index + 1, *StepError));
+		}
+		PreviousStepEnd = Record.EndedAt;
+	}
 	if (MapPackageId != Map.PackageId || MapPackageRevision != Map.PackageRevision)
 	{
 		OutErrors.Add(TEXT("Session verweist auf ein anderes Weltkartenpaket oder eine andere Revision"));
@@ -2465,6 +2484,12 @@ bool FMilWorldMapSession::MigrateToLatest(const FMilWorldMapDocument& Map,
 		FreePlay.CompletedAt = FDateTime();
 		FreePlay.CompletionReason.Reset();
 		FreePlay.Lifecycle = EMilFreePlayLifecycle::Running;
+	}
+	if (FormatVersion <= 18)
+	{
+		// WK8-M4: Aeltere Sessions besitzen noch keinen gemeinsamen Phasenlauf.
+		StrategicStepRevision = 0;
+		StrategicStepHistory.Reset();
 	}
 	FormatVersion = LatestFormatVersion;
 	return true;

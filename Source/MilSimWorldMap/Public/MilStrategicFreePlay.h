@@ -29,6 +29,44 @@ enum class EMilFreePlayOutcome : uint8
 };
 
 UENUM(BlueprintType)
+enum class EMilStrategicStepPhase : uint8
+{
+	TimeAndMovement,
+	Politics,
+	Logistics,
+	UnitValues,
+	Fronts,
+	Engagements,
+	Victory
+};
+
+USTRUCT(BlueprintType)
+struct MILSIMWORLDMAP_API FMilStrategicStepPhaseResult
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") EMilStrategicStepPhase Phase = EMilStrategicStepPhase::TimeAndMovement;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") int32 ChangeCount = 0;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FString Explanation;
+};
+
+USTRUCT(BlueprintType)
+struct MILSIMWORLDMAP_API FMilStrategicStepRecord
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FName Id;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") int32 Revision = 1;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FDateTime StartedAt;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FDateTime EndedAt;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") double Hours = 0.0;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") int32 Seed = 0;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") TArray<FMilStrategicStepPhaseResult> Phases;
+
+	bool Validate(FString* OutError = nullptr) const;
+};
+
+UENUM(BlueprintType)
 enum class EMilFreePlayVictoryConditionType : uint8
 {
 	ControlRegions,
@@ -185,5 +223,11 @@ namespace MilSim::WorldMap
 		const FMilStrategicForcePackage& Forces, const FMilStrategicLogisticsPackage& Logistics,
 		const FMilStrategicUnitValuesPackage& UnitValues, const FMilStrategicOperationsPackage& Operations,
 		const FMilFreePlayScenarioPackage& Package, FMilWorldMapSession& Session,
+		FString* OutError = nullptr);
+	MILSIMWORLDMAP_API bool AdvanceFreePlayStrategicStep(const FMilWorldMapDocument& Map,
+		const FMilStrategicForcePackage& Forces, const FMilStrategicPoliticsPackage& Politics,
+		const FMilStrategicLogisticsPackage& Logistics, const FMilStrategicUnitValuesPackage& UnitValues,
+		const FMilStrategicOperationsPackage& Operations, const FMilFreePlayScenarioPackage& Package,
+		double RequestedHours, FMilWorldMapSession& Session, FMilStrategicStepRecord& OutRecord,
 		FString* OutError = nullptr);
 }

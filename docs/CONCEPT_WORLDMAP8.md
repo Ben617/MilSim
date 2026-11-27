@@ -81,10 +81,26 @@ dynamische Layer und werden nicht in Hexagone oder andere Gebietskacheln zerlegt
   bewertet Ziele automatisch; `Ziele prüfen` erlaubt eine ausdrückliche Auswertung ohne zweiten UI-Zustand.
 - Das regionale Paket enthält acht Ziele und deckt Gebiet, Infrastruktur, Bereitschaft und Zeit für beide
   Übungsseiten ab. Build, 1/1 WK8-Test und 67/67 Weltkartentests sind grün.
-- Keine Binärassets wurden verändert. Als Nächstes folgt **WK8-M4 – Gemeinsamer strategischer Zeitschritt**.
+- Keine Binärassets wurden verändert.
 
-## 7. Bekannte Grenze nach M3
+## 7. WK8-M4 – umgesetzt am 27.11.2026
 
-Die Schwierigkeit wird ausgewählt und persistiert; ihre KI- und Versorgungsfaktoren werden in den späteren
-strategischen Planungsphasen wirksam. Zielauswertung wird derzeit beim Start, manuell und nach `+6 h` ausgelöst;
-WK8-M4 führt dafür den gemeinsamen strategischen Phasenlauf ein.
+- `AdvanceFreePlayStrategicStep` ist der gemeinsame atomare Eingang für einen strategischen Zeitschritt. Er
+  arbeitet auf einer Sessionkopie und veröffentlicht nur einen vollständig validierten Folgezustand.
+- Die feste Reihenfolge lautet: **Zeit/Bewegung → Politik → Logistik → Einheitenwerte → Frontabschnitte →
+  Gefechtskandidaten → Siegbedingungen**. Innerhalb der Logistikphase bleiben stündliche, stabil sortierte
+  Teilintervalle erhalten, damit Produktion, Reparatur und Transporte ihre bisherigen Buchungsgrenzen wahren.
+- Der Phasenseed wird reproduzierbar aus dem persistierten Sessionseed und der nächsten Schrittrevision gebildet.
+  Gleicher Zustand, gleiche Paketrevisionen und gleicher Seed erzeugen bytegleiches Session-JSON.
+- `FMilStrategicStepRecord` persistiert ID, Revision, Start/Ende, tatsächliche Dauer, Seed und genau sieben
+  erklärte Phasenergebnisse. Die Historie ist lückenlos, revisionsgebunden und besteht Save/Load.
+- Sessionformat 19 ergänzt Schrittrevision und Historie. Format 18 wird ohne erfundene alte Schritte migriert.
+- `+6 h` ruft ausschließlich den gemeinsamen Schritt auf. Pause, Abschluss, ungültige Dauer oder ein Fehler in
+  einer späteren Phase verändern die bestehende Session nicht.
+- Build, 1/1 WK8-Test und 67/67 Weltkartentests sind grün. Keine Binärassets wurden verändert. Als Nächstes folgt
+  **WK8-M5 – Strategische KI und Prioritäten**.
+
+## 8. Bekannte Grenze nach M4
+
+Die Schwierigkeit wird ausgewählt und persistiert; ihre KI- und Versorgungsfaktoren fließen noch nicht in die
+Prioritätsbewertung ein. WK8-M5 baut darauf den gemeinsamen strategischen Planer für KI-Akteure auf.

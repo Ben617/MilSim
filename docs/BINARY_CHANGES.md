@@ -594,3 +594,12 @@ Grund und Hinweise für spätere Merges mit Claude oder anderen Branches.
 - **Merge-Hinweis:** `MilStrategicFreePlay`, Sessionformat 18, `SMilWorldMap`, das WK8-JSON und den erweiterten
   Test gemeinsam übernehmen. Abschlussfelder nicht ohne Paketrevision oder Migration einzeln mergen. Keine
   Dateien aus `Saved`, keine `.uasset`- und keine `.umap`-Datei auswählen.
+
+## 2026-11-27 – WK8-M4, Branch `weltkarte`
+
+- **Binärdateien verändert:** keine.
+- **Warum:** Phasenvertrag, atomarer Orchestrator, Sessionformat-19-Migration, Slate-Anbindung, Test und
+  Dokumentation bestehen ausschließlich aus C++- und Markdown-Dateien.
+- **Merge-Hinweis:** `MilStrategicFreePlay`, Sessionformat 19, `MilStrategicSimulation`, `SMilWorldMap` und den
+  erweiterten WK8-Test gemeinsam übernehmen. `+6 h` darf nach dem Merge nicht wieder die einzelnen Fachsysteme
+  direkt aufrufen. Keine Dateien aus `Saved`, keine `.uasset`- und keine `.umap`-Datei auswählen.

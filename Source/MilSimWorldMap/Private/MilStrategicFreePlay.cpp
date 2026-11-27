@@ -10,6 +10,7 @@
 #include "MilStrategicUnitValues.h"
 #include "MilWorldMapData.h"
 #include "Misc/FileHelper.h"
+#include "Misc/Crc.h"
 
 namespace
 {
@@ -58,6 +59,23 @@ namespace
 		}
 		return OutKnown > 0 ? Sum / static_cast<double>(OutKnown) : 0.0;
 	}
+}
+
+bool FMilStrategicStepRecord::Validate(FString* OutError) const
+{
+	auto Fail = [OutError](const TCHAR* Message) { if (OutError) *OutError = Message; return false; };
+	if (Id.IsNone() || Revision < 1 || StartedAt.GetTicks() <= 0 || EndedAt <= StartedAt
+		|| !FMath::IsFinite(Hours) || Hours <= 0.0
+		|| !FMath::IsNearlyEqual((EndedAt - StartedAt).GetTotalHours(), Hours, 0.000001)
+		|| Phases.Num() != 7)
+		return Fail(TEXT("Strategischer Schritt besitzt einen ungueltigen Kopf"));
+	for (int32 Index = 0; Index < Phases.Num(); ++Index)
+	{
+		if (static_cast<int32>(Phases[Index].Phase) != Index || Phases[Index].ChangeCount < 0
+			|| Phases[Index].Explanation.TrimStartAndEnd().IsEmpty())
+			return Fail(TEXT("Strategischer Schritt besitzt eine ungueltige Phasenfolge"));
+	}
+	return true;
 }
 
 const FMilFreePlayScenarioDefinition* FMilFreePlayScenarioPackage::FindScenario(FName Id) const
@@ -494,5 +512,118 @@ bool MilSim::WorldMap::EvaluateFreePlayVictoryConditions(const FMilWorldMapDocum
 	TArray<FString> Errors;
 	if (!Candidate.FreePlay.ValidateBasic(Errors)) return Fail(FString::Join(Errors, TEXT("; ")));
 	Session = MoveTemp(Candidate);
+	return true;
+}
+
+bool MilSim::WorldMap::AdvanceFreePlayStrategicStep(const FMilWorldMapDocument& Map,
+	const FMilStrategicForcePackage& Forces, const FMilStrategicPoliticsPackage& Politics,
+	const FMilStrategicLogisticsPackage& Logistics, const FMilStrategicUnitValuesPackage& UnitValues,
+	const FMilStrategicOperationsPackage& Operations, const FMilFreePlayScenarioPackage& Package,
+	double RequestedHours, FMilWorldMapSession& Session, FMilStrategicStepRecord& OutRecord, FString* OutError)
+{
+	auto Fail = [OutError](const FString& Message)
+	{
+		if (OutError) *OutError = Message;
+		return false;
+	};
+	if (!Session.FreePlay.bEnabled || Session.FreePlay.Lifecycle != EMilFreePlayLifecycle::Running)
+		return Fail(TEXT("Strategischer Schritt benoetigt ein laufendes Freies Spiel"));
+	if (Session.bPaused) return Fail(TEXT("Strategischer Schritt ist waehrend Pause gesperrt"));
+	if (!FMath::IsFinite(RequestedHours) || RequestedHours <= 0.0 || RequestedHours > 24.0)
+		return Fail(TEXT("Strategischer Schritt muss zwischen 0 und 24 Stunden liegen"));
+	const double RemainingHours = (Session.FreePlay.EndsAt - Session.CurrentTime).GetTotalHours();
+	const double Hours = FMath::Min(RequestedHours, RemainingHours);
+	if (Hours <= UE_DOUBLE_SMALL_NUMBER) return Fail(TEXT("Szenariozeitraum ist bereits abgelaufen"));
+
+	FMilWorldMapSession Candidate = Session;
+	FMilStrategicStepRecord Record;
+	Record.Revision = Candidate.StrategicStepRevision + 1;
+	Record.Id = FName(*FString::Printf(TEXT("strategic-step:%08d"), Record.Revision));
+	Record.StartedAt = Candidate.CurrentTime;
+	Record.Hours = Hours;
+	Record.Seed = static_cast<int32>(FCrc::StrCrc32(*FString::Printf(TEXT("%d|%d"),
+		Candidate.FreePlay.RandomSeed, Record.Revision)));
+	auto AddPhase = [&Record](EMilStrategicStepPhase Phase, int32 Changes, const FString& Explanation)
+	{
+		FMilStrategicStepPhaseResult& Result = Record.Phases.AddDefaulted_GetRef();
+		Result.Phase = Phase;
+		Result.ChangeCount = FMath::Max(0, Changes);
+		Result.Explanation = Explanation;
+	};
+
+	const int32 EventsBefore = Candidate.Events.Num() + Candidate.PoliticalEvents.Num()
+		+ Candidate.LogisticsEvents.Num();
+	Candidate.AdvanceHours(Map, Logistics, Hours);
+	AddPhase(EMilStrategicStepPhase::TimeAndMovement,
+		Candidate.Events.Num() + Candidate.PoliticalEvents.Num() + Candidate.LogisticsEvents.Num() - EventsBefore,
+		FString::Printf(TEXT("Zeit, Bewegung und Grundverbrauch um %.2f Stunden fortgeschrieben"), Hours));
+
+	const int32 PoliticsBefore = Candidate.PoliticalAIDecisions.Num();
+	Candidate.RunPoliticalAI(Map, Forces, Politics, Record.Seed, 12);
+	AddPhase(EMilStrategicStepPhase::Politics, Candidate.PoliticalAIDecisions.Num() - PoliticsBefore,
+		TEXT("Faellige politische KI-Akteure stabil nach Akteurs-ID geplant"));
+
+	const int32 LogisticsBefore = Candidate.LogisticsAIDecisions.Num() + Candidate.LogisticsEvents.Num();
+	double RemainingLogisticsHours = Hours;
+	while (RemainingLogisticsHours > UE_DOUBLE_SMALL_NUMBER)
+	{
+		const double SubstepHours = FMath::Min(1.0, RemainingLogisticsHours);
+		Candidate.AdvanceLogisticsFacilities(Map, Forces, Logistics, SubstepHours);
+		Candidate.AdvanceShipments(Map, Forces, Politics, Logistics, SubstepHours);
+		RemainingLogisticsHours -= SubstepHours;
+	}
+	Candidate.RunLogisticsAI(Map, Forces, Politics, Logistics, Record.Seed, 12);
+	AddPhase(EMilStrategicStepPhase::Logistics,
+		Candidate.LogisticsAIDecisions.Num() + Candidate.LogisticsEvents.Num() - LogisticsBefore,
+		TEXT("Produktion, Instandsetzung, Transporte und faellige Logistik-KI verarbeitet"));
+
+	TArray<const FMilStrategicFormation*> SortedFormations;
+	for (const FMilStrategicFormation& Formation : Candidate.Formations) SortedFormations.Add(&Formation);
+	SortedFormations.Sort([](const auto& A, const auto& B) { return A.Id.ToString() < B.Id.ToString(); });
+	int32 DerivedValues = 0;
+	for (const FMilStrategicFormation* Formation : SortedFormations)
+	{
+		FMilStrategicReadinessResult Result;
+		FString Error;
+		if (!Candidate.DeriveReadiness(Logistics, UnitValues, Formation->Id, Result, &Error))
+			return Fail(FString::Printf(TEXT("Einheitenwertephase fuer %s fehlgeschlagen: %s"),
+				*Formation->Id.ToString(), *Error));
+		++DerivedValues;
+	}
+	AddPhase(EMilStrategicStepPhase::UnitValues, DerivedValues,
+		TEXT("Bereitschaft aller Verbaende stabil nach Formations-ID abgeleitet"));
+
+	FString Error;
+	const int32 FrontChanges = Candidate.RebuildFrontSections(Map, Forces, Operations,
+		TEXT("WK8-M4 gemeinsamer strategischer Schritt"), &Error);
+	if (FrontChanges == INDEX_NONE) return Fail(Error);
+	AddPhase(EMilStrategicStepPhase::Fronts, FrontChanges,
+		TEXT("Freie Frontlinien in deterministische Abschnitte projiziert"));
+
+	const int32 EngagementChanges = Candidate.RebuildEngagementCandidates(Forces, Operations,
+		TEXT("WK8-M4 gemeinsamer strategischer Schritt"), &Error);
+	if (EngagementChanges == INDEX_NONE) return Fail(Error);
+	AddPhase(EMilStrategicStepPhase::Engagements, EngagementChanges,
+		TEXT("Kontakt- und Gefechtskandidaten aus bestaetigtem Operationszustand erneuert"));
+
+	const int32 EvaluationBefore = Candidate.FreePlay.EvaluationRevision;
+	if (!EvaluateFreePlayVictoryConditions(Map, Forces, Logistics, UnitValues, Operations,
+		Package, Candidate, &Error)) return Fail(Error);
+	AddPhase(EMilStrategicStepPhase::Victory,
+		Candidate.FreePlay.EvaluationRevision - EvaluationBefore,
+		Candidate.FreePlay.Lifecycle == EMilFreePlayLifecycle::Completed
+			? TEXT("Siegbedingungen ausgewertet und Szenario abgeschlossen")
+			: TEXT("Siegbedingungen ausgewertet; Szenario bleibt aktiv"));
+
+	Record.EndedAt = Candidate.CurrentTime;
+	FString RecordError;
+	if (!Record.Validate(&RecordError)) return Fail(RecordError);
+	Candidate.StrategicStepRevision = Record.Revision;
+	Candidate.StrategicStepHistory.Add(Record);
+	TArray<FString> Errors;
+	if (!Candidate.Validate(Map, Forces, Politics, Logistics, UnitValues, Operations, Errors))
+		return Fail(FString::Join(Errors, TEXT("; ")));
+	Session = MoveTemp(Candidate);
+	OutRecord = MoveTemp(Record);
 	return true;
 }

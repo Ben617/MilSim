@@ -92,6 +92,48 @@ bool FMilWorldMapFreePlayContractTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("reproduzierbare Starts sind bytegleich serialisierbar"),
 		FirstStart.ToJsonString(FirstJson, &Error) && RepeatedStart.ToJsonString(RepeatedJson, &Error)
 		&& FirstJson == RepeatedJson);
+	FMilWorldMapSession StepA = FirstStart;
+	FMilWorldMapSession StepB = RepeatedStart;
+	FMilStrategicStepRecord RecordA;
+	FMilStrategicStepRecord RecordB;
+	TestTrue(*FString::Printf(TEXT("gemeinsamer strategischer Schritt A: %s"), *Error),
+		MilSim::WorldMap::AdvanceFreePlayStrategicStep(Map, Forces, Politics, Logistics, UnitValues,
+			Operations, FreePlay, 6.0, StepA, RecordA, &Error));
+	TestTrue(TEXT("gemeinsamer strategischer Schritt B"),
+		MilSim::WorldMap::AdvanceFreePlayStrategicStep(Map, Forces, Politics, Logistics, UnitValues,
+			Operations, FreePlay, 6.0, StepB, RecordB, &Error));
+	TestTrue(TEXT("sieben Phasen laufen in fester Reihenfolge"), RecordA.Phases.Num() == 7
+		&& RecordA.Phases[0].Phase == EMilStrategicStepPhase::TimeAndMovement
+		&& RecordA.Phases[1].Phase == EMilStrategicStepPhase::Politics
+		&& RecordA.Phases[2].Phase == EMilStrategicStepPhase::Logistics
+		&& RecordA.Phases[3].Phase == EMilStrategicStepPhase::UnitValues
+		&& RecordA.Phases[4].Phase == EMilStrategicStepPhase::Fronts
+		&& RecordA.Phases[5].Phase == EMilStrategicStepPhase::Engagements
+		&& RecordA.Phases[6].Phase == EMilStrategicStepPhase::Victory);
+	TestEqual(TEXT("Schritt schreibt sechs Stunden fort"), StepA.GetCurrentTime(),
+		FirstStart.GetCurrentTime() + FTimespan::FromHours(6.0));
+	TestEqual(TEXT("Schritthistorie besitzt Revision eins"), StepA.StrategicStepRevision, 1);
+	FString StepAJson;
+	FString StepBJson;
+	TestTrue(TEXT("identischer Zustand und Seed ergeben bytegleichen Folgezustand"),
+		StepA.ToJsonString(StepAJson, &Error) && StepB.ToJsonString(StepBJson, &Error)
+		&& StepAJson == StepBJson && RecordA.Seed == RecordB.Seed);
+	FMilWorldMapSession LoadedStep;
+	TestTrue(TEXT("gemeinsamer Schritt besteht Save/Load"), FMilWorldMapSession::FromJsonString(
+		StepAJson, Map, Forces, Politics, Logistics, UnitValues, Operations, LoadedStep, &Error)
+		&& LoadedStep.StrategicStepHistory.Num() == 1
+		&& LoadedStep.StrategicStepHistory[0].Phases.Num() == 7);
+	FMilWorldMapSession PausedStep = StepA;
+	PausedStep.bPaused = true;
+	FString PausedBefore;
+	FString PausedAfter;
+	PausedStep.ToJsonString(PausedBefore, &Error);
+	FMilStrategicStepRecord RejectedRecord;
+	TestFalse(TEXT("pausierter Schritt wird atomar abgelehnt"),
+		MilSim::WorldMap::AdvanceFreePlayStrategicStep(Map, Forces, Politics, Logistics, UnitValues,
+			Operations, FreePlay, 6.0, PausedStep, RejectedRecord, &Error));
+	TestTrue(TEXT("abgelehnter Schritt veraendert Session nicht"),
+		PausedStep.ToJsonString(PausedAfter, &Error) && PausedAfter == PausedBefore);
 	FMilWorldMapSession Untouched = FirstStart;
 	Selection.PlayerActorId = TEXT("actor:state:de");
 	TestFalse(TEXT("ungueltige Auswahl wird atomar abgelehnt"),
@@ -169,7 +211,17 @@ bool FMilWorldMapFreePlayContractTest::RunTest(const FString& Parameters)
 	TestEqual(TEXT("Session-ID bleibt stabil"), Loaded.FreePlay.SessionId, ActiveContract.SessionId);
 	TestEqual(TEXT("Szenario-ID bleibt stabil"), Loaded.FreePlay.ScenarioId, ActiveContract.ScenarioId);
 	TestEqual(TEXT("Schwierigkeit bleibt stabil"), Loaded.FreePlay.DifficultyId, ActiveContract.DifficultyId);
-	TestEqual(TEXT("Sessionformat ist 18"), Loaded.FormatVersion, FMilWorldMapSession::LatestFormatVersion);
+	TestEqual(TEXT("Sessionformat ist 19"), Loaded.FormatVersion, FMilWorldMapSession::LatestFormatVersion);
+
+	FMilWorldMapSession Format18 = StepA;
+	Format18.FormatVersion = 18;
+	FString Format18Json;
+	FMilWorldMapSession Migrated18;
+	TestTrue(TEXT("Format 18 migriert ohne erfundene Schritthistorie"),
+		Format18.ToJsonString(Format18Json, &Error)
+		&& FMilWorldMapSession::FromJsonString(Format18Json, Map, Forces, Politics, Logistics,
+			UnitValues, Operations, Migrated18, &Error)
+		&& Migrated18.StrategicStepRevision == 0 && Migrated18.StrategicStepHistory.IsEmpty());
 
 	FMilWorldMapSession Format17 = FirstStart;
 	Format17.FormatVersion = 17;

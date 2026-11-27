@@ -251,3 +251,12 @@ späteren serverautoritativen Multiplayer ermöglichen und welche Systeme dafür
   doppelte Abschlussereignisse bei Retry oder Wiederverbindung.
 - Format-17-Clients dürfen nach Migration keinen lokalen Zielfortschritt ergänzen; der Server erzeugt die erste
   Format-18-Auswertung aus Paketrevision und vollständigem Zustand.
+
+## WK8-M4 Gemeinsamer strategischer Zeitschritt (2026-11-27)
+
+- Nur der autoritative Server darf `AdvanceFreePlayStrategicStep` ausführen. Ein Client fordert höchstens eine
+  zulässige Zeitfortsetzung an; Seed, Revision, Phasenfolge und Änderungszahlen entstehen serverseitig.
+- Der vollständige Schritt ist eine Transaktion. Replikation beginnt erst nach Gesamtvalidierung, sodass Clients
+  nie einen Zustand zwischen Politik-, Logistik-, Front- und Siegphase beobachten.
+- Schritt-ID und Revision bilden die spätere Retry-/Quittierungsgrenze. Format-18-Sessions starten nach Migration
+  ohne erfundene Historie bei Revision null; der nächste autoritative Schritt ist Revision eins.

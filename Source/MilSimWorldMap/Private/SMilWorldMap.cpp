@@ -1843,54 +1843,28 @@ void SMilWorldMap::ShiftExampleFront()
 
 void SMilWorldMap::AdvanceSixHours()
 {
-	if (Session.FreePlay.Lifecycle == EMilFreePlayLifecycle::Completed)
+	if (!bFreePlayPackageLoaded || !Session.FreePlay.bEnabled)
 	{
-		Status = FString::Printf(TEXT("Freies Spiel ist abgeschlossen: %s"),
-			*Session.FreePlay.CompletionReason);
+		Status = TEXT("Gemeinsamer Zeitschritt benoetigt ein gestartetes Freies Spiel.");
 		return;
 	}
-	if (bPoliticsPackageLoaded && bLogisticsPackageLoaded)
-		Session.AdvanceHours(Document, ForcePackage, PoliticsPackage, LogisticsPackage, 6.0);
-	else if (bLogisticsPackageLoaded) Session.AdvanceHours(Document, LogisticsPackage, 6.0);
-	else Session.AdvanceHours(Document, 6.0);
-	if (bFreePlayPackageLoaded && Session.FreePlay.bEnabled)
+	FMilStrategicStepRecord Record;
+	FString Error;
+	if (!MilSim::WorldMap::AdvanceFreePlayStrategicStep(Document, ForcePackage, PoliticsPackage,
+		LogisticsPackage, UnitValuesPackage, OperationsPackage, FreePlayPackage, 6.0, Session, Record, &Error))
 	{
-		FString GoalError;
-		if (!MilSim::WorldMap::EvaluateFreePlayVictoryConditions(Document, ForcePackage, LogisticsPackage,
-			UnitValuesPackage, OperationsPackage, FreePlayPackage, Session, &GoalError))
-		{
-			Status = FString::Printf(TEXT("Zeit fortgeschritten, Zielauswertung fehlgeschlagen: %s"), *GoalError);
-		}
+		Status = FString::Printf(TEXT("Strategischer Schritt abgelehnt: %s"), *Error);
+		return;
 	}
 	RefreshMapView();
-	int32 Moving = 0;
-	int32 Blocked = 0;
-	int32 Arrived = 0;
-	for (const FMilStrategicFormation& Formation : Session.Formations)
-	{
-		Moving += Formation.MovementState == EMilStrategicMovementState::Moving;
-		Blocked += Formation.MovementState == EMilStrategicMovementState::Blocked;
-		Arrived += Formation.MovementState == EMilStrategicMovementState::Arrived;
-	}
-	int32 ActiveShipments = 0;
-	int32 SuspendedShipments = 0;
-	for (const FMilStrategicShipmentState& Shipment : Session.Shipments)
-	{
-		ActiveShipments += Shipment.Status != EMilStrategicShipmentStatus::Delivered
-			&& Shipment.Status != EMilStrategicShipmentStatus::Cancelled;
-		SuspendedShipments += Shipment.Status == EMilStrategicShipmentStatus::Suspended;
-	}
-	int32 ActiveProduction = 0;
-	for (const FMilStrategicProductionOrder& Order : Session.ProductionOrders)
-		ActiveProduction += Order.Status == EMilStrategicProductionOrderStatus::Active;
-	int32 ActiveRestoration = 0;
-	for (const FMilStrategicRestorationTask& Task : Session.RestorationTasks)
-		ActiveRestoration += Task.Status == EMilStrategicRestorationTaskStatus::Active;
 	Status = Session.FreePlay.Lifecycle == EMilFreePlayLifecycle::Completed
-		? FString::Printf(TEXT("WK8-M3 abgeschlossen: %s"), *Session.FreePlay.CompletionReason)
-		: FString::Printf(TEXT("WK5-M8: %d Produktion, %d Reparatur aktiv; %d Transporte, %d unterbrochen; %d KI-Entscheidungen; Verbaende %d/%d/%d (Marsch/Halt/Ziel)."),
-			ActiveProduction, ActiveRestoration, ActiveShipments, SuspendedShipments,
-			Session.LogisticsAIDecisions.Num(), Moving, Blocked, Arrived);
+		? FString::Printf(TEXT("WK8-M4 Schritt %d abgeschlossen; %s"),
+			Record.Revision, *Session.FreePlay.CompletionReason)
+		: FString::Printf(TEXT("WK8-M4 Schritt %d: %.2f h, Seed %d; Phasen %d/%d/%d/%d/%d/%d/%d Aenderungen."),
+			Record.Revision, Record.Hours, Record.Seed,
+			Record.Phases[0].ChangeCount, Record.Phases[1].ChangeCount, Record.Phases[2].ChangeCount,
+			Record.Phases[3].ChangeCount, Record.Phases[4].ChangeCount, Record.Phases[5].ChangeCount,
+			Record.Phases[6].ChangeCount);
 }
 
 void SMilWorldMap::TogglePause()

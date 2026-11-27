@@ -1858,6 +1858,20 @@ Teile und unbekannter Schlüssel liefern `false`, damit der einfache Platzhalter
 - Format 18 persistiert Fortschritt, Gewinner, Spielerausgang, Abschlusszeit und Grund. Die 17→18-Migration
   bewahrt den laufenden M2-Vertrag, setzt aber Auswertung und Ergebnis bewusst leer zurück.
 
+## WK8-M4 – Gemeinsamer strategischer Phasenlauf (2026-11-27)
+
+- `AdvanceFreePlayStrategicStep` ist eine Copy-validate-commit-Grenze. Keine Phase veröffentlicht einen
+  Teilzustand; schlägt Ableitung, Frontaufbau, Kontaktprüfung, Zielauswertung oder Gesamtvalidierung fehl, bleibt
+  die Eingabesession unverändert.
+- Die Phasenordnung ist Bestandteil des Vertrags: Zeit/Bewegung, Politik, Logistik, Einheitenwerte, Fronten,
+  Gefechtskandidaten, Sieg. Fachsysteme bleiben getrennt, lesen aber stets den bestätigten Zustand der vorherigen
+  Phase. Die Logistikphase behält intern einstündige Buchungsquanten.
+- `FMilStrategicStepRecord` ist ein persistierter Ablaufbeleg, kein zweiter Simulationszustand. Seine sieben
+  Ergebnisse enthalten nur Änderungszahl und Erklärung; die fachlichen Wahrheiten bleiben in ihren bestehenden
+  Sessioncontainern.
+- Format 19 ergänzt eine lückenlose Schrittrevision und Historie. Der Seed ist eine stabile Funktion aus
+  Freies-Spiel-Seed und Revision; weder Wandzeit noch Containerreihenfolge beeinflussen den Folgezustand.
+
 ## GS-M6 – Atomarer End-to-End-Rücklauf (2026-11-26)
 
 - `MilSimWorldMap` bleibt unabhängig von `MilSimGame`. `SMilWorldMenu` im Spielmodul reicht Start- und

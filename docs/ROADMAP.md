@@ -540,6 +540,12 @@ Szenariozeit aus. Erklärbarer Fortschritt und der genau einmal eintretende Absc
 persistiert; Format 17 migriert ohne erfundene Ergebnisse. Build, 1/1 WK8- und 67/67 Weltkartentests sind grün.
 Als Nächstes folgt WK8-M4 „Gemeinsamer strategischer Zeitschritt“.
 
+**Umsetzung 2026-11-27:** WK8-M4 „Gemeinsamer strategischer Zeitschritt“ ist abgeschlossen. Der atomare
+Phasenlauf verarbeitet Zeit/Bewegung, Politik, Logistik, Einheitenwerte, Frontabschnitte, Gefechtskandidaten und
+Siegbedingungen in fester Reihenfolge. Sessionformat 19 persistiert eine lückenlose siebenphasige Schritthistorie;
+identischer Zustand und Seed ergeben bytegleiches JSON. Build, 1/1 WK8- und 67/67 Weltkartentests sind grün.
+Als Nächstes folgt WK8-M5 „Strategische KI und Prioritäten“.
+
 Die vollständige Vorgabe samt Einordnung des heutigen Standes steht in `docs/VISION_LONGTERM.md`. Die dortigen
 Grundsätze (dauerhafte IDs über alle Ebenen, ein Zustand in mehreren Auflösungen, datengetrieben ohne Sonderwerte im
 Kerncode, See/Luft außerhalb des Gefechtsraums aggregiert, gekennzeichnete Platzhalter) gelten **ab sofort** für
