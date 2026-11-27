@@ -43,6 +43,43 @@ Ryzen 5 3600 / 32 GB / RX 9060 XT. Simulation im Lastfall Fight mit 5 000 Soldat
 
 **Testnamen:** `MilSimPerf.Stress.<Fall>_<N>` mit N = 500/1000/2500/**5000** (tatsächlich 5 040 Soldaten) – nicht `_5040`; ein falscher Filter misst nichts, `Scripts/run_perf.sh` zeigt dann die letzten alten Zeilen aus `summary.csv`.
 
+## Kapitel ZG abgeschlossen (ZG-M8, 2026-11-27)
+
+Alle 24 Lastfälle der Stress-Karte und die 4 der großen Karte mit 5 000 Soldaten in einem Lauf (Mittel / p99 in ms,
+Schüsse / Treffer):
+
+| Lastfall | Mittel / p99 | Schüsse / Treffer | Budget | Vergleich (gleiche Simulation) |
+|---|---|---|---|---|
+| Fight | 6,35 / 9,90 | 11 984 / 2 313 | ≤ 4,52 akz. / ≤ 8 | 8,27 / 13,55 (heute früh) |
+| Mech | 8,15 / 14,22 | 26 224 / 1 163 | ≤ 10,5 / ≤ 16 | 9,65 / 16,64 (heute früh) |
+| Combined | 6,18 / 14,07 | 11 309 / 1 449 | ≤ 6 / ≤ 12 | 6,16 / 12,83 (heute früh) |
+| Armor | 8,34 / 13,32 | 18 803 / 609 | ≤ 8 / ≤ 12 | 8,13 / 12,73 (heute früh) |
+| Urban / Urban2 / Urban3 | 4,36 / 7,90 · 5,88 / 11,35 · 5,98 / 11,45 | 3 770 · 7 882 · 7 991 | ≤ 8 / ≤ 12 | 4,94 · 8,91 · 9,54 |
+| Brigade | 7,46 / 14,56 | 13 175 / 3 339 | ≤ 10 / ≤ 15 | 10,75 / 20,77 |
+| Mech2 | 6,49 / 11,93 | 9 074 / 69 | ≤ 9 / ≤ 13 | – |
+| Supply | 6,79 / 11,74 | 11 565 / 2 176 | ≤ 6 / ≤ 12 | – |
+| Recon | 6,74 / 11,60 | 12 860 / 2 329 | ≤ 6 / ≤ 12 | – (Krater, s. u.) |
+| Naval / Air / Strategy | 5,50 / 9,34 · 5,03 / 11,16 · 4,68 / 9,78 | | ≤ 8 / ≤ 12 | 6,17 / 10,95 (Naval) |
+| Assault / Tactics / Fortified | 4,48 / 8,13 · 5,42 / 8,72 · 4,02 / 7,51 | | | 4,94 · 7,56 · 5,89 |
+| Idle / Move / Order / Far | 2,90 · 3,94 · 4,30 · 2,86 | | | |
+| Conceal / Night | 7,83 / 14,26 · 9,40 / 15,87 | 25 710 · 18 355 | | 10,29 · 9,38 |
+| UnitTactics | 7,32 / 25,12 | 780 / 190 | (Spitzen im Stellungsbau, bekannt) | |
+| World Mech / Fight / Conceal / Night | 8,34 / 12,84 · 5,86 / 8,70 · 8,25 / 13,97 · 9,64 / 13,66 | | | 11,22 (Mech) |
+
+**Befund:**
+- **Kapitel ZG kostet in der Simulation nichts Messbares.** Fight, Mech, Combined und Armor sind bitgleich zu den
+  Läufen vor ZG; die Zeiten liegen in der Streuung (heute Nachmittag allgemein schneller als in der Nacht).
+- **Krater verändern Recon** (12 545 → 12 860 Schüsse): Die Mulden geben Deckung und bremsen Fahrzeuge – gewollt.
+  Gegenprobe mit `MilSim.GroundMarks.Craters=0`: Recon wie vorher, Air, Mech2, Strategy, Supply, UnitTactics
+  bitgleich wie mit Kratern (deren Simulation hat sich schon vor ZG geändert, zuletzt gemessen am 12. bzw. 24.11.).
+- Über dem Budget wie schon vorher: Combined (Mittel knapp, p99), Armor, Supply, Recon im Mittel – die bekannte
+  Grundlast (siehe „Grundlast Teil 3“), nicht ZG.
+- **Grafik** (`sh Scripts/run_gfx.sh "MilSimPerf.GraphicsForest." 8 1594 862`, Talkarte mit Wiese und Feldern):
+  Mittel P1 606 000 Pflanzen (Kapitel LA: 343 000), Bild / GPU nah 9,40 / 2,92 ms (LA 8,36 / 2,64), weit 9,13 /
+  2,67; Hoch P2 nah 9,82 / 5,15 (LA 8,72 / 4,76). Das Bild begrenzt weiter der Spiel-Thread; die Grafikkarte zahlt
+  für Wiese und Felder auf Mittel ~0,3 ms, auf Hoch ~0,4 ms mehr.
+- Kreuzungen: Ausformen einmal nach dem Laden (nur Straßen mit Nachbarn), im Spiel keine Kosten.
+
 ## Übergang ins Gefecht (Spieltest 2026-11-16)
 
 Der Benutzer meldete, dass der Wechsel vom Karteneditor ins Gefecht und „Gefecht beginnen“ zeitweise eine Minute

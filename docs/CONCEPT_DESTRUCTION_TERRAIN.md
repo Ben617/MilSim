@@ -137,4 +137,22 @@ verlässlich laden.
   - **Unerklärter Befund:** Ohne die alten Platten je Abschnitt verliert im Test `VehicleCrossing` die Hälfte der
     Fahrzeuge auf der Talkarte reproduzierbar ihren Weg, obwohl die Platten weder Kollision noch Navigation haben.
     Die Platten bleiben deshalb bestehen, nur unsichtbar. Schalter `MilSim.Roads.Ribbon 0`: Platten statt Band.
-  - Offen: Kreuzungen sind überlagert, nicht ausgeformt; keine Straßenschilder und Leitpfosten.
+  - Offen: keine Straßenschilder und Leitpfosten.
+- **ZG-M8 (2026-11-27), Kreuzungen und Abschluss:**
+  - **Kreuzungen ausgeformt** (`AMilRoadActor::ShapeJunctions`): Einen Schritt nach der Anmeldung der Straßen
+    (`UMilSurfaceSubsystem::ShapeRoadJunctions`) baut jede Straße, die eine andere berührt, ihr Band neu.
+    - Rang: Fernstraße vor Landstraße vor Ortsstraße vor Feldweg (`MilSim::Roads::JunctionRank`), bei gleichem Rang
+      entscheidet der Name des Actors (fest).
+    - Die unterlegene Straße lässt ihre Vierecke innerhalb der stärkeren weg. Reicht ein Viereck nur mit einer Ecke
+      hinein, liegt es 2 cm tiefer (kein Flimmern bei gleicher Höhe).
+    - Die stärkere Straße unterbricht im Mund einer einmündenden **befestigten** Straße Randlinien, Leitlinie,
+      Bankett und Bordstein (Farbe `FBand::JunctionColor` = Belag). Ein einmündender Feldweg unterbricht nichts.
+    - Nahe an anderen Straßen liegen die Reihen alle 1,5 m statt 6 m (`JunctionStepCm`), damit die Kanten sauber sind.
+    - Gefunden werden Nachbarn über das vorhandene Teilstück-Raster (Zellen mit mehr als einer Straße).
+    - Nur Bild; Schalter `MilSim.Roads.Junctions 0` (überlagert wie ZG-M7). Test `MilSim.Game.Integration.RoadJunction`.
+  - **Testkorrektur `RoadsBridges`:** Nach mehreren vorherigen Karten im selben Lauf kam die Straßenfläche erst nach
+    der Wartezeit im Navmesh an (der Umbau hatte nach 0,5 s noch nicht begonnen; auch mit abgeschalteten
+    Kreuzungen). Der Test wartet jetzt bis zu 10 s auf den Straßenweg.
+  - **Lastfälle:** alle 28 gemessen, Kapitel ZG ohne messbare Kosten; Krater verändern den Lastfall Recon (gewollt).
+    Werte in `docs/PERFORMANCE.md`, „Kapitel ZG abgeschlossen“.
+  - **Kapitel ZG abgeschlossen.** Offen: Sichttest, Trümmerstücke im Spielstand, Straßenschilder und Leitpfosten.

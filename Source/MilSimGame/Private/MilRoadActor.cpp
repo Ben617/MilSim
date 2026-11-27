@@ -25,9 +25,10 @@ namespace MilSim::Roads
 		const float H = Width * 0.5f;
 		const FColor Asphalt(74, 74, 76), Line(222, 222, 214), Gravel(128, 120, 102), Curb(158, 156, 150);
 		const FColor Rut(112, 94, 70), Grass(94, 114, 56);
-		auto Add = [&OutBands](float Y0, float Y1, FColor C, bool bDashed = false, FColor Gap = FColor::Black)
+		// Junction: Farbe im Mund einer einmuendenden befestigten Strasse (Standard: unveraendert)
+		auto Add = [&OutBands](float Y0, float Y1, FColor C, bool bDashed = false, FColor Gap = FColor::Black, FColor Junction = FColor::Transparent)
 		{
-			OutBands.Add({ Y0, Y1, C, bDashed, Gap });
+			OutBands.Add({ Y0, Y1, C, bDashed, Gap, Junction == FColor::Transparent ? C : Junction });
 		};
 		switch (RoadClass)
 		{
@@ -41,19 +42,19 @@ namespace MilSim::Roads
 			break;
 		case EMilRoadClass::Town:
 			// Ortsstrasse: Bordsteine, Belag, keine Markierung
-			Add(-H, -H + 25.f, Curb);
+			Add(-H, -H + 25.f, Curb, false, FColor::Black, Asphalt);
 			Add(-H + 25.f, H - 25.f, Asphalt);
-			Add(H - 25.f, H, Curb);
+			Add(H - 25.f, H, Curb, false, FColor::Black, Asphalt);
 			break;
 		default:
 			// Land- und Fernstrasse: Bankett, Randlinie, Belag, gestrichelte Mitte (Leitlinie), Belag, Randlinie, Bankett
-			Add(-H - 75.f, -H, Gravel);
-			Add(-H, -H + 15.f, Line);
+			Add(-H - 75.f, -H, Gravel, false, FColor::Black, Asphalt);
+			Add(-H, -H + 15.f, Line, false, FColor::Black, Asphalt);
 			Add(-H + 15.f, -7.5f, Asphalt);
-			Add(-7.5f, 7.5f, Line, true, Asphalt);
+			Add(-7.5f, 7.5f, Line, true, Asphalt, Asphalt);
 			Add(7.5f, H - 15.f, Asphalt);
-			Add(H - 15.f, H, Line);
-			Add(H, H + 75.f, Gravel);
+			Add(H - 15.f, H, Line, false, FColor::Black, Asphalt);
+			Add(H, H + 75.f, Gravel, false, FColor::Black, Asphalt);
 			break;
 		}
 	}
@@ -62,6 +63,17 @@ namespace MilSim::Roads
 	{
 		// Leitlinie: 6 m Strich, 12 m Luecke
 		return FMath::Fmod(FMath::Max(AlongCm, 0.f), 1800.f) < 600.f;
+	}
+
+	int32 JunctionRank(EMilRoadClass RoadClass)
+	{
+		switch (RoadClass)
+		{
+		case EMilRoadClass::Highway: return 3;
+		case EMilRoadClass::Main: return 2;
+		case EMilRoadClass::Town: return 1;
+		default: return 0;
+		}
 	}
 
 	float LiftCm(EMilRoadClass RoadClass)
@@ -240,6 +252,42 @@ void AMilRoadActor::BuildRibbon()
 	}
 	TArray<MilSim::Roads::FBand> Bands;
 	MilSim::Roads::CrossSection(RoadClass, GetWidth(), Bands);
+	JunctionDropped = 0;
+	JunctionRecolored = 0;
+	// ZG-M8: Andere Strassen in einer Zelle des Teilstueck-Rasters (nur waehrend ShapeJunctions)
+	auto OthersAt = [this](const FVector& World) -> const TArray<AMilRoadActor*>*
+	{
+		if (!JunctionCells)
+		{
+			return nullptr;
+		}
+		const TArray<AMilRoadActor*>* InCell = JunctionCells->Find(FIntPoint(FMath::FloorToInt(World.X / SegmentCellSize), FMath::FloorToInt(World.Y / SegmentCellSize)));
+		return InCell && InCell->Num() > 1 ? InCell : nullptr;
+	};
+	const FTransform& ToWorldEarly = GetActorTransform();
+	auto NearOtherRoad = [&](int32 k) -> bool
+	{
+		if (!JunctionCells)
+		{
+			return false;
+		}
+		const FVector A = ToWorldEarly.TransformPosition(Points[k]), B = ToWorldEarly.TransformPosition(Points[k + 1]);
+		const float Half = GetWidth() * 0.5f;
+		const int32 X0 = FMath::FloorToInt((FMath::Min(A.X, B.X) - Half) / SegmentCellSize), X1 = FMath::FloorToInt((FMath::Max(A.X, B.X) + Half) / SegmentCellSize);
+		const int32 Y0 = FMath::FloorToInt((FMath::Min(A.Y, B.Y) - Half) / SegmentCellSize), Y1 = FMath::FloorToInt((FMath::Max(A.Y, B.Y) + Half) / SegmentCellSize);
+		for (int32 Y = Y0; Y <= Y1; ++Y)
+		{
+			for (int32 X = X0; X <= X1; ++X)
+			{
+				const TArray<AMilRoadActor*>* InCell = JunctionCells->Find(FIntPoint(X, Y));
+				if (InCell && InCell->Num() > 1)
+				{
+					return true;
+				}
+			}
+		}
+		return false;
+	};
 	// Reihen entlang der Mittellinie: an jedem Punkt (Richtung gemittelt, Breite an Knicken gestreckt) und
 	// dazwischen je RowStepCm
 	struct FRow { FVector Center; FVector Side; float Along; };
@@ -267,13 +315,14 @@ void AMilRoadActor::BuildRibbon()
 		}
 		const FVector SideOf = FVector(-Joint.Y, Joint.X, 0.f) * Stretch;
 		Rows.Add({ A, SideOf, Along });
-		const int32 Steps = FMath::FloorToInt(Length / MilSim::Roads::RowStepCm);
+		const float Step = NearOtherRoad(k) ? MilSim::Roads::JunctionStepCm : MilSim::Roads::RowStepCm;
+		const int32 Steps = FMath::FloorToInt(Length / Step);
 		for (int32 s = 1; s <= Steps; ++s)
 		{
-			const float T = s * MilSim::Roads::RowStepCm / Length;
+			const float T = s * Step / Length;
 			if (T < 0.999f)
 			{
-				Rows.Add({ FMath::Lerp(A, B, T), FVector(-Dir.Y, Dir.X, 0.f), Along + s * MilSim::Roads::RowStepCm });
+				Rows.Add({ FMath::Lerp(A, B, T), FVector(-Dir.Y, Dir.X, 0.f), Along + s * Step });
 			}
 		}
 		Along += Length;
@@ -329,10 +378,50 @@ void AMilRoadActor::BuildRibbon()
 			const float Shade = 0.94f + 0.12f * static_cast<float>(GetTypeHash(FIntPoint(r, Section) ) % 1000u) / 1000.f;
 			for (const MilSim::Roads::FBand& Band : Bands)
 			{
-				const FColor Base = Band.bDashed && !bDash ? Band.GapColor : Band.Color;
+				FColor Base = Band.bDashed && !bDash ? Band.GapColor : Band.Color;
+				FVector P0 = Corner(R0, Band.Y0), P1 = Corner(R0, Band.Y1), P2 = Corner(R1, Band.Y1), P3 = Corner(R1, Band.Y0);
+				// ZG-M8: Kreuzung - unter einer staerkeren Strasse weglassen, im Mund einer einmuendenden befestigten
+				// Strasse Linien/Bankett/Bordstein als Belag; Vierecke, die nur mit einer Ecke unter die staerkere
+				// Strasse reichen, liegen 2 cm tiefer (kein Flimmern bei gleicher Hoehe)
+				const FVector Center = ToWorld.TransformPosition((P0 + P2) * 0.5f);
+				if (const TArray<AMilRoadActor*>* Others = OthersAt(Center))
+				{
+					bool bUnder = false, bMouth = false;
+					for (const AMilRoadActor* Other : *Others)
+					{
+						if (Other == this || !Other->Contains(Center))
+						{
+							continue;
+						}
+						if (Other->WinsJunctionOver(*this))
+						{
+							bUnder = true;
+							break;
+						}
+						bMouth |= Other->RoadClass != EMilRoadClass::Track;
+					}
+					if (bUnder)
+					{
+						++JunctionDropped;
+						continue;
+					}
+					if (bMouth && Base != Band.JunctionColor)
+					{
+						Base = Band.JunctionColor;
+						++JunctionRecolored;
+					}
+					for (const AMilRoadActor* Other : *Others)
+					{
+						if (Other != this && Other->WinsJunctionOver(*this) && (Other->Contains(ToWorld.TransformPosition(P0)) || Other->Contains(ToWorld.TransformPosition(P1))
+							|| Other->Contains(ToWorld.TransformPosition(P2)) || Other->Contains(ToWorld.TransformPosition(P3))))
+						{
+							P0.Z -= 2.f; P1.Z -= 2.f; P2.Z -= 2.f; P3.Z -= 2.f;
+							break;
+						}
+					}
+				}
 				const FColor C(static_cast<uint8>(FMath::Clamp(Base.R * Shade, 0.f, 255.f)), static_cast<uint8>(FMath::Clamp(Base.G * Shade, 0.f, 255.f)),
 					static_cast<uint8>(FMath::Clamp(Base.B * Shade, 0.f, 255.f)), 0);
-				const FVector P0 = Corner(R0, Band.Y0), P1 = Corner(R0, Band.Y1), P2 = Corner(R1, Band.Y1), P3 = Corner(R1, Band.Y0);
 				const FVector N = FVector::CrossProduct(P2 - P0, P1 - P3).GetSafeNormal();
 				const FVector Up = N.Z < 0.f ? -N : N;
 				const int32 Base0 = Vertices.Num();
@@ -348,6 +437,49 @@ void AMilRoadActor::BuildRibbon()
 		Ribbon->SetMaterial(Section, Material);
 		RibbonTriangles += Triangles.Num() / 3;
 		++Section;
+	}
+}
+
+bool AMilRoadActor::WinsJunctionOver(const AMilRoadActor& Other) const
+{
+	const int32 Mine = MilSim::Roads::JunctionRank(RoadClass), Theirs = MilSim::Roads::JunctionRank(Other.RoadClass);
+	return Mine != Theirs ? Mine > Theirs : GetName() < Other.GetName();
+}
+
+void AMilRoadActor::ShapeJunctions(const TArray<AMilRoadActor*>& Roads)
+{
+	TMap<FIntPoint, TArray<AMilRoadActor*>> Cells;
+	for (AMilRoadActor* Road : Roads)
+	{
+		if (!Road || Road->Points.Num() < 2)
+		{
+			continue;
+		}
+		if (!Road->bSegmentGridValid || !Road->GridTransform.Equals(Road->GetActorTransform(), 1.f))
+		{
+			Road->BuildSegmentGrid();
+		}
+		for (const TPair<FIntPoint, TArray<int32>>& Cell : Road->SegmentCells)
+		{
+			Cells.FindOrAdd(Cell.Key).AddUnique(Road);
+		}
+	}
+	TArray<AMilRoadActor*> Affected;
+	for (const TPair<FIntPoint, TArray<AMilRoadActor*>>& Cell : Cells)
+	{
+		if (Cell.Value.Num() > 1)
+		{
+			for (AMilRoadActor* Road : Cell.Value)
+			{
+				Affected.AddUnique(Road);
+			}
+		}
+	}
+	for (AMilRoadActor* Road : Affected)
+	{
+		Road->JunctionCells = &Cells;
+		Road->BuildRibbon();
+		Road->JunctionCells = nullptr;
 	}
 }
 

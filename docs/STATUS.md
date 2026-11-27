@@ -537,7 +537,10 @@ zusammengefasst. Build grün, 506/506 Tests grün. Als Nächstes: Gefechtsschnit
   - ZG-M4: Ketten- und Reifenspuren.
   - ZG-M5/M6: Wiese (hohes Gras, Blumen) und Felder (Getreide, Mais, Raps, Saat, Stoppel) aus Blender.
   - ZG-M7: Straßen als durchgehendes Band mit Querschnitt (Markierung, Bankett, Bordstein, Feldweg mit Grasnarbe).
-  - Offen: ZG-M8 Abschluss, Sichttest.
+  - ZG-M8: Kreuzungen ausgeformt (die stärkere Straße liegt durch, Linien und Bankett im Mund unterbrochen),
+    alle Lastfälle gemessen (`docs/PERFORMANCE.md`, „Kapitel ZG abgeschlossen“): ohne messbare Kosten,
+    Testkorrektur `RoadsBridges` (Wartezeit auf den Navmesh).
+  - **Kapitel ZG abgeschlossen.** Offen: Sichttest; Trümmerstücke nicht im Spielstand; Straßenschilder.
   - Vorgemerkt: Kartengröße erhöhen.
 - **Gefechtsschnittstelle GS-M3 bis GS-M6 (2026-11-27, `docs/CONCEPT_BATTLE_INTERFACE.md` §14):** auf Wunsch des Benutzers
   hier ohne Zusammenführung gebaut. Neues `UMilBattleSubsystem`:

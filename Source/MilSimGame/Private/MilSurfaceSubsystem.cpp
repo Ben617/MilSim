@@ -1,6 +1,7 @@
 #include "MilSurfaceSubsystem.h"
 #include "MilWorldSubsystem.h"
 #include "MilRoadActor.h"
+#include "TimerManager.h"
 #include "Components/BoxComponent.h"
 #include "DrawDebugHelpers.h"
 #include "HAL/IConsoleManager.h"
@@ -247,6 +248,38 @@ void UMilSurfaceSubsystem::UnregisterVolume(AMilSurfaceVolume* Volume)
 void UMilSurfaceSubsystem::RegisterRoad(AMilRoadActor* Road)
 {
 	Roads.AddUnique(Road);
+	// ZG-M8: alle Strassen einer Karte melden sich in einem Schritt an - ausgeformt wird einmal danach
+	if (!bJunctionsPending && GetWorld())
+	{
+		bJunctionsPending = true;
+		GetWorld()->GetTimerManager().SetTimerForNextTick(FTimerDelegate::CreateUObject(this, &UMilSurfaceSubsystem::ShapeRoadJunctions));
+	}
+}
+
+static TAutoConsoleVariable<int32> CVarMilRoadJunctions(TEXT("MilSim.Roads.Junctions"), 1,
+	TEXT("ZG-M8: Kreuzungen der Strassenbaender ausformen (1) bzw. ueberlagern (0); nur Bild"));
+
+void UMilSurfaceSubsystem::ShapeRoadJunctions()
+{
+	bJunctionsPending = false;
+	if (CVarMilRoadJunctions.GetValueOnGameThread() == 0)
+	{
+		return;
+	}
+	TArray<AMilRoadActor*> Valid;
+	for (const TWeakObjectPtr<AMilRoadActor>& Weak : Roads)
+	{
+		if (AMilRoadActor* Road = Weak.Get())
+		{
+			Valid.Add(Road);
+		}
+	}
+	if (Valid.Num() > 1)
+	{
+		const double Start = FPlatformTime::Seconds();
+		AMilRoadActor::ShapeJunctions(Valid);
+		UE_LOG(LogTemp, Verbose, TEXT("Kreuzungen von %d Strassen in %.1f ms ausgeformt"), Valid.Num(), (FPlatformTime::Seconds() - Start) * 1000.0);
+	}
 }
 
 void UMilSurfaceSubsystem::UnregisterRoad(AMilRoadActor* Road)

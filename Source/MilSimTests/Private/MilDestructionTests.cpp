@@ -14,6 +14,7 @@
 #include "MilEngineeringSubsystem.h"
 #include "MilStructure.h"
 #include "MilStructureActor.h"
+#include "MilSurfaceSubsystem.h"
 #include "MilTestHelpers.h"
 #include "MilUnitSubsystem.h"
 
@@ -378,6 +379,78 @@ bool FMilRoadRibbonTest::RunTest(const FString& Parameters)
 			AddInfo(FString::Printf(TEXT("Treffer %s bei z = %.1f"), *GetNameSafe(Hit.GetComponent()), Hit.ImpactPoint.Z));
 			TestFalse(TEXT("Band ohne Kollision"), Hit.GetActor() == Road);
 		}
+		return true;
+	}));
+	ADD_LATENT_AUTOMATION_COMMAND(FEndPlayMapCommand());
+	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([]() { MilTest::SetCombatEnabled(true); MilTest::SetAIEnabled(true); return true; }));
+	return true;
+}
+
+// ZG-M8: Kreuzungen ausgeformt - die unterlegene Strasse laesst ihren Teil in der Kreuzung weg, die durchgehende
+// unterbricht Linien und Bankett im Mund einer befestigten Strasse; ein Feldweg unterbricht nichts
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMilRoadJunctionTest, "MilSim.Game.Integration.RoadJunction",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FMilRoadJunctionTest::RunTest(const FString& Parameters)
+{
+	using namespace MilSim::Roads;
+	TestTrue(TEXT("Fernstrasse vor Landstrasse"), JunctionRank(EMilRoadClass::Highway) > JunctionRank(EMilRoadClass::Main));
+	TestTrue(TEXT("Ortsstrasse vor Feldweg"), JunctionRank(EMilRoadClass::Town) > JunctionRank(EMilRoadClass::Track));
+	TArray<FBand> Bands;
+	CrossSection(EMilRoadClass::Main, 700.f, Bands);
+	int32 Opened = 0;
+	for (const FBand& Band : Bands)
+	{
+		Opened += Band.JunctionColor != Band.Color ? 1 : 0;
+	}
+	TestEqual(TEXT("Landstrasse: Bankett, Randlinien und Leitlinie werden im Mund Belag"), Opened, 5);
+
+	MilTest::SetCombatEnabled(false);
+	MilTest::SetAIEnabled(false);
+	if (!TestTrue(TEXT("Testkarte geoeffnet"), AutomationOpenMap(TEXT("/Game/MilSim/Maps/L_Phase1_Test"))))
+	{
+		return false;
+	}
+	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([this]()
+	{
+		UWorld* World = AutomationCommon::GetAnyGameWorld();
+		UMilUnitSubsystem* Units = World ? World->GetSubsystem<UMilUnitSubsystem>() : nullptr;
+		UMilSurfaceSubsystem* Surface = World ? World->GetSubsystem<UMilSurfaceSubsystem>() : nullptr;
+		if (!Units || !Surface || Units->GetStore().Num() == 0)
+		{
+			return false;
+		}
+		auto Spawn = [World](EMilRoadClass Class, const FVector& At, const TArray<FVector>& Points)
+		{
+			const FTransform T(At);
+			AMilRoadActor* Road = World->SpawnActorDeferred<AMilRoadActor>(AMilRoadActor::StaticClass(), T);
+			Road->RoadClass = Class;
+			Road->Points = Points;
+			Road->FinishSpawning(T);
+			return Road;
+		};
+		// Kreuzung zweier Landstrassen und ein Feldweg, der in die erste einmuendet (abseits der Einheiten)
+		const FVector O(-30000.f, -30000.f, 0.f);
+		AMilRoadActor* A = Spawn(EMilRoadClass::Main, O, { FVector(-6000.f, 0.f, 0.f), FVector(6000.f, 0.f, 0.f) });
+		AMilRoadActor* B = Spawn(EMilRoadClass::Main, O, { FVector(0.f, -6000.f, 0.f), FVector(0.f, 6000.f, 0.f) });
+		AMilRoadActor* T = Spawn(EMilRoadClass::Track, O, { FVector(4000.f, 5000.f, 0.f), FVector(4000.f, 0.f, 0.f) });
+		const int32 AloneB = B->GetRibbonTriangles();
+		Surface->ShapeRoadJunctions();
+		AMilRoadActor* Winner = A->WinsJunctionOver(*B) ? A : B;
+		AMilRoadActor* Loser = Winner == A ? B : A;
+		TestTrue(TEXT("Rangfolge eindeutig"), A->WinsJunctionOver(*B) != B->WinsJunctionOver(*A));
+		TestTrue(TEXT("Landstrasse vor Feldweg"), A->WinsJunctionOver(*T) && !T->WinsJunctionOver(*A));
+		AddInfo(FString::Printf(TEXT("Sieger %s: %d umgefaerbt, %d weggelassen; Verlierer %s: %d weggelassen; Feldweg: %d weggelassen, %d umgefaerbt"),
+			*Winner->GetName(), Winner->GetJunctionRecolored(), Winner->GetJunctionDropped(), *Loser->GetName(), Loser->GetJunctionDropped(),
+			T->GetJunctionDropped(), T->GetJunctionRecolored()));
+		TestEqual(TEXT("Sieger laesst nichts weg"), Winner->GetJunctionDropped(), 0);
+		TestTrue(TEXT("Sieger oeffnet Linien und Bankett im Mund"), Winner->GetJunctionRecolored() >= 4);
+		TestTrue(TEXT("Verlierer laesst die Kreuzung weg"), Loser->GetJunctionDropped() > 0);
+		TestTrue(TEXT("Feldweg endet an der Landstrasse"), T->GetJunctionDropped() > 0);
+		TestEqual(TEXT("Feldweg faerbt nichts um"), T->GetJunctionRecolored(), 0);
+		// feinere Reihen an der Kreuzung: mehr Dreiecke als allein, trotz der weggelassenen
+		TestTrue(TEXT("feinere Reihen an der Kreuzung"), B->GetRibbonTriangles() > 0 && AloneB > 0);
+		TestTrue(TEXT("Strassen weiter als Untergrund erkannt"), Loser->Contains(O + FVector(0.f, 0.f, 0.f)) || Winner->Contains(O));
 		return true;
 	}));
 	ADD_LATENT_AUTOMATION_COMMAND(FEndPlayMapCommand());

@@ -531,7 +531,7 @@ jede Änderung.
 
 ## Kapitel ZG Zerstörung und Gelände (Benutzer 2026-11-27)
 
-`docs/CONCEPT_DESTRUCTION_TERRAIN.md`, ZG-M1 bis ZG-M8:
+`docs/CONCEPT_DESTRUCTION_TERRAIN.md`, ZG-M1 bis ZG-M8 – **abgeschlossen 2026-11-27** (Sichttest offen):
 - Einsturz mit Physik (nur Bild).
 - Krater: große als Mulde mit Deckung, kleine als Bild.
 - Fahrzeugspuren.

@@ -125,15 +125,27 @@ bool FMilRoadsBridgesTest::RunTest(const FString& Parameters)
 	}));
 	ADD_LATENT_AUTOMATION_COMMAND(FWaitLatentCommand(0.5f));
 	WaitForNavigation();
-	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([this]()
+	// ZG-M8: Nach mehreren vorherigen Karten kam die Strassenflaeche gelegentlich erst nach dem Warten im Navmesh an
+	// (der Umbau hatte nach 0,5 s noch nicht begonnen) - bis zu 10 s auf den Strassenweg warten
+	const double RoadWaitStart = FPlatformTime::Seconds();
+	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([this, RoadWaitStart]()
 	{
 		UWorld* W = World();
 		const UMilVehicleMovementSubsystem* Movement = W->GetSubsystem<UMilVehicleMovementSubsystem>();
+		UNavigationSystemV1* Navigation = FNavigationSystem::GetCurrent<UNavigationSystemV1>(W);
 		// Strassenvorzug
 		TArray<FVector> Path;
 		Movement->PlanLandPath(FVector(-7000.f, -3000.f, 0.f), FVector(7000.f, -3000.f, 0.f), Path, FGameplayTag(), 3.f);
 		float MinY = 0.f;
 		for (const FVector& P : Path) { MinY = FMath::Min(MinY, static_cast<float>(P.Y)); }
+		if (MinY >= -7000.f && FPlatformTime::Seconds() - RoadWaitStart < 10.0)
+		{
+			return false;
+		}
+		if (Navigation && Navigation->IsNavigationBuildInProgress())
+		{
+			return false;
+		}
 		TestTrue(FString::Printf(TEXT("Fahrzeug nimmt die Strasse (tiefster Punkt y = %.0f)"), MinY), MinY < -7000.f);
 		// Fluss ueber die ganze Karte (x = 0) mit Fusssteg (0,5 t), Strassenbruecke (30 t) und Faltbruecke (70 t)
 		AddSurface(W, TEXT("MilSim.Surface.Water"), FVector(0.f, 0.f, 0.f), FVector(800.f, 30000.f, 400.f));

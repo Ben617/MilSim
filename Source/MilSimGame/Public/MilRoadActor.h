@@ -29,6 +29,8 @@ namespace MilSim::Roads
 		FColor Color = FColor::Black;
 		bool bDashed = false;
 		FColor GapColor = FColor::Black;	// Farbe in der Luecke einer gestrichelten Linie
+		// ZG-M8: Farbe im Mund einer einmuendenden befestigten Strasse (Linien, Bankett und Bordstein werden Belag)
+		FColor JunctionColor = FColor::Black;
 	};
 	MILSIMGAME_API void CrossSection(EMilRoadClass RoadClass, float Width, TArray<FBand>& OutBands);
 	// Liniensegment an Laengsposition (cm): gestrichelte Linie sichtbar?
@@ -36,6 +38,11 @@ namespace MilSim::Roads
 	inline constexpr float RowStepCm = 600.f;
 	// Hoehe ueber dem Gelaende je Klasse: die hoehere Klasse liegt an Kreuzungen oben
 	MILSIMGAME_API float LiftCm(EMilRoadClass RoadClass);
+	// ZG-M8: Rang an Kreuzungen (Fernstrasse 3 ... Feldweg 0); die hoehere Klasse liegt durch, bei gleichem Rang
+	// entscheidet der Name des Actors (fest)
+	MILSIMGAME_API int32 JunctionRank(EMilRoadClass RoadClass);
+	// Reihenabstand des Bandes nahe an anderen Strassen (statt RowStepCm), damit die Kanten der Kreuzung sauber sind
+	inline constexpr float JunctionStepCm = 150.f;
 }
 
 // Strasse als Linienzug (H2-M1): Punkte relativ zum Actor, Breite; erzeugt je Abschnitt eine Navmesh-Flaeche (UMilNavArea_Road, von
@@ -93,7 +100,19 @@ private:
 	void BuildRibbon();
 public:
 	int32 GetRibbonTriangles() const { return RibbonTriangles; }
+	// ZG-M8: Kreuzungen ausformen - baut die Baender aller Strassen neu, die sich mit einer anderen beruehren
+	// (UMilSurfaceSubsystem ruft das einen Schritt nach der Anmeldung). Nur Bild.
+	static void ShapeJunctions(const TArray<AMilRoadActor*>& Roads);
+	// Liegt diese Strasse an einer Kreuzung mit Other oben (Rang, bei Gleichstand der Name)?
+	bool WinsJunctionOver(const AMilRoadActor& Other) const;
+	// Messwerte des letzten Bandes: weggelassene Vierecke (unter einer anderen Strasse) und umgefaerbte (Muendung)
+	int32 GetJunctionDropped() const { return JunctionDropped; }
+	int32 GetJunctionRecolored() const { return JunctionRecolored; }
 private:
 	int32 RibbonTriangles = 0;
+	int32 JunctionDropped = 0;
+	int32 JunctionRecolored = 0;
+	// nur waehrend ShapeJunctions gesetzt: Zelle des Teilstueck-Rasters -> Strassen darin
+	const TMap<FIntPoint, TArray<AMilRoadActor*>>* JunctionCells = nullptr;
 	UPROPERTY(VisibleAnywhere, Category = "MilSim") TObjectPtr<USceneComponent> Root;
 };

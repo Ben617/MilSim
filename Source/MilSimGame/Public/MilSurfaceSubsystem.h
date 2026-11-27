@@ -77,6 +77,8 @@ public:
 	void RegisterRoad(AMilRoadActor* Road);
 	void UnregisterRoad(AMilRoadActor* Road);
 	int32 NumRoads() const { return Roads.Num(); }
+	// ZG-M8: Kreuzungen aller angemeldeten Strassen ausformen (nur Bild); laeuft einen Schritt nach einer Anmeldung
+	void ShapeRoadJunctions();
 	void RegisterVolume(AMilSurfaceVolume* Volume);
 	void UnregisterVolume(AMilSurfaceVolume* Volume);
 	void DrawDebug() const;
@@ -90,4 +92,5 @@ private:
 	UPROPERTY(Transient) TArray<TWeakObjectPtr<AMilRoadActor>> Roads;
 	TMap<FIntPoint, FGameplayTag> CellCache;
 	bool bCollectedVolumes = false;
+	bool bJunctionsPending = false;
 };
