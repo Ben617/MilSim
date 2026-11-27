@@ -546,6 +546,13 @@ Siegbedingungen in fester Reihenfolge. Sessionformat 19 persistiert eine lücken
 identischer Zustand und Seed ergeben bytegleiches JSON. Build, 1/1 WK8- und 67/67 Weltkartentests sind grün.
 Als Nächstes folgt WK8-M5 „Strategische KI und Prioritäten“.
 
+**Umsetzung 2026-11-27:** WK8-M5 „Strategische KI und Prioritäten“ ist abgeschlossen. KI-Akteure bewerten
+erklärbar Zielfortschritt, eigene Versorgung, eigene Bereitschaft, Frontbedarf und Reserven. Verstärkung und
+Halteauftrag laufen atomar über die bestehenden autorisierten Operationsgrenzen; unbekannte gegnerische
+Detailwerte bleiben unberührt. Sessionformat 20 persistiert die Entscheidungshistorie, Format 19 migriert ohne
+erfundene KI-Vergangenheit. Build, 1/1 WK8- und 67/67 Weltkartentests sind grün. Als Nächstes folgt WK8-M6
+„Ereignisse, Verstärkungen und Mobilisierung“.
+
 Die vollständige Vorgabe samt Einordnung des heutigen Standes steht in `docs/VISION_LONGTERM.md`. Die dortigen
 Grundsätze (dauerhafte IDs über alle Ebenen, ein Zustand in mehreren Auflösungen, datengetrieben ohne Sonderwerte im
 Kerncode, See/Luft außerhalb des Gefechtsraums aggregiert, gekennzeichnete Platzhalter) gelten **ab sofort** für

@@ -603,3 +603,13 @@ Grund und Hinweise für spätere Merges mit Claude oder anderen Branches.
 - **Merge-Hinweis:** `MilStrategicFreePlay`, Sessionformat 19, `MilStrategicSimulation`, `SMilWorldMap` und den
   erweiterten WK8-Test gemeinsam übernehmen. `+6 h` darf nach dem Merge nicht wieder die einzelnen Fachsysteme
   direkt aufrufen. Keine Dateien aus `Saved`, keine `.uasset`- und keine `.umap`-Datei auswählen.
+
+## 2026-11-27 – WK8-M5, Branch `weltkarte`
+
+- **Binärdateien verändert:** keine.
+- **Warum:** Strategischer KI-Planer, Entscheidungshistorie, Sessionformat-20-Migration, Slate-Anzeige, Test und
+  Dokumentation bestehen ausschließlich aus C++- und Markdown-Dateien.
+- **Merge-Hinweis:** `MilStrategicFreePlay`, Sessionformat 20, `MilStrategicSimulation`, `SMilWorldMap` und den
+  erweiterten WK8-Test gemeinsam übernehmen. Die KI darf nach dem Merge nicht direkt Sessioncontainer ändern,
+  sondern muss `SetFrontAssignment` und `SetOperationOrder` verwenden. Keine Dateien aus `Saved`, keine
+  `.uasset`- und keine `.umap`-Datei auswählen.

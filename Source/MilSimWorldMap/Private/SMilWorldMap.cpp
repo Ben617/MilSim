@@ -2089,6 +2089,25 @@ FString SMilWorldMap::OperationsText() const
 	if (!bOperationsPackageLoaded) return TEXT("Operationspaket nicht geladen.");
 	TArray<FString> Rows;
 	Rows.Add(FString::Printf(TEXT("Frontabschnitte: %d"), Session.FrontSections.Num()));
+	for (int32 Index = Session.FreePlayStrategicAIDecisions.Num() - 1; Index >= 0; --Index)
+	{
+		const FMilFreePlayStrategicAIDecision& Decision = Session.FreePlayStrategicAIDecisions[Index];
+		if (SelectedActorId != NAME_None && Decision.ActorId != SelectedActorId) continue;
+		const TCHAR* Type = Decision.Type == EMilFreePlayStrategicAIDecisionType::ReinforceFront
+			? TEXT("Front verstaerken")
+			: Decision.Type == EMilFreePlayStrategicAIDecisionType::DeferForSupply
+				? TEXT("wegen Versorgung vertagen")
+				: Decision.Type == EMilFreePlayStrategicAIDecisionType::PreserveReserve
+					? TEXT("Reserve erhalten") : TEXT("kein Frontabschnitt");
+		Rows.Add(FString::Printf(TEXT("Strategische KI: %s · Prioritaet %.0f %% · %s\n%s"),
+			Type, Decision.Score * 100.0, Decision.bExecuted ? TEXT("ausgefuehrt") : TEXT("nicht ausgefuehrt"),
+			*Decision.Explanation));
+		for (const FMilFreePlayStrategicAIFactor& Factor : Decision.Factors)
+			Rows.Add(FString::Printf(TEXT("  %s: %.0f %% · %s"),
+				*Factor.Id.ToString(), Factor.Value * 100.0, *Factor.Explanation));
+		if (!Decision.FailureReason.IsEmpty()) Rows.Add(FString::Printf(TEXT("  Grund: %s"), *Decision.FailureReason));
+		break;
+	}
 	for (const FMilStrategicFrontAssignment& Assignment : Session.FrontAssignments)
 	{
 		if (!Assignment.bActive) continue;

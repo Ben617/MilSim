@@ -339,6 +339,7 @@ void FMilWorldMapSession::Initialize(const FMilWorldMapDocument& Map, int32 Form
 	FreePlay = FMilFreePlaySessionContract();
 	StrategicStepRevision = 0;
 	StrategicStepHistory.Reset();
+	FreePlayStrategicAIDecisions.Reset();
 	FrontLines = Map.FrontLines;
 	TerritorialClaims = Map.TerritorialClaims;
 	ControlAreas = Map.ControlAreas;
@@ -883,6 +884,21 @@ bool FMilWorldMapSession::Validate(const FMilWorldMapDocument& Map, TArray<FStri
 				Index + 1, *StepError));
 		}
 		PreviousStepEnd = Record.EndedAt;
+	}
+	TSet<FName> StrategicDecisionIds;
+	for (const FMilFreePlayStrategicAIDecision& Decision : FreePlayStrategicAIDecisions)
+	{
+		FString DecisionError;
+		// Abschnitt und Verband sind historische Referenzen: Dynamische Fronten duerfen spaeter verschwinden,
+		// ohne den Auditbeleg eines bereits abgeschlossenen Planungsschritts ungueltig zu machen.
+		const bool bReferencesValid = FindActorState(Decision.ActorId) != nullptr;
+		if (!Decision.Validate(&DecisionError) || StrategicDecisionIds.Contains(Decision.Id)
+			|| !bReferencesValid)
+		{
+			OutErrors.Add(FString::Printf(TEXT("Ungueltige strategische KI-Entscheidung %s: %s"),
+				*Decision.Id.ToString(), *DecisionError));
+		}
+		StrategicDecisionIds.Add(Decision.Id);
 	}
 	if (MapPackageId != Map.PackageId || MapPackageRevision != Map.PackageRevision)
 	{
@@ -2490,6 +2506,11 @@ bool FMilWorldMapSession::MigrateToLatest(const FMilWorldMapDocument& Map,
 		// WK8-M4: Aeltere Sessions besitzen noch keinen gemeinsamen Phasenlauf.
 		StrategicStepRevision = 0;
 		StrategicStepHistory.Reset();
+	}
+	if (FormatVersion <= 19)
+	{
+		// WK8-M5: Aeltere Sessions besitzen noch keine erklaerbare strategische KI-Historie.
+		FreePlayStrategicAIDecisions.Reset();
 	}
 	FormatVersion = LatestFormatVersion;
 	return true;

@@ -1872,6 +1872,20 @@ Teile und unbekannter Schlüssel liefern `false`, damit der einfache Platzhalter
 - Format 19 ergänzt eine lückenlose Schrittrevision und Historie. Der Seed ist eine stabile Funktion aus
   Freies-Spiel-Seed und Revision; weder Wandzeit noch Containerreihenfolge beeinflussen den Folgezustand.
 
+## WK8-M5 – Erklärbarer strategischer KI-Planer (2026-11-27)
+
+- `RunFreePlayStrategicAI` ist die einzige Freies-Spiel-Grenze für strategische KI-Prioritäten. Sie liest nur
+  den autoritativen Sessionzustand, verarbeitet KI-Akteure stabil sortiert und arbeitet bis zum Gesamtcommit auf
+  einer Kopie.
+- Fünf normierte Faktoren bilden den Bewertungsvertrag: Ziel-Dringlichkeit, eigenes Versorgungsrisiko, eigenes
+  Bereitschaftsrisiko, Frontbedarf und Reserveverfügbarkeit. Gegnerspezifische unbekannte Detailwerte gehören
+  ausdrücklich nicht zum Eingang.
+- Der Planer publiziert keine parallele Befehlslogik. Eine Frontverstärkung wird ausschließlich über
+  `SetFrontAssignment` und `SetOperationOrder` gebucht; schlägt eine Grenze fehl, wird kein Teilbefehl
+  veröffentlicht.
+- `FMilFreePlayStrategicAIDecision` ist ein persistierter Erklärungs- und Auditbeleg, kein zweiter
+  Simulationszustand. Format 20 ergänzt seine Historie; Migration von Format 19 beginnt leer.
+
 ## GS-M6 – Atomarer End-to-End-Rücklauf (2026-11-26)
 
 - `MilSimWorldMap` bleibt unabhängig von `MilSimGame`. `SMilWorldMenu` im Spielmodul reicht Start- und

@@ -113,6 +113,25 @@ bool FMilWorldMapFreePlayContractTest::RunTest(const FString& Parameters)
 	TestEqual(TEXT("Schritt schreibt sechs Stunden fort"), StepA.GetCurrentTime(),
 		FirstStart.GetCurrentTime() + FTimespan::FromHours(6.0));
 	TestEqual(TEXT("Schritthistorie besitzt Revision eins"), StepA.StrategicStepRevision, 1);
+	TestEqual(TEXT("nur der KI-Akteur erhaelt eine strategische Entscheidung"),
+		StepA.FreePlayStrategicAIDecisions.Num(), 1);
+	if (!StepA.FreePlayStrategicAIDecisions.IsEmpty())
+	{
+		const FMilFreePlayStrategicAIDecision& StrategicDecision = StepA.FreePlayStrategicAIDecisions[0];
+		TestEqual(TEXT("strategische Entscheidung gehoert konfigurierter KI Blau"), StrategicDecision.ActorId,
+			FName(TEXT("actor:exercise:blue")));
+		TestEqual(TEXT("fuenf eigene erklaerbare Prioritaetsfaktoren"), StrategicDecision.Factors.Num(), 5);
+		TestTrue(TEXT("strategische KI nutzt autorisierte Operationsgrenzen"), StrategicDecision.bExecuted
+			&& StrategicDecision.Type == EMilFreePlayStrategicAIDecisionType::ReinforceFront
+			&& StepA.FrontAssignments.ContainsByPredicate([&StrategicDecision](const auto& Assignment)
+				{ return Assignment.FormationId == StrategicDecision.FormationId && Assignment.bActive; })
+			&& StepA.OperationOrders.ContainsByPredicate([&StrategicDecision](const auto& Order)
+				{ return Order.RequestingActorId == StrategicDecision.ActorId
+					&& Order.FormationIds.Contains(StrategicDecision.FormationId); }));
+		TestFalse(TEXT("strategische Faktoren enthalten keine gegnerischen Detaildaten"),
+			StrategicDecision.Factors.ContainsByPredicate([](const auto& Factor)
+				{ return Factor.Id.ToString().Contains(TEXT("enemy")); }));
+	}
 	FString StepAJson;
 	FString StepBJson;
 	TestTrue(TEXT("identischer Zustand und Seed ergeben bytegleichen Folgezustand"),
@@ -211,7 +230,18 @@ bool FMilWorldMapFreePlayContractTest::RunTest(const FString& Parameters)
 	TestEqual(TEXT("Session-ID bleibt stabil"), Loaded.FreePlay.SessionId, ActiveContract.SessionId);
 	TestEqual(TEXT("Szenario-ID bleibt stabil"), Loaded.FreePlay.ScenarioId, ActiveContract.ScenarioId);
 	TestEqual(TEXT("Schwierigkeit bleibt stabil"), Loaded.FreePlay.DifficultyId, ActiveContract.DifficultyId);
-	TestEqual(TEXT("Sessionformat ist 19"), Loaded.FormatVersion, FMilWorldMapSession::LatestFormatVersion);
+	TestEqual(TEXT("Sessionformat ist 20"), Loaded.FormatVersion, FMilWorldMapSession::LatestFormatVersion);
+
+	FMilWorldMapSession Format19 = StepA;
+	Format19.FormatVersion = 19;
+	FString Format19Json;
+	FMilWorldMapSession Migrated19;
+	TestTrue(TEXT("Format 19 migriert ohne erfundene strategische KI-Historie"),
+		Format19.ToJsonString(Format19Json, &Error)
+		&& FMilWorldMapSession::FromJsonString(Format19Json, Map, Forces, Politics, Logistics,
+			UnitValues, Operations, Migrated19, &Error)
+		&& Migrated19.FreePlayStrategicAIDecisions.IsEmpty()
+		&& Migrated19.StrategicStepHistory.Num() == StepA.StrategicStepHistory.Num());
 
 	FMilWorldMapSession Format18 = StepA;
 	Format18.FormatVersion = 18;

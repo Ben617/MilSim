@@ -100,7 +100,27 @@ dynamische Layer und werden nicht in Hexagone oder andere Gebietskacheln zerlegt
 - Build, 1/1 WK8-Test und 67/67 Weltkartentests sind grün. Keine Binärassets wurden verändert. Als Nächstes folgt
   **WK8-M5 – Strategische KI und Prioritäten**.
 
-## 8. Bekannte Grenze nach M4
+## 8. WK8-M5 – umgesetzt am 27.11.2026
 
-Die Schwierigkeit wird ausgewählt und persistiert; ihre KI- und Versorgungsfaktoren fließen noch nicht in die
-Prioritätsbewertung ein. WK8-M5 baut darauf den gemeinsamen strategischen Planer für KI-Akteure auf.
+- `RunFreePlayStrategicAI` plant ausschließlich für als `AI` markierte spielbare Akteure in stabiler ID-Reihenfolge.
+  Pro Akteur bewertet es Zielfortschritt, eigene Versorgung, eigene Bereitschaft, Frontbedarf und verfügbare
+  Reserven. Der Schwierigkeitsfaktor skaliert die Priorität, ohne neue Simulationswerte zu erfinden.
+- Die fünf Faktoren, Gesamtpriorität, Auswahl und Begründung werden als
+  `FMilFreePlayStrategicAIDecision` persistiert. Unbekannte gegnerische Detailwerte werden weder gelesen noch in
+  Erklärungen offengelegt.
+- Eine Verstärkung wird atomar über die bestehenden autorisierten Grenzen `SetFrontAssignment` und
+  `SetOperationOrder` veröffentlicht. Kritische eigene Versorgung oder Bereitschaft vertagt die Entscheidung;
+  fehlende Reserven und fehlende Fronten erhalten nachvollziehbare Ergebnisse statt stiller Sonderlogik.
+- Der Planer läuft innerhalb der Front-/Operationsphase des gemeinsamen M4-Schritts. Identischer Zustand und
+  Seed erzeugen dieselbe Entscheidung und dasselbe Session-JSON.
+- Sessionformat 20 ergänzt die Entscheidungshistorie. Format 19 behält seine Schritthistorie, erfindet bei der
+  Migration aber keine früheren KI-Entscheidungen.
+- Das linke Operationsfenster zeigt die jüngste Entscheidung mit Priorität, Ergebnis und allen fünf Faktoren.
+  Build, 1/1 WK8-Test und 67/67 Weltkartentests sind grün. Keine Binärassets wurden verändert. Als Nächstes folgt
+  **WK8-M6 – Ereignisse, Verstärkungen und Mobilisierung**.
+
+## 9. Bekannte Grenze nach M5
+
+Der Planer reagiert auf den aktuellen Sessionzustand und gibt Frontverstärkung samt Halteauftrag aus. Zeitlich
+geplante Verstärkungen, Mobilisierung, Produktionsänderungen und einmalige Szenarioereignisse fehlen noch; sie
+folgen in WK8-M6 über einen datengetriebenen, append-only und idempotenten Ereignisvertrag.

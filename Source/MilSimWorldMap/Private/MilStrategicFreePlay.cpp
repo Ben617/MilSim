@@ -78,6 +78,25 @@ bool FMilStrategicStepRecord::Validate(FString* OutError) const
 	return true;
 }
 
+bool FMilFreePlayStrategicAIDecision::Validate(FString* OutError) const
+{
+	auto Fail = [OutError](const TCHAR* Message) { if (OutError) *OutError = Message; return false; };
+	if (Id.IsNone() || ActorId.IsNone() || !FMath::IsFinite(Score) || Score < 0.0 || Score > 1.0
+		|| PlannedAt.GetTicks() <= 0 || Factors.Num() != 5 || Explanation.TrimStartAndEnd().IsEmpty()
+		|| (bExecuted && (Type != EMilFreePlayStrategicAIDecisionType::ReinforceFront
+			|| SectionId.IsNone() || FormationId.IsNone())))
+		return Fail(TEXT("Strategische KI-Entscheidung besitzt einen ungueltigen Kopf"));
+	TSet<FName> FactorIds;
+	for (const FMilFreePlayStrategicAIFactor& Factor : Factors)
+	{
+		if (Factor.Id.IsNone() || FactorIds.Contains(Factor.Id) || !FMath::IsFinite(Factor.Value)
+			|| Factor.Value < 0.0 || Factor.Value > 1.5 || Factor.Explanation.TrimStartAndEnd().IsEmpty())
+			return Fail(TEXT("Strategische KI-Entscheidung besitzt ungueltige Faktoren"));
+		FactorIds.Add(Factor.Id);
+	}
+	return true;
+}
+
 const FMilFreePlayScenarioDefinition* FMilFreePlayScenarioPackage::FindScenario(FName Id) const
 {
 	return Scenarios.FindByPredicate([Id](const auto& Scenario) { return Scenario.Id == Id; });
@@ -597,8 +616,13 @@ bool MilSim::WorldMap::AdvanceFreePlayStrategicStep(const FMilWorldMapDocument& 
 	const int32 FrontChanges = Candidate.RebuildFrontSections(Map, Forces, Operations,
 		TEXT("WK8-M4 gemeinsamer strategischer Schritt"), &Error);
 	if (FrontChanges == INDEX_NONE) return Fail(Error);
-	AddPhase(EMilStrategicStepPhase::Fronts, FrontChanges,
-		TEXT("Freie Frontlinien in deterministische Abschnitte projiziert"));
+	const int32 StrategicAIBefore = Candidate.FreePlayStrategicAIDecisions.Num();
+	RunFreePlayStrategicAI(Map, Forces, Logistics, UnitValues, Operations, Package,
+		Record.Seed, 12, Candidate, &Error);
+	if (!Error.IsEmpty()) return Fail(Error);
+	AddPhase(EMilStrategicStepPhase::Fronts,
+		FrontChanges + Candidate.FreePlayStrategicAIDecisions.Num() - StrategicAIBefore,
+		TEXT("Strategische KI priorisiert eigene Ziele und Reserven; freie Frontabschnitte werden erneuert"));
 
 	const int32 EngagementChanges = Candidate.RebuildEngagementCandidates(Forces, Operations,
 		TEXT("WK8-M4 gemeinsamer strategischer Schritt"), &Error);
@@ -626,4 +650,198 @@ bool MilSim::WorldMap::AdvanceFreePlayStrategicStep(const FMilWorldMapDocument& 
 	Session = MoveTemp(Candidate);
 	OutRecord = MoveTemp(Record);
 	return true;
+}
+
+int32 MilSim::WorldMap::RunFreePlayStrategicAI(const FMilWorldMapDocument& Map,
+	const FMilStrategicForcePackage& Forces, const FMilStrategicLogisticsPackage& Logistics,
+	const FMilStrategicUnitValuesPackage& UnitValues, const FMilStrategicOperationsPackage& Operations,
+	const FMilFreePlayScenarioPackage& Package, int32 Seed, int32 MaximumDecisions,
+	FMilWorldMapSession& Session, FString* OutError)
+{
+	if (OutError) OutError->Reset();
+	if (!Session.FreePlay.bEnabled || Session.FreePlay.Lifecycle != EMilFreePlayLifecycle::Running)
+	{
+		if (OutError) *OutError = TEXT("Strategische KI benoetigt ein laufendes Freies Spiel");
+		return 0;
+	}
+	const FMilFreePlayScenarioDefinition* Scenario = Package.FindScenario(Session.FreePlay.ScenarioId);
+	const FMilFreePlayDifficultyDefinition* Difficulty = Package.FindDifficulty(Session.FreePlay.DifficultyId);
+	if (!Scenario || !Difficulty)
+	{
+		if (OutError) *OutError = TEXT("Strategische KI findet Szenario oder Schwierigkeit nicht");
+		return 0;
+	}
+	FMilWorldMapSession Candidate = Session;
+	TArray<FName> AIActors;
+	for (FName ActorId : Scenario->PlayableActorIds)
+	{
+		const FMilStrategicActorState* State = Candidate.FindActorState(ActorId);
+		if (State && State->ControlMode == EMilStrategicControlMode::AI) AIActors.Add(ActorId);
+	}
+	AIActors.Sort(FNameLexicalLess());
+	int32 Executed = 0;
+	int32 Planned = 0;
+	for (FName ActorId : AIActors)
+	{
+		if (MaximumDecisions >= 0 && Planned >= MaximumDecisions) break;
+		FMilFreePlayStrategicAIDecision Decision;
+		Decision.Id = FName(*FString::Printf(TEXT("freeplay-strategic-ai:%08d"),
+			Candidate.FreePlayStrategicAIDecisions.Num() + 1));
+		Decision.ActorId = ActorId;
+		Decision.Seed = Seed;
+		Decision.PlannedAt = Candidate.CurrentTime;
+		auto AddFactor = [&Decision](FName Id, double Value, bool bKnown, const FString& Explanation)
+		{
+			FMilFreePlayStrategicAIFactor& Factor = Decision.Factors.AddDefaulted_GetRef();
+			Factor.Id = Id;
+			Factor.Value = FMath::Clamp(Value, 0.0, 1.5);
+			Factor.bKnown = bKnown;
+			Factor.Explanation = Explanation;
+		};
+
+		double GoalProgress = 0.0;
+		int32 GoalCount = 0;
+		for (const FMilFreePlayVictoryConditionState& Goal : Candidate.FreePlay.VictoryConditionStates)
+			if (Goal.BeneficiaryActorId == ActorId) { GoalProgress += Goal.Progress; ++GoalCount; }
+		GoalProgress = GoalCount > 0 ? GoalProgress / GoalCount : 0.0;
+
+		double Supply = 0.0;
+		int32 SupplyCount = 0;
+		double Readiness = 0.0;
+		int32 ReadinessCount = 0;
+		TArray<const FMilStrategicFormation*> Available;
+		for (const FMilStrategicFormation& Formation : Candidate.Formations)
+		{
+			if (Formation.ActorId != ActorId) continue;
+			if (const FMilStrategicFormationSupplyState* SupplyState = Candidate.FindFormationSupply(Formation.Id))
+			{
+				if (SupplyState->SupplyLevel != EMilStrategicSupplyLevel::Unknown)
+				{
+					Supply += SupplyState->LogisticalReadiness;
+					++SupplyCount;
+				}
+			}
+			FMilStrategicReadinessResult Result;
+			if (Candidate.DeriveReadiness(Logistics, UnitValues, Formation.Id, Result) && Result.bValueKnown)
+			{
+				Readiness += Result.Value;
+				++ReadinessCount;
+			}
+			const bool bAssigned = Candidate.FrontAssignments.ContainsByPredicate(
+				[&Formation](const auto& Assignment) { return Assignment.bActive && Assignment.FormationId == Formation.Id; });
+			if (!bAssigned && Formation.Condition.Availability == EMilStrategicAvailability::Active)
+				Available.Add(&Formation);
+		}
+		Supply = SupplyCount > 0 ? Supply / SupplyCount : 0.0;
+		Readiness = ReadinessCount > 0 ? Readiness / ReadinessCount : 0.0;
+		Available.Sort([](const auto& A, const auto& B) { return A.Id.ToString() < B.Id.ToString(); });
+
+		TArray<const FMilStrategicFrontSection*> Sections;
+		for (const FMilStrategicFrontSection& Section : Candidate.FrontSections)
+			if (Section.SideAActorId == ActorId || Section.SideBActorId == ActorId) Sections.Add(&Section);
+		Sections.Sort([](const auto& A, const auto& B) { return A.Id.ToString() < B.Id.ToString(); });
+		const FMilStrategicFrontSection* SelectedSection = nullptr;
+		double FrontNeed = 0.0;
+		for (const FMilStrategicFrontSection* Section : Sections)
+		{
+			double Committed = 0.0;
+			for (const FMilStrategicFrontAssignment& Assignment : Candidate.FrontAssignments)
+			{
+				const FMilStrategicFormation* Formation = Candidate.FindFormation(Assignment.FormationId);
+				if (Assignment.bActive && Assignment.SectionId == Section->Id
+					&& Formation && Formation->ActorId == ActorId) Committed += Assignment.CommittedFraction;
+			}
+			const double Need = FMath::Clamp(1.0 - Committed, 0.0, 1.0);
+			if (!SelectedSection || Need > FrontNeed + KINDA_SMALL_NUMBER)
+			{
+				SelectedSection = Section;
+				FrontNeed = Need;
+			}
+		}
+		const double ReserveAvailability = Candidate.Formations.IsEmpty() ? 0.0
+			: FMath::Clamp(static_cast<double>(Available.Num()) / 4.0, 0.0, 1.0);
+		AddFactor(TEXT("victory_goal_urgency"), 1.0 - GoalProgress, GoalCount > 0,
+			TEXT("Nur eigener bestaetigter Siegzielfortschritt; keine gegnerischen Detailwerte"));
+		AddFactor(TEXT("own_supply_risk"), 1.0 - Supply, SupplyCount > 0,
+			TEXT("Mittlere bekannte Versorgung eigener Verbaende"));
+		AddFactor(TEXT("own_readiness_risk"), 1.0 - Readiness, ReadinessCount > 0,
+			TEXT("Mittlere abgeleitete Bereitschaft eigener Verbaende"));
+		AddFactor(TEXT("front_need"), FrontNeed, SelectedSection != nullptr,
+			TEXT("Ungedeckter eigener Anteil des stabil gewaehlten Frontabschnitts"));
+		AddFactor(TEXT("reserve_availability"), ReserveAvailability, true,
+			TEXT("Verfuegbare, noch nicht zugewiesene eigene aktive Verbaende"));
+		Decision.Score = FMath::Clamp(((1.0 - GoalProgress) * 0.25 + (1.0 - Supply) * 0.20
+			+ (1.0 - Readiness) * 0.20 + FrontNeed * 0.25 + ReserveAvailability * 0.10)
+			* Difficulty->AIPlanningMultiplier, 0.0, 1.0);
+
+		if (!SelectedSection)
+		{
+			Decision.Type = EMilFreePlayStrategicAIDecisionType::NoFront;
+			Decision.Explanation = TEXT("Kein eigener Frontabschnitt verfuegbar; keine Operation erzeugt");
+		}
+		else if ((SupplyCount > 0 && Supply < 0.25) || (ReadinessCount > 0 && Readiness < 0.25))
+		{
+			Decision.Type = EMilFreePlayStrategicAIDecisionType::DeferForSupply;
+			Decision.SectionId = SelectedSection->Id;
+			Decision.Explanation = TEXT("Frontverstaerkung wegen eigener Versorgung oder Bereitschaft zurueckgestellt");
+		}
+		else if (Available.IsEmpty())
+		{
+			Decision.Type = EMilFreePlayStrategicAIDecisionType::PreserveReserve;
+			Decision.SectionId = SelectedSection->Id;
+			Decision.Explanation = TEXT("Keine ungebundene aktive eigene Reserve fuer neue Zuweisung");
+		}
+		else
+		{
+			Decision.Type = EMilFreePlayStrategicAIDecisionType::ReinforceFront;
+			Decision.SectionId = SelectedSection->Id;
+			Decision.FormationId = Available[0]->Id;
+			Decision.Explanation = TEXT("Hoechster eigener Frontbedarf wird mit stabil gewaehlter Reserve verstaerkt");
+			FMilWorldMapSession Working = Candidate;
+			const double Fraction = FMath::Clamp(0.35 + (Difficulty->AIPlanningMultiplier - 1.0) * 0.1, 0.25, 0.6);
+			const FName AssignmentId(*FString::Printf(TEXT("front-assignment:ai:%s:%s"),
+				*Decision.Id.ToString(), *Decision.FormationId.ToString()));
+			FString Error;
+			bool bApplied = Working.SetFrontAssignment(Forces, Operations, ActorId,
+				EMilStrategicControlMode::AI, AssignmentId, Decision.SectionId, Decision.FormationId,
+				EMilStrategicFrontAssignmentRole::Supporting, Fraction, Working.CurrentTime,
+				Working.CurrentTime + FTimespan::FromDays(7.0), 0,
+				TEXT("WK8-M5 strategische KI: priorisierte Frontverstaerkung"), &Error);
+			if (bApplied)
+			{
+				FMilStrategicOperationOrder Order;
+				Order.Id = FName(*FString::Printf(TEXT("operation-order:ai:%s:%s:hold"),
+					*Decision.Id.ToString(), *Decision.FormationId.ToString()));
+				Order.DefinitionId = TEXT("operation-order-type:hold-front");
+				Order.RequestingActorId = ActorId;
+				Order.SectionId = Decision.SectionId;
+				Order.FormationIds = {Decision.FormationId};
+				Order.AssemblyNodeId = Available[0]->CurrentNodeId;
+				Order.EarliestStart = Working.CurrentTime;
+				Order.ExpectedEnd = Working.CurrentTime + FTimespan::FromDays(7.0);
+				Order.MainEffort = Fraction;
+				Order.RulesOfEngagementId = TEXT("roe:default-defensive");
+				Order.AbortConditions.MinimumReadiness = 0.25;
+				Order.AbortConditions.MinimumSupply = 0.20;
+				Order.AbortConditions.LatestEnd = Order.ExpectedEnd;
+				Order.Status = EMilStrategicOperationOrderStatus::Issued;
+				bApplied = Working.SetOperationOrder(Map, Forces, Operations, ActorId,
+					EMilStrategicControlMode::AI, Order, 0,
+					TEXT("WK8-M5 strategische KI: Front halten"), &Error);
+			}
+			Decision.bExecuted = bApplied;
+			if (bApplied) { Candidate = MoveTemp(Working); ++Executed; }
+			else Decision.FailureReason = Error;
+		}
+		FString DecisionError;
+		if (!Decision.Validate(&DecisionError))
+		{
+			if (OutError) *OutError = DecisionError;
+			return 0;
+		}
+		Candidate.FreePlayStrategicAIDecisions.Add(MoveTemp(Decision));
+		++Planned;
+	}
+	Session = MoveTemp(Candidate);
+	return Executed;
 }

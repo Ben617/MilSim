@@ -260,3 +260,14 @@ späteren serverautoritativen Multiplayer ermöglichen und welche Systeme dafür
   nie einen Zustand zwischen Politik-, Logistik-, Front- und Siegphase beobachten.
 - Schritt-ID und Revision bilden die spätere Retry-/Quittierungsgrenze. Format-18-Sessions starten nach Migration
   ohne erfundene Historie bei Revision null; der nächste autoritative Schritt ist Revision eins.
+
+## WK8-M5 Strategische KI und Prioritäten (2026-11-27)
+
+- Nur der autoritative Server führt den strategischen KI-Planer aus. Clients dürfen weder Faktoren noch Ziel,
+  Formation, Frontzuweisung oder Operationsauftrag vorgeben.
+- Die Entscheidung verwendet ausschließlich autoritative eigene Zustände und bekannte Zielwerte. Unbekannte
+  gegnerische Detaildaten werden nicht repliziert oder für die Priorisierung vorausgesetzt.
+- Entscheidung, Frontzuweisung und Auftrag entstehen innerhalb desselben strategischen Schritts über die
+  bestehenden Revisions- und Autorisierungsgrenzen. Replikation beginnt erst nach vollständiger Validierung.
+- Die Format-20-Historie ist ein Auditbeleg für Erklärung und Retry-Abgleich. Ein Format-19-Client erhält keine
+  erfundene ältere KI-Historie; neue Entscheidungen entstehen erst durch einen autoritativen Folgeschritt.

@@ -519,6 +519,15 @@ JSON. Pause und Fehler bewirken vollständigen Rollback. `+6 h` benutzt nur noch
 1/1 WK8-Test und 67/67 Weltkartentests sind grün; keine Binärassets geändert. Nächster Schritt: WK8-M5 –
 Strategische KI und Prioritäten.
 
+**WK8-M5 abgeschlossen 2026-11-27 – Strategische KI und Prioritäten:** Der gemeinsame strategische Planer
+verarbeitet KI-Akteure stabil sortiert und bewertet Zielfortschritt, eigene Versorgung, eigene Bereitschaft,
+Frontbedarf und Reserveverfügbarkeit. Jede Entscheidung speichert fünf erklärte Faktoren, Priorität, Ergebnis
+und Ausführungsstatus. Frontverstärkung und Halteauftrag werden atomar über die bestehenden autorisierten
+WK7-Grenzen ausgegeben; unbekannte gegnerische Detailwerte werden nicht verwendet. Sessionformat 20 persistiert
+die Historie, Format 19 migriert ohne erfundene Entscheidungen. Das Operationsfenster zeigt die jüngste
+KI-Begründung. Editor-Build, 1/1 WK8-Test und 67/67 Weltkartentests sind grün; keine Binärassets geändert.
+Nächster Schritt: WK8-M6 – Ereignisse, Verstärkungen und Mobilisierung.
+
 **Zusammenführung (2026-11-19):** Branch `zusammenfuehrung` = `korrekturen-ortschaft-wasser` + `weltkarte` (bis
 WK7-M8). Konflikte nur in `MilSimGame.Build.cs`, `MilSimTests.Build.cs` (Modullisten vereinigt), `ARCHITECTURE.md`,
 `PERFORMANCE.md` (beide Abschnitte behalten); doppelter Abschnitt `ProjectPackagingSettings` in `DefaultGame.ini`

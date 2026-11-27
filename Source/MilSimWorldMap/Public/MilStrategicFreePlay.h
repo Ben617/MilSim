@@ -67,6 +67,47 @@ struct MILSIMWORLDMAP_API FMilStrategicStepRecord
 };
 
 UENUM(BlueprintType)
+enum class EMilFreePlayStrategicAIDecisionType : uint8
+{
+	ReinforceFront,
+	DeferForSupply,
+	PreserveReserve,
+	NoFront
+};
+
+USTRUCT(BlueprintType)
+struct MILSIMWORLDMAP_API FMilFreePlayStrategicAIFactor
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FName Id;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") double Value = 0.0;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") bool bKnown = false;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FString Explanation;
+};
+
+USTRUCT(BlueprintType)
+struct MILSIMWORLDMAP_API FMilFreePlayStrategicAIDecision
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FName Id;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FName ActorId;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") EMilFreePlayStrategicAIDecisionType Type = EMilFreePlayStrategicAIDecisionType::NoFront;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FName SectionId;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FName FormationId;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") double Score = 0.0;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") bool bExecuted = false;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") int32 Seed = 0;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FDateTime PlannedAt;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") TArray<FMilFreePlayStrategicAIFactor> Factors;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FString Explanation;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FString FailureReason;
+
+	bool Validate(FString* OutError = nullptr) const;
+};
+
+UENUM(BlueprintType)
 enum class EMilFreePlayVictoryConditionType : uint8
 {
 	ControlRegions,
@@ -230,4 +271,9 @@ namespace MilSim::WorldMap
 		const FMilStrategicOperationsPackage& Operations, const FMilFreePlayScenarioPackage& Package,
 		double RequestedHours, FMilWorldMapSession& Session, FMilStrategicStepRecord& OutRecord,
 		FString* OutError = nullptr);
+	MILSIMWORLDMAP_API int32 RunFreePlayStrategicAI(const FMilWorldMapDocument& Map,
+		const FMilStrategicForcePackage& Forces, const FMilStrategicLogisticsPackage& Logistics,
+		const FMilStrategicUnitValuesPackage& UnitValues, const FMilStrategicOperationsPackage& Operations,
+		const FMilFreePlayScenarioPackage& Package, int32 Seed, int32 MaximumDecisions,
+		FMilWorldMapSession& Session, FString* OutError = nullptr);
 }
