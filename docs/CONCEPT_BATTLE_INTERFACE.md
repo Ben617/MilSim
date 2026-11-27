@@ -262,3 +262,69 @@ GS-M1 bis GS-M5 brauchen die Weltkarte nicht. Sie sind mit den Beispiel-JSONs vo
 - GS-M6: End-to-End-Lauf über die Oberfläche der Weltkarte. Die Verbindung `FMilBattleResult` →
   `FMilStrategicBattleReportRecord` steht (`MakeBattleReport`); die Oberfläche lädt heute noch den Bericht und nicht
   das Ergebnis.
+
+## 14. GS-M3 bis GS-M6 auf `korrekturen-ortschaft-wasser` (2026-11-27)
+
+Auftrag des Benutzers (2026-11-27): „mache trotzdem die Schnittstelle“, ohne Zusammenführung mit `weltkarte`. Dort
+hat die andere Sitzung GS-M3 bis GS-M6 unabhängig gebaut (Commits `9937db1f` bis `b67fd6b6`). Beide Fassungen
+berühren `MilScenarioSubsystem`, `MilSaveGame` und `MilBattleGateway`. Bei einer späteren Zusammenführung ist
+**eine** davon zu wählen.
+
+**Vorgaben** (PLATZHALTER, bis der Benutzer anders entscheidet):
+
+| Frage | Vorgabe |
+|---|---|
+| Personal | Die ersten Soldaten der Gliederung (Gruppe für Gruppe) bis zur Summe `Deployable`, der Reihe nach den Kategorien zugeordnet; Verwundete treten nicht an; leere Gruppen entfallen |
+| Systeme | Zuordnung nach Namen (`system:puma` → `DA_Vehicle_…Puma…`), der Rest der Reihe nach auf freie Plätze; überzählige Fahrzeuge nicht aufgestellt; die ersten `Damaged` beginnen mit halber Stärke aller Schadensbereiche |
+| Kraftstoff | `resource:*fuel*` in Litern, nach Tankgröße verteilt, je Tank höchstens voll; Verbrauch ≤ Vorrat und Freigabe |
+| Munition | **offen** (Einheit der Weltkarte unbekannt); Soldaten und Fahrzeuge beginnen voll |
+| Moral | direkt 0..1 |
+| Erfahrung, Handwerk, Körper | Anteil 0..1 → Stufe (fünf Stufen: 0, 0,25 … 1); < 0 = Vorgabe |
+| Bereitschaft | Erschöpfung beim Start = (1 − Bereitschaft) / 2 |
+| Aufstellung | Geoposition des Verbands, in den eigenen Aufstellungsraum gezogen |
+| Verschiebung | Bewegung der Verbandsmitte in Richtung der gegnerischen Startmitte (km); Raumgewinn = (Seite 0 − Seite 1) / 2 |
+| Ziele | gehalten von der Seite mit mehr handlungsfähigen Soldaten im Umkreis von 150 m, sonst unverändert |
+| Infrastruktur | keine Wirkungen (PLATZHALTER) |
+
+**Gebaut:**
+- **Vertrag (additiv):** `FMilBattleFormation::CraftTraining`/`PhysicalTraining`, `FMilBattleFormationResult::CraftDelta`/
+  `PhysicalDelta` (Veteranen, Kapitel G). Die Prüfsumme lässt additive Felder im Vorgabewert aus. Damit bleiben
+  Dokumente gültig, die ohne die Felder versiegelt wurden (die Beispieldateien `Data/Battle/Examples/` unverändert).
+- **Regeln** (`MilSim::BattleGateway`, rein): `AssignPersonnel`, `AssignSystems`, `DistributeFuel`, `FindSupply`,
+  `LevelOfFraction`/`FractionOfLevel`, `FatigueOfReadiness`, `DisplacementKm`, `EndReasonOf`, `ClampIntoZone`.
+- **`UMilBattleSubsystem`** (neu):
+  - Es bekommt die Anfrage von der Spielinstanz (Tests setzen sie direkt).
+  - `BuildScenario` ruft je Verband mit Herkunft:
+    - `GetDeploymentPoint` (Georeferenz);
+    - `PrepareFormation` (Ist-Stärke, vor Formation und Aufsitzen);
+    - nach dem Aufbau `CaptureStart`.
+  - `BuildResult`/`FinishBattle` liefern:
+    - Verluste je Kategorie und System, Kraftstoffverbrauch;
+    - Änderung von Moral, Erfahrung, Handwerk und Körper;
+    - Verschiebung, Endposition (Geo), Ziele, Abschlussgrund und Zusammenfassung.
+  - Das Ergebnis wird versiegelt und geprüft, liegt danach in der Spielinstanz (`GetBattleResult`) und als
+    `Saved/Battles/<RequestId>.result.json`.
+  - Auslöser: entschiedenes Gefecht (Tick) oder „Zurück zum Menü“ (`Aborted`).
+- **Speichern/Laden:** `UMilSaveGame::BattleRequestJson`/`BattleTrackingJson`; nach dem Laden entsteht dasselbe
+  Ergebnis, die Spielinstanz bekommt die Anfrage zurück.
+- **Nebenbei:** Der Staat „None“ (leerer FName der Weltkarte) gilt als „ohne Staat“.
+
+**Tests:**
+- `MilSim.Game.BattleGateway.Strength`: Regeln, Vertragsfelder.
+- `MilSim.Game.Integration.BattleInterface`: halbe Stärke mit Kraftstoff, Moral, Elite; Verluste; Speichern/Laden der
+  Verfolgung; Datei; Spielinstanz.
+- `MilSim.Game.Integration.BattleRoundTrip` (GS-M6):
+  - Ablauf: Weltkartensitzung (WK2 bis WK7) → Paket → Anfrage → aufgebautes Gefecht mit Verlusten → Ergebnis →
+    Bericht → Import → Anwendung.
+  - Prüfung: genau einmal übernommen, das Gefecht ist auf der Weltkarte abgeschlossen.
+  - Testvereinfachung: allgemeine Gliederungen, weil die Übungsdaten keine `TacticalTemplateId` haben; kleine
+    erzeugte Karte.
+
+**Offen:**
+- Munition.
+- Infrastrukturschaden.
+- Aufstellungsräume aus der Georeferenz selbst (heute: Raum der Karte, Verband an seiner Geoposition darin).
+- Bedienung „zurück zur Weltkarte“ im Menü der Weltkarte. Das ist ein Modul der anderen Sitzung; der Weg über
+  `GetBattleResult` bzw. die Ergebnisdatei steht.
+- Die Weltkarte füllt `CraftTraining`/`PhysicalTraining` noch nicht und wertet `CraftDelta`/`PhysicalDelta` nicht aus.
+  Für Veteranen über die Weltkarte fehlt also nur noch ihre Seite.

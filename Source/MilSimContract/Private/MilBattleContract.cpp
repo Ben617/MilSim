@@ -1,6 +1,8 @@
 #include "MilBattleContract.h"
 #include "JsonObjectConverter.h"
 #include "Misc/SecureHash.h"
+#include "Policies/PrettyJsonPrintPolicy.h"
+#include "Serialization/JsonSerializer.h"
 
 namespace MilSim::BattleContract
 {
@@ -34,12 +36,49 @@ namespace MilSim::BattleContract
 			return true;
 		}
 
+		// Additive Felder (nach Schemaversion 1 hinzugekommen) zaehlen in der Pruefsumme nur, wenn sie vom Vorgabewert
+		// abweichen - sonst passte die Pruefsumme eines Dokuments, das ohne sie versiegelt wurde, nicht mehr.
+		void StripAdditiveDefaults(const TSharedRef<FJsonObject>& Object)
+		{
+			static const TPair<const TCHAR*, double> Defaults[] = {
+				{ TEXT("craftTraining"), -1.0 }, { TEXT("physicalTraining"), -1.0 },	// Kapitel G, Anfrage
+				{ TEXT("craftDelta"), 0.0 }, { TEXT("physicalDelta"), 0.0 },			// Kapitel G, Ergebnis
+			};
+			const TArray<TSharedPtr<FJsonValue>>* Formations = nullptr;
+			if (!Object->TryGetArrayField(TEXT("formations"), Formations))
+			{
+				return;
+			}
+			for (const TSharedPtr<FJsonValue>& Value : *Formations)
+			{
+				const TSharedPtr<FJsonObject>* Formation = nullptr;
+				if (!Value.IsValid() || !Value->TryGetObject(Formation) || !Formation->IsValid())
+				{
+					continue;
+				}
+				for (const TPair<const TCHAR*, double>& Field : Defaults)
+				{
+					double Number = 0.0;
+					if ((*Formation)->TryGetNumberField(Field.Key, Number) && Number == Field.Value)
+					{
+						(*Formation)->RemoveField(Field.Key);
+					}
+				}
+			}
+		}
+
 		template <typename T>
 		FString Hash(T Copy)
 		{
 			Copy.ContentHash.Reset();
+			// wie Write (UStructToJsonObjectString, lesbar formatiert), nur ohne additive Felder im Vorgabewert
+			const TSharedRef<FJsonObject> Object = MakeShared<FJsonObject>();
+			FJsonObjectConverter::UStructToJsonObject(T::StaticStruct(), &Copy, Object, 0, 0);
+			StripAdditiveDefaults(Object);
 			FString Json;
-			Write(Copy, Json);
+			const TSharedRef<TJsonWriter<TCHAR, TPrettyJsonPrintPolicy<TCHAR>>> Writer = TJsonWriterFactory<TCHAR, TPrettyJsonPrintPolicy<TCHAR>>::Create(&Json, 0);
+			FJsonSerializer::Serialize(Object, Writer);
+			Writer->Close();
 			const FTCHARToUTF8 Utf8(*Json);
 			return FSHA1::HashBuffer(Utf8.Get(), Utf8.Length()).ToString();
 		}
@@ -245,6 +284,11 @@ namespace MilSim::BattleContract
 				|| !FMath::IsFinite(F.ExperienceDelta) || F.ExperienceDelta < 0.f || F.ExperienceDelta > 1.f || !FMath::IsFinite(F.DisplacementKm))
 			{
 				OutProblems.Add(FString::Printf(TEXT("%s: Moral -1..1, Erfahrung 0..1 und Verschiebung als Zahl erwartet"), *F.FormationId.ToString()));
+			}
+			if (!FMath::IsFinite(F.CraftDelta) || F.CraftDelta < 0.f || F.CraftDelta > 1.f
+				|| !FMath::IsFinite(F.PhysicalDelta) || F.PhysicalDelta < 0.f || F.PhysicalDelta > 1.f)
+			{
+				OutProblems.Add(FString::Printf(TEXT("%s: Ausbildungszuwachs 0..1 erwartet"), *F.FormationId.ToString()));
 			}
 		}
 		if (!Result.ContentHash.IsEmpty() && Result.ContentHash != ComputeHash(Result))

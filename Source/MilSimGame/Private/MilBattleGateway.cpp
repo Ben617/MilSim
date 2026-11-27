@@ -25,6 +25,10 @@ namespace MilSim::BattleGateway
 		// eigene Gefechtsdaten). PLATZHALTER Packaging: die Tabelle liegt unter Data/, nicht im Content.
 		FGameplayTag NationOf(const FString& Name)
 		{
+			if (Name.IsEmpty() || Name == TEXT("None"))	// leerer FName der Weltkarte ("None") = ohne Staat
+			{
+				return FGameplayTag();
+			}
 			if (!Name.StartsWith(TEXT("state:")))
 			{
 				return TagOf(Name);
@@ -160,7 +164,7 @@ namespace MilSim::BattleGateway
 				Out.Faction = Faction;
 			}
 			Out.Nation = NationOf(Side.Nation);
-			if (!Side.Nation.IsEmpty() && !Out.Nation.IsValid() && !Side.Nation.StartsWith(TEXT("state:")))
+			if (!Side.Nation.IsEmpty() && Side.Nation != TEXT("None") && !Out.Nation.IsValid() && !Side.Nation.StartsWith(TEXT("state:")))
 			{
 				OutProblems.Add(FString::Printf(TEXT("Seite %s: Staat \"%s\" unbekannt"), *Side.ActorId.ToString(), *Side.Nation));
 			}
@@ -198,5 +202,166 @@ namespace MilSim::BattleGateway
 		}
 		OutSetup = MoveTemp(Setup);
 		return OutProblems.Num() == Before;
+	}
+
+	void AssignPersonnel(int32 NumSoldiers, TConstArrayView<FMilBattlePersonnel> Personnel, TArray<int32>& OutCategoryOfSoldier)
+	{
+		OutCategoryOfSoldier.Init(Personnel.IsEmpty() ? -2 : INDEX_NONE, FMath::Max(NumSoldiers, 0));
+		if (Personnel.IsEmpty())
+		{
+			return;
+		}
+		int32 Next = 0;
+		for (int32 c = 0; c < Personnel.Num() && Next < NumSoldiers; ++c)
+		{
+			for (int32 n = 0; n < FMath::Max(Personnel[c].Deployable, 0) && Next < NumSoldiers; ++n)
+			{
+				OutCategoryOfSoldier[Next++] = c;
+			}
+		}
+	}
+
+	void AssignSystems(TConstArrayView<FString> VehicleDefinitionNames, TConstArrayView<FMilBattleSystem> Systems,
+		TArray<int32>& OutSystemOfVehicle, TArray<bool>& OutDamaged)
+	{
+		const int32 Num = VehicleDefinitionNames.Num();
+		OutSystemOfVehicle.Init(Systems.IsEmpty() ? -2 : INDEX_NONE, Num);
+		OutDamaged.Init(false, Num);
+		if (Systems.IsEmpty())
+		{
+			return;
+		}
+		TArray<int32> Free;
+		TArray<int32> Used;
+		for (const FMilBattleSystem& System : Systems)
+		{
+			Free.Add(FMath::Max(System.Operational, 0) + FMath::Max(System.Damaged, 0));
+			Used.Add(0);
+		}
+		auto Take = [&](int32 v, int32 s)
+		{
+			OutSystemOfVehicle[v] = s;
+			OutDamaged[v] = Used[s] < FMath::Max(Systems[s].Damaged, 0);
+			++Used[s];
+			--Free[s];
+		};
+		// nach Namen
+		for (int32 v = 0; v < Num; ++v)
+		{
+			for (int32 s = 0; s < Systems.Num(); ++s)
+			{
+				FString Key = Systems[s].SystemId.ToString();
+				Key.RemoveFromStart(TEXT("system:"), ESearchCase::IgnoreCase);
+				if (Free[s] > 0 && Key.Len() >= 3 && VehicleDefinitionNames[v].Contains(Key, ESearchCase::IgnoreCase))
+				{
+					Take(v, s);
+					break;
+				}
+			}
+		}
+		// der Rest der Reihe nach auf freie Plaetze
+		for (int32 v = 0; v < Num; ++v)
+		{
+			if (OutSystemOfVehicle[v] != INDEX_NONE)
+			{
+				continue;
+			}
+			for (int32 s = 0; s < Systems.Num(); ++s)
+			{
+				if (Free[s] > 0)
+				{
+					Take(v, s);
+					break;
+				}
+			}
+		}
+	}
+
+	void DistributeFuel(double Available, TConstArrayView<float> TankCapacities, TArray<float>& OutFuel)
+	{
+		double Total = 0.0;
+		for (const float Capacity : TankCapacities)
+		{
+			Total += FMath::Max(Capacity, 0.f);
+		}
+		const double Fraction = Total > 0.0 ? FMath::Clamp(FMath::Max(Available, 0.0) / Total, 0.0, 1.0) : 0.0;
+		OutFuel.Reset(TankCapacities.Num());
+		for (const float Capacity : TankCapacities)
+		{
+			OutFuel.Add(static_cast<float>(FMath::Max(Capacity, 0.f) * Fraction));
+		}
+	}
+
+	double FindSupply(TConstArrayView<FMilBattleSupply> Supply, const TCHAR* Term, double* OutMaximumConsumption)
+	{
+		double Sum = -1.0;
+		double Maximum = -1.0;
+		for (const FMilBattleSupply& Entry : Supply)
+		{
+			if (Entry.ResourceId.ToString().Contains(Term, ESearchCase::IgnoreCase))
+			{
+				Sum = FMath::Max(Sum, 0.0) + FMath::Max(Entry.Available, 0.0);
+				if (Entry.MaximumConsumption >= 0.0)
+				{
+					Maximum = FMath::Max(Maximum, 0.0) + Entry.MaximumConsumption;
+				}
+			}
+		}
+		if (OutMaximumConsumption)
+		{
+			*OutMaximumConsumption = Maximum;
+		}
+		return Sum;
+	}
+
+	int32 LevelOfFraction(float Fraction, int32 NumLevels)
+	{
+		if (Fraction < 0.f || NumLevels <= 0)
+		{
+			return INDEX_NONE;
+		}
+		return FMath::Clamp(FMath::RoundToInt(FMath::Clamp(Fraction, 0.f, 1.f) * (NumLevels - 1)), 0, NumLevels - 1);
+	}
+
+	float FractionOfLevel(int32 Level, int32 NumLevels)
+	{
+		return NumLevels > 1 && Level >= 0 ? FMath::Clamp(static_cast<float>(Level) / (NumLevels - 1), 0.f, 1.f) : 0.f;
+	}
+
+	float FatigueOfReadiness(float Readiness)
+	{
+		return FMath::Clamp((1.f - FMath::Clamp(Readiness, 0.f, 1.f)) * 0.5f, 0.f, 1.f);
+	}
+
+	float DisplacementKm(const FVector2D& Start, const FVector2D& End, const FVector2D& TowardEnemy)
+	{
+		const FVector2D Direction = TowardEnemy.GetSafeNormal();
+		return Direction.IsNearlyZero() ? 0.f : static_cast<float>(FVector2D::DotProduct(End - Start, Direction) / 100000.0);
+	}
+
+	EMilBattleEndReason EndReasonOf(bool bDecided, int32 Winner, bool bTimeLimit, bool bAborted)
+	{
+		if (bDecided && Winner != INDEX_NONE)
+		{
+			return EMilBattleEndReason::Victory;
+		}
+		if (bDecided && bTimeLimit)
+		{
+			return EMilBattleEndReason::TimeLimit;
+		}
+		return bAborted ? EMilBattleEndReason::Aborted : bDecided ? EMilBattleEndReason::TimeLimit : EMilBattleEndReason::None;
+	}
+
+	FVector2D ClampIntoZone(const FMilDeploymentZone& Zone, const FVector2D& Point, float Margin)
+	{
+		const float Yaw = FMath::DegreesToRadians(Zone.FacingYaw);
+		const FVector2D AxisX(FMath::Cos(Yaw), FMath::Sin(Yaw));
+		const FVector2D AxisY(-AxisX.Y, AxisX.X);
+		const FVector2D Local = Point - Zone.Center;
+		const float HX = FMath::Max(Zone.HalfExtent.X - Margin, 0.f);
+		const float HY = FMath::Max(Zone.HalfExtent.Y - Margin, 0.f);
+		const float X = FMath::Clamp(static_cast<float>(FVector2D::DotProduct(Local, AxisX)), -HX, HX);
+		const float Y = FMath::Clamp(static_cast<float>(FVector2D::DotProduct(Local, AxisY)), -HY, HY);
+		return Zone.Center + AxisX * X + AxisY * Y;
 	}
 }

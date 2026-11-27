@@ -147,6 +147,9 @@ struct MILSIMCONTRACT_API FMilBattleFormation
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Battle") float Morale = 1.f;		// 0..1
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Battle") float Experience = 0.f;	// 0..1
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Battle") float Readiness = 1.f;	// 0..1
+	// Kapitel G (Veteranen, additiv): Ausbildung des Verbands 0..1 (Handwerk bzw. Koerper); < 0 = Vorgabe der Gliederung
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Battle") float CraftTraining = -1.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Battle") float PhysicalTraining = -1.f;
 };
 
 USTRUCT(BlueprintType)
@@ -236,6 +239,9 @@ struct MILSIMCONTRACT_API FMilBattleFormationResult
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Battle") float DisplacementKm = 0.f;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Battle") FMilBattleGeoPoint EndPosition;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Battle") bool bWithdrew = false;
+	// Kapitel G (Veteranen, additiv): Zuwachs der Ausbildung 0..1 wie ExperienceDelta
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Battle") float CraftDelta = 0.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Battle") float PhysicalDelta = 0.f;
 };
 
 USTRUCT(BlueprintType)

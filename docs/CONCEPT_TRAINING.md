@@ -101,9 +101,10 @@ Vorgabe des Benutzers (2026-11-27, Auswahl zu „Erfahrung von Soldaten“): „
 - **Ergebnisse:** Lastfälle bitgleich (Fight 11 984 / 2 313), weil im Lastfall niemand eine Schwelle erreicht.
 - **Tests:** `MilSim.Core.Training.PhysicalGrowth`, `MilSim.Game.Integration.PhysicalGrowth` (direkter Aufstieg und
   Aufstieg im Bewegungsschritt).
-- **Veteranen** (gewachsene Stufen über die Weltkarte an den Verband zurück): zurückgestellt. Sie brauchen die
-  Gefechtsschnittstelle GS-M3 bis GS-M6 vom Branch `weltkarte`; eine Zusammenführung hat der Benutzer am 2026-11-27
-  abgelehnt.
+- **Veteranen** (gewachsene Stufen über die Weltkarte an den Verband zurück): Gefechtsseite gebaut mit der
+  Gefechtsschnittstelle auf diesem Branch (`docs/CONCEPT_BATTLE_INTERFACE.md` §14). Die Anfrage setzt Handwerk und
+  Körper je Verband (`CraftTraining`/`PhysicalTraining`), das Ergebnis meldet den Zuwachs (`CraftDelta`/
+  `PhysicalDelta`). Offen ist die Seite der Weltkarte, also Felder füllen und Zuwachs anwenden.
 
 ## 6. Offen
 

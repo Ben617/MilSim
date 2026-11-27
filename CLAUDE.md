@@ -165,7 +165,9 @@ Kein Multiplayer implementieren, aber nichts verbauen:
   Platzhalter, Budgets und Tests sind machbar – Modelle, Texturen, Animationen und Tonaufnahmen nicht.
 - **Gefechtsschnittstelle Weltkarte ↔ Gefecht (verbindlich für alle Arbeitsstränge, 2026-11-19):**
   `docs/CONCEPT_BATTLE_INTERFACE.md` – Vertragstypen nur im Modul `MilSimContract`, neue Felder nur additiv,
-  Bedeutungsänderung = neue Schemaversion mit Migration; Referenzdateien `Data/Battle/Examples/`.
+  Bedeutungsänderung = neue Schemaversion mit Migration; Referenzdateien `Data/Battle/Examples/`. Ein neues Feld
+  braucht einen Eintrag in `StripAdditiveDefaults` (`MilBattleContract.cpp`), sonst bricht die Prüfsumme alter
+  Dokumente. GS-M3 bis GS-M6 auf diesem Branch: `UMilBattleSubsystem` (§14); `weltkarte` hat eine eigene Fassung.
 - Performance-Budgets und Messwerte: `docs/PERFORMANCE.md`
   (Stichproben-Profiler für Lastfälle: `-dpcvars=MilSim.Perf.Sample=1`, Bericht `Saved/Benchmarks/Samples_*.md`)
 - Architektur: `docs/ARCHITECTURE.md`

@@ -1,4 +1,5 @@
 #include "MilSaveGame.h"
+#include "MilBattleSubsystem.h"
 #include "MilCommandSubsystem.h"
 #include "MilEngineeringSubsystem.h"
 #include "MilLogisticsSubsystem.h"
@@ -243,6 +244,10 @@ UMilSaveGame* UMilSaveSubsystem::CreateSnapshot(const FString& DisplayName) cons
 		MilSim::Scenario::ToJson(Scenario->GetSetup(), Save->ScenarioJson);
 		Scenario->CaptureState(Save->Scenario);
 	}
+	if (const UMilBattleSubsystem* Battle = World ? World->GetSubsystem<UMilBattleSubsystem>() : nullptr)
+	{
+		Battle->CaptureState(Save->BattleRequestJson, Save->BattleTrackingJson);	// GS-M5
+	}
 	if (const UMilSimulationSubsystem* Simulation = World ? World->GetSubsystem<UMilSimulationSubsystem>() : nullptr)
 	{
 		Save->SimulatedSteps = Simulation->GetSimulatedSteps();
@@ -472,6 +477,10 @@ bool UMilSaveSubsystem::ApplySnapshot(const UMilSaveGame& Save, FString* OutReas
 			Scenario->SetSetupForTest(Setup);
 		}
 		Scenario->RestoreState(Save.Scenario);
+	}
+	if (UMilBattleSubsystem* Battle = World ? World->GetSubsystem<UMilBattleSubsystem>() : nullptr)
+	{
+		Battle->RestoreState(Save.BattleRequestJson, Save.BattleTrackingJson);	// GS-M5
 	}
 	if (UMilSimulationSubsystem* Simulation = World ? World->GetSubsystem<UMilSimulationSubsystem>() : nullptr)
 	{

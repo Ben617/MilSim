@@ -302,6 +302,10 @@ public:
 
 	UPROPERTY(SaveGame) FMilSavedScenario Scenario;
 
+	// GS-M5: Gefecht aus einer Gefechtsanfrage - Anfrage und Verfolgung der Verbaende (leer bei Menuegefechten)
+	UPROPERTY(SaveGame) FString BattleRequestJson;
+	UPROPERTY(SaveGame) FString BattleTrackingJson;
+
 	// Verstrichene Zeit und Takt: Der Schrittzaehler steuert die Staffelung des Simulations-LOD; ohne ihn liefe
 	// die Staffelung nach dem Laden anders als vorher.
 	UPROPERTY(SaveGame) int64 SimulatedSteps = 0;

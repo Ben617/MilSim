@@ -21,6 +21,7 @@
 #include "MilSimSettings.h"
 #include "MilSimulationSubsystem.h"
 #include "MilSaveGame.h"
+#include "MilBattleSubsystem.h"
 #include "MilUnitSubsystem.h"
 
 bool UMilScenarioSubsystem::DoesSupportWorldType(const EWorldType::Type WorldType) const
@@ -58,6 +59,16 @@ bool UMilScenarioSubsystem::BuildScenario(const FMilScenarioSetup& InSetup, cons
 	{
 		return Fail(TEXT("Organisationssystem fehlt"));
 	}
+	// Kapitel GS (GS-M3..M5): Gefecht aus einer Gefechtsanfrage - Ist-Staerke, Georeferenz, Ergebnis. Tests setzen die
+	// Anfrage direkt am Subsystem, sonst kommt sie aus der Spielinstanz.
+	UMilBattleSubsystem* Battle = World->GetSubsystem<UMilBattleSubsystem>();
+	if (UMilGameInstance* Instance = Cast<UMilGameInstance>(World->GetGameInstance()); Battle && !Battle->HasRequest()
+		&& Instance && Instance->HasBattleRequest())
+	{
+		const int32 RequestSides[2] = { Instance->GetRequestSideOf(0), Instance->GetRequestSideOf(1) };
+		Battle->SetRequest(Instance->GetBattleRequest(), RequestSides);
+	}
+	const bool bBattle = Battle && Battle->HasRequest();
 	Setup = InSetup;
 	Zones = Map.Zones;
 	// Weltgenerierung zur Laufzeit (W-M8): erst die Welt, dann die Kraefte - die Aufstellungsraeume kommen aus dem
@@ -217,6 +228,11 @@ bool UMilScenarioSubsystem::BuildScenario(const FMilScenarioSetup& InSetup, cons
 		for (int32 k = 0; k < Templates.Num(); ++k)
 		{
 			FVector At = Centers[k];
+			// GS-M5: Verband der Anfrage an seiner Geoposition (im eigenen Raum)
+			if (bBattle && !OriginIds[k].IsNone())
+			{
+				Battle->GetDeploymentPoint(OriginIds[k], *Zone, FMath::Max(Footprints[k].X, Footprints[k].Y) * 0.5f, At);
+			}
 			// Gelaendehoehe (W-M2/W-M8): auf einer erzeugten Welt gibt es beim Aufbau noch kein Navmesh - die Hoehe
 			// kommt dann aus dem Hoehenfeld, sonst wie bisher aus der Navmesh-Projektion.
 			const UMilWorldSubsystem* WorldHeights = World->GetSubsystem<UMilWorldSubsystem>();
@@ -234,6 +250,11 @@ bool UMilScenarioSubsystem::BuildScenario(const FMilScenarioSetup& InSetup, cons
 			if (!Org.IsValid())
 			{
 				continue;
+			}
+			// GS-M3: Ist-Staerke vor Formation und Aufsitzen
+			if (bBattle && !OriginIds[k].IsNone())
+			{
+				Battle->PrepareFormation(OriginIds[k], Org, Side);
 			}
 			// Standardformation beim Aufstellen (F1-M6): eine im Szenario gewaehlte Form gilt fuer den obersten
 			// Verband, sonst stellt jede Ebene ihre Unterverbaende nebeneinander auf (kein Zug wird aufgeteilt).
@@ -408,6 +429,10 @@ bool UMilScenarioSubsystem::BuildScenario(const FMilScenarioSetup& InSetup, cons
 	for (int32 Side = 0; Side < 2; ++Side)
 	{
 		InitialStrength[Side] = GetCurrentStrength(Side);
+	}
+	if (bBattle)
+	{
+		Battle->CaptureStart();	// GS-M4: Ausgangswerte fuer das Ergebnis
 	}
 	IssueAIOrders(Map);
 	UE_LOG(LogMilSim, Log, TEXT("Szenario aufgebaut: %s, %d Verbaende (Blau %d Soldaten, Rot %d Soldaten)"), *Map.DisplayName.ToString(), Spawned,
@@ -816,6 +841,7 @@ bool UMilGameInstance::StartBattle(const FMilBattleRequest& Request, FString* Ou
 	}
 	BattleRequest = MakeShared<FMilBattleRequest>(Request);
 	bHasBattleRequest = true;
+	BattleResult.Reset();
 	RequestSides[0] = Sides[0];
 	RequestSides[1] = Sides[1];
 	SetEditedWorld(nullptr);
@@ -835,8 +861,31 @@ bool UMilGameInstance::RestartScenario()
 	return bHasSetup && StartScenario(FMilScenarioSetup(PendingSetup));
 }
 
+void UMilGameInstance::SetBattleResult(const FMilBattleResult& Result)
+{
+	BattleResult = MakeShared<FMilBattleResult>(Result);
+}
+
+const FMilBattleResult* UMilGameInstance::GetBattleResult() const
+{
+	return BattleResult.Get();
+}
+
+void UMilGameInstance::RestoreBattleRequest(const FMilBattleRequest& Request, const int32 Sides[2])
+{
+	BattleRequest = MakeShared<FMilBattleRequest>(Request);
+	bHasBattleRequest = true;
+	RequestSides[0] = Sides[0];
+	RequestSides[1] = Sides[1];
+}
+
 void UMilGameInstance::ReturnToMenu()
 {
+	// GS-M4: Gefecht aus einer Anfrage vorzeitig beendet -> Ergebnis "abgebrochen" (Verluste bis dahin gelten)
+	if (UMilBattleSubsystem* Battle = bHasBattleRequest && GetWorld() ? GetWorld()->GetSubsystem<UMilBattleSubsystem>() : nullptr)
+	{
+		Battle->FinishBattle(true);
+	}
 	bHasSetup = false;
 	bHasBattleRequest = false;
 	BattleRequest.Reset();

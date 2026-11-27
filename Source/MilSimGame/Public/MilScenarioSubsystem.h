@@ -140,6 +140,13 @@ public:
 	const struct FMilBattleRequest& GetBattleRequest() const;
 	// Szenarioseite -> Seite der Anfrage (der Mensch fuehrt Szenarioseite 0)
 	int32 GetRequestSideOf(int32 ScenarioSide) const { return ScenarioSide == 0 || ScenarioSide == 1 ? RequestSides[ScenarioSide] : ScenarioSide; }
+	// GS-M4: Ergebnis des zuletzt beendeten Gefechts aus einer Anfrage (bleibt ueber den Levelwechsel; nullptr = keins)
+	void SetBattleResult(const struct FMilBattleResult& Result);
+	const struct FMilBattleResult* GetBattleResult() const;
+	// GS-M5: Anfrage aus einem Spielstand zurueckholen
+	void RestoreBattleRequest(const struct FMilBattleRequest& Request, const int32 Sides[2]);
+	// Anfrage und Ergebnis vergessen (Menuegefecht danach; Tests)
+	void ClearBattle() { bHasBattleRequest = false; BattleRequest.Reset(); BattleResult.Reset(); }
 
 	// Karteneditor (W-M9): Welt, die im Menue erzeugt und bearbeitet wurde. Beim Aufbau wird sie gebaut, statt neu
 	// zu erzeugen (die Bearbeitung ginge sonst verloren). Nicht gespeichert - der Schnellstart erzeugt aus dem
@@ -164,6 +171,7 @@ public:
 	static constexpr const TCHAR* MenuMap = TEXT("/Game/MilSim/Maps/L_MainMenu");
 private:
 	TSharedPtr<struct FMilBattleRequest> BattleRequest;
+	TSharedPtr<struct FMilBattleResult> BattleResult;
 	bool bHasBattleRequest = false;
 	int32 RequestSides[2] = { 0, 1 };
 public:
