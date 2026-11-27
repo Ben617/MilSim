@@ -1896,6 +1896,14 @@ Teile und unbekannter Schlüssel liefern `false`, damit der einfache Platzhalter
 - Die Ereignis-ID ist die Idempotenzgrenze. Format 21 speichert Anwendungen; Migration erfindet keine bereits
   eingetretene Vergangenheit.
 
+## WK8-M7 – Freies-Spiel-Projektion im UI (2026-11-27)
+
+- Lage, Zielzeilen, nächstes Ereignis, Verlauf und Abschlussbericht sind reine Projektionen aus
+  `FMilFreePlayScenarioPackage` und `FMilWorldMapSession`.
+- Bedienaktionen rufen weiterhin die gemeinsamen Start-, Schritt-, Ziel-, Speicher- und Ladegrenzen auf. Slate
+  besitzt keine eigene Uhr, Ereignisliste oder Abschlusslogik.
+- Die etablierte Layoutgrenze bleibt erhalten: Arbeitsfenster links, View-only-Overlaysteuerung rechts.
+
 ## GS-M6 – Atomarer End-to-End-Rücklauf (2026-11-26)
 
 - `MilSimWorldMap` bleibt unabhängig von `MilSimGame`. `SMilWorldMenu` im Spielmodul reicht Start- und

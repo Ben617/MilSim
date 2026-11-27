@@ -1684,17 +1684,60 @@ FString SMilWorldMap::FreePlayGoalsText() const
 {
 	if (!Session.FreePlay.bEnabled) return TEXT("Noch kein Freies Spiel gestartet.");
 	TArray<FString> Rows;
+	const double TotalHours = (Session.FreePlay.EndsAt - Session.FreePlay.StartedAt).GetTotalHours();
+	const double ElapsedHours = (Session.CurrentTime - Session.FreePlay.StartedAt).GetTotalHours();
+	const double TimeProgress = TotalHours > UE_DOUBLE_SMALL_NUMBER
+		? FMath::Clamp(ElapsedHours / TotalHours, 0.0, 1.0) : 0.0;
+	Rows.Add(FString::Printf(TEXT("LAGE\n%s · Zeit %.0f %% · Schritt r%d · %s"),
+		*Session.CurrentTime.ToString(TEXT("%d.%m.%Y %H:%M")), TimeProgress * 100.0,
+		Session.StrategicStepRevision, Session.bPaused ? TEXT("pausiert") : TEXT("laufend")));
 	for (const FMilFreePlayVictoryConditionState& State : Session.FreePlay.VictoryConditionStates)
 	{
 		Rows.Add(FString::Printf(TEXT("%s%s: %.0f %%\n%s"), State.bRequired ? TEXT("[Pflicht] ") : TEXT(""),
 			*State.ConditionId.ToString(), State.Progress * 100.0, *State.Explanation));
 	}
-	if (Rows.IsEmpty()) Rows.Add(TEXT("Ziele noch nicht ausgewertet."));
+	if (Rows.Num() == 1) Rows.Add(TEXT("Ziele noch nicht ausgewertet."));
+	const FMilFreePlayScenarioDefinition* Scenario = bFreePlayPackageLoaded
+		? FreePlayPackage.FindScenario(Session.FreePlay.ScenarioId) : nullptr;
+	const FMilFreePlayEventDefinition* NextEvent = nullptr;
+	if (Scenario)
+	{
+		for (const FMilFreePlayEventDefinition& Event : Scenario->Events)
+		{
+			const bool bApplied = Session.FreePlay.EventApplications.ContainsByPredicate(
+				[&Event](const auto& Application) { return Application.EventId == Event.Id; });
+			if (!bApplied && (!NextEvent || Event.TriggerAt < NextEvent->TriggerAt
+				|| (Event.TriggerAt == NextEvent->TriggerAt && Event.Id.ToString() < NextEvent->Id.ToString())))
+			{
+				NextEvent = &Event;
+			}
+		}
+	}
+	Rows.Add(NextEvent
+		? FString::Printf(TEXT("NAECHSTES EREIGNIS\n%s · %s\n%s"),
+			*NextEvent->TriggerAt.ToString(TEXT("%d.%m.%Y %H:%M")), *NextEvent->DisplayName, *NextEvent->Description)
+		: TEXT("NAECHSTES EREIGNIS\nKeine offenen Szenarioereignisse."));
+	if (!Session.FreePlay.EventApplications.IsEmpty())
+	{
+		TArray<FString> EventRows;
+		const int32 First = FMath::Max(0, Session.FreePlay.EventApplications.Num() - 6);
+		for (int32 Index = First; Index < Session.FreePlay.EventApplications.Num(); ++Index)
+		{
+			const FMilFreePlayEventApplication& Application = Session.FreePlay.EventApplications[Index];
+			EventRows.Add(FString::Printf(TEXT("%s · %s\n%s"),
+				*Application.AppliedAt.ToString(TEXT("%d.%m. %H:%M")), *Application.EventId.ToString(),
+				*Application.Explanation));
+		}
+		Rows.Add(FString::Printf(TEXT("EREIGNISSE (%d)\n%s"), Session.FreePlay.EventApplications.Num(),
+			*FString::Join(EventRows, TEXT("\n"))));
+	}
 	if (Session.FreePlay.Lifecycle == EMilFreePlayLifecycle::Completed)
 	{
 		const TCHAR* Outcome = Session.FreePlay.PlayerOutcome == EMilFreePlayOutcome::Victory ? TEXT("Sieg")
 			: Session.FreePlay.PlayerOutcome == EMilFreePlayOutcome::Defeat ? TEXT("Niederlage") : TEXT("Unentschieden");
-		Rows.Add(FString::Printf(TEXT("ABSCHLUSS: %s\n%s"), Outcome, *Session.FreePlay.CompletionReason));
+		Rows.Add(FString::Printf(TEXT("ABSCHLUSSBERICHT: %s\n%s\n%d Schritte · %d Ereignisse · %d Gefechtsberichte"),
+			Outcome, *Session.FreePlay.CompletionReason, Session.StrategicStepRevision,
+			Session.FreePlay.EventApplications.Num(), Session.BattleReports.Num()));
 	}
 	return FString::Join(Rows, TEXT("\n\n"));
 }

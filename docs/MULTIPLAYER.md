@@ -280,3 +280,10 @@ späteren serverautoritativen Multiplayer ermöglichen und welche Systeme dafür
   Ereignisgruppe wird erst nach erfolgreicher Validierung repliziert.
 - Format-20-Sessions beginnen nach Migration ohne erfundene Anwendungshistorie; fällige Ereignisse werden beim
   nächsten autoritativen Schritt aus dem gebundenen Paket nachvollziehbar angewendet.
+
+## WK8-M7 Freies-Spiel-Oberfläche (2026-11-27)
+
+- Die Oberfläche rendert ausschließlich replizierten Paket- und Sessionzustand. Zeit, Zielauswertung,
+  Ereignisanwendungen und Abschlussbericht werden nicht clientseitig fortgeschrieben.
+- Pause, Fortsetzen, Speichern und Laden sind Anforderungen an die autoritative Grenze. Reine Overlay-Schalter
+  bleiben lokaler View-Zustand und verändern keine Simulation.

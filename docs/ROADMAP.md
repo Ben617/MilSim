@@ -559,6 +559,11 @@ Produktionsaufträge. Die Anwendungshistorie ist append-only, stabil sortiert un
 migriert Format 20 ohne erfundene Ereignisse. Build und WK8-Vertragstest sind grün. Als Nächstes folgt WK8-M7
 „Freies-Spiel-Oberfläche“.
 
+**Umsetzung 2026-11-27:** WK8-M7 „Freies-Spiel-Oberfläche“ ist abgeschlossen. Der linke Arbeitsbereich zeigt
+Lage, Zeitfortschritt, Ziele, nächstes Ereignis, Anwendungshistorie und Abschlussbericht aus demselben
+Sessionzustand. Die bestehende Fensterordnung bleibt unverändert: Arbeitsfenster links, 27 reine Overlays rechts.
+Build und 67/67 Weltkartentests sind grün. Als Nächstes folgt WK8-M8 „Regionaler End-to-End-Sandbox-Slice“.
+
 Die vollständige Vorgabe samt Einordnung des heutigen Standes steht in `docs/VISION_LONGTERM.md`. Die dortigen
 Grundsätze (dauerhafte IDs über alle Ebenen, ein Zustand in mehreren Auflösungen, datengetrieben ohne Sonderwerte im
 Kerncode, See/Luft außerhalb des Gefechtsraums aggregiert, gekennzeichnete Platzhalter) gelten **ab sofort** für

@@ -132,3 +132,15 @@ dynamische Layer und werden nicht in Hexagone oder andere Gebietskacheln zerlegt
 - Sessionformat 21 ergänzt die Anwendungshistorie. Format 20 migriert ohne erfundene alte Ereignisse.
 - Build und 1/1 WK8-Vertragstest sind grün. Keine Binärassets wurden verändert. Als Nächstes folgt
   **WK8-M7 – Freies-Spiel-Oberfläche**.
+
+## 10. WK8-M7 – umgesetzt am 27.11.2026
+
+- Der linke Freies-Spiel-Bereich zeigt eine gemeinsame Lage aus Szenariozeit, Zeitfortschritt, Pause und
+  Schrittrevision, anschließend die erklärbaren Ziele.
+- Nächstes fälliges Ereignis und die letzten sechs Anwendungen werden direkt aus Paketdefinition und
+  Sessionhistorie abgeleitet. Speichern, Laden, Pause, `+6 h` und Zielprüfung bleiben die vorhandenen
+  autorisierten Bedienwege; das UI besitzt keinen zweiten Simulationszustand.
+- Nach Abschluss erscheint ein Bericht mit Ausgang, Grund, Zahl der Schritte, Ereignisse und Gefechtsberichte.
+- Politik, Militär, Operationen und Logistik bleiben links senkrecht; die 27 reinen Darstellungs-Overlays bleiben
+  rechts. Build und 67/67 Weltkartentests sind grün. Keine Binärassets wurden verändert. Als Nächstes folgt
+  **WK8-M8 – Regionaler End-to-End-Sandbox-Slice**.

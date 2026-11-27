@@ -622,3 +622,11 @@ Grund und Hinweise für spätere Merges mit Claude oder anderen Branches.
 - **Merge-Hinweis:** `MilStrategicFreePlay`, Sessionformat 21, das WK8-Szenario-JSON und den erweiterten WK8-Test
   gemeinsam übernehmen. Produktionsereignisse müssen die bestehende `CreateProductionOrder`-Grenze behalten.
   Keine Dateien aus `Saved`, keine `.uasset`- und keine `.umap`-Datei auswählen.
+
+## 2026-11-27 – WK8-M7, Branch `weltkarte`
+
+- **Binärdateien verändert:** keine.
+- **Warum:** Die Freies-Spiel-Lage, Ereignisanzeige und der Abschlussbericht sind eine reine Slate-/Markdown-
+  Änderung und leiten alle Werte aus dem vorhandenen Sessionzustand ab.
+- **Merge-Hinweis:** `SMilWorldMap` zusammen mit dem WK8-M6-Ereignisvertrag übernehmen. Keine eigene UI-Uhr oder
+  Ereigniskopie einführen. Keine Dateien aus `Saved`, keine `.uasset`- und keine `.umap`-Datei auswählen.

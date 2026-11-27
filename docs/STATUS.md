@@ -535,6 +535,12 @@ append-only Anwendungshistorie verhindert Doppelbuchung und besteht Save/Load. S
 20 ohne erfundene Historie. Editor-Build und 1/1 WK8-Test sind grün; keine Binärassets geändert. Nächster
 Schritt: WK8-M7 – Freies-Spiel-Oberfläche.
 
+**WK8-M7 abgeschlossen 2026-11-27 – Freies-Spiel-Oberfläche:** Der linke Freies-Spiel-Bereich vereint
+Szenariozeit und Fortschritt, Pause, Schrittrevision, Ziele, nächstes Ereignis, Anwendungshistorie und den
+Abschlussbericht. Alle Angaben werden aus Paket und Session abgeleitet; das UI hält keinen zweiten Zustand.
+Politik/Militär/Operationen/Logistik bleiben links und alle Kartenoverlays rechts. Editor-Build und 67/67
+Weltkartentests sind grün; keine Binärassets geändert. Nächster Schritt: WK8-M8 – regionaler End-to-End-Slice.
+
 **Zusammenführung (2026-11-19):** Branch `zusammenfuehrung` = `korrekturen-ortschaft-wasser` + `weltkarte` (bis
 WK7-M8). Konflikte nur in `MilSimGame.Build.cs`, `MilSimTests.Build.cs` (Modullisten vereinigt), `ARCHITECTURE.md`,
 `PERFORMANCE.md` (beide Abschnitte behalten); doppelter Abschnitt `ProjectPackagingSettings` in `DefaultGame.ini`
