@@ -531,7 +531,7 @@ void UMilPerceptionSubsystem::UpdateSpotting(const FMilSpatialGrid& /*Grid*/, TC
 				}
 				const FMilUnitStats& TargetStats = Store.GetStats()[j];
 				const UMilEngineeringSubsystem* Engineering = GetWorld()->GetSubsystem<UMilEngineeringSubsystem>();
-				const float Visibility = MilSim::Posture::FindModifiers(TargetStats, Store.GetPostures()[j].Current).VisibilityFactor
+				const float Visibility = Store.GetCurrentPostureModifiers(j).VisibilityFactor
 					* (Engineering ? Engineering->ConcealmentFactor(j) : 1.f) // Tarnung (H-M5)
 					* (IsForest(Store.GetTransforms()[j].Location) ? MilSim::Perception::ForestTargetFactor : 1.f); // TA-M3: im Wald
 				const bool bMoving = Store.GetMovements()[j].Velocity.SizeSquared2D() > FMath::Square(30.f);

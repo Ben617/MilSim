@@ -53,7 +53,12 @@ void UMilMovementSubsystem::SimulateStep(float StepSeconds)
 	}
 
 	// Hoechstgeschwindigkeit je Einheit aus Haltung (0 waehrend eines Wechsels)
-	MilSim::Posture::ComputeSpeedFactors(Store.GetPostures(), Store.GetStats(), SpeedCapScratch);
+	// Grundlast 4: Werte der aktuellen Haltung aus dem Zwischenspeicher des Einheitenspeichers
+	SpeedCapScratch.SetNumUninitialized(Postures.Num());
+	for (int32 i = 0; i < Postures.Num(); ++i)
+	{
+		SpeedCapScratch[i] = Postures[i].IsTransitioning() ? 0.f : Store.GetCurrentPostureModifiers(i).SpeedFactor;
+	}
 	const TConstArrayView<FMilUnitStats> Stats = Store.GetStats();
 	// Erschoepfung (UT-M4): Sie waechst mit Tempo, Haltung und Steigung und bremst ihrerseits. Hier, weil
 	// Geschwindigkeit und Haltung in diesem Schritt ohnehin durchlaufen werden - kein zweiter Durchgang.

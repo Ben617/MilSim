@@ -187,7 +187,7 @@ float UMilCombatSubsystem::PostureVisibilityOf(int32 Index) const
 		return PostureVisibility[Index];
 	}
 	const FMilUnitStore& Store = UnitSubsystem->GetStore();
-	return MilSim::Posture::FindModifiers(Store.GetStats()[Index], Store.GetPostures()[Index].Current).VisibilityFactor;
+	return Store.GetCurrentPostureModifiers(Index).VisibilityFactor;
 }
 
 void UMilCombatSubsystem::PrepareStepData()
@@ -216,7 +216,7 @@ void UMilCombatSubsystem::PrepareStepData()
 		const FMilUnitStats& UnitStats = Store.GetStats()[i];
 		Bases[i] = Store.GetTransforms()[i].Location;
 		Radii[i] = UnitStats.Radius;
-		const FMilPostureModifiers Modifiers = MilSim::Posture::FindModifiers(UnitStats, Store.GetPostures()[i].Current);
+		const FMilPostureModifiers& Modifiers = Store.GetCurrentPostureModifiers(i);
 		PostureVisibility[i] = Modifiers.VisibilityFactor;
 		Heights[i] = MilSim::Health::CanAct(Store.GetHealth()[i]) ? Modifiers.Height : DownedBodyHeight;
 		if (CrewSubsystem->IsHiddenInVehicle(i))

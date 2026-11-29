@@ -230,6 +230,42 @@ liegt am selben Tag bei 7,59 ms.
 - TA-M1 (Sichtbarkeit der Fahrzeuge) rechnet einmal je Durchlauf ohne zusätzliche Abfragen.
 - Offen, wie die Grundlast insgesamt.
 
+## Grundlast Teil 4 (2026-11-29)
+
+**Ausgangslage:** Fight 6,35–6,50 ms, Mech gut 8 ms (5 040 Soldaten). Laut Stichproben-Profiler war
+`MilSim::Posture::FindModifiers` mit 0,49 ms je Schritt der zweitgrößte Einzelposten. Es gibt drei Aufrufer:
+Vorbereitung des Kampfs, Geschwindigkeit nach Haltung und Wahrnehmung. Die Suche selbst ist kurz. Teuer ist der
+Zugriff auf `Stats.Postures`, das je Einheit getrennt auf dem Heap liegt: etwa 46 ns je Aufruf, also Cache-Fehlgriffe.
+
+**Abhilfe:** `FMilUnitStore::GetCurrentPostureModifiers(Index)` speichert die Werte der aktuellen Haltung je Einheit
+in einem dichten Feld.
+- Neu gesucht wird, wenn sich die Haltung geändert hat (Vergleich mit `Current`). Das erfasst auch direkte
+  Schreibzugriffe, etwa der Pioniere.
+- Ebenso nach `FindStatsMutable`, dem einzigen Weg, die Werte einer Einheit zu ändern.
+- Der Speicher wird mit `Add`, `Remove`, `Reset` und `RebuildAfterLoad` mitgeführt und nicht gespeichert.
+- Umgestellt: `PrepareStepData`, `PostureVisibilityOf`, Wahrnehmung (`UpdateSpotting`) und die Geschwindigkeit im
+  Bewegungsschritt.
+- **Nicht umgestellt: die Streuung je Schuss** (`FireWeapons`). Mit dem zwischengespeicherten Wert änderten sich die
+  Schüsse (12 443 / 2 359 statt 11 984 / 2 313). Das ist derselbe Befund wie beim verworfenen Versuch in Teil 2:
+  rechnerisch gleich, aber der Compiler ordnet die Gleitkomma-Rechnung anders. Der Aufruf je Schuss ist billig.
+
+| Lastfall (5 040) | vorher | nachher | Schüsse / Treffer |
+|---|---|---|---|
+| Stress.Fight | 6,51 / 6,35 | 6,24 / 6,13 / 6,44 / 6,79 | 11 984 / 2 313 (bitgleich) |
+| Stress.Mech | – | 7,91 / 8,00 / 8,10 | 26 224 / 1 163 (bitgleich) |
+
+- Im Profil fällt die Haltungssuche von 0,49 auf etwa 0,06 ms. Der Mittelwert sinkt nur um etwa 0,2 ms, das liegt
+  in der Streuung des Rechners.
+- **Stand der Grundlast:** Fight liegt bei 6,1–6,5 ms. Die 7,6–8,1 ms vom 15. bis 24.11. waren Rechnerzustand
+  (Teil 1). Gegenüber Oktober (4,5–5,4 ms) bleiben rund 1 ms. Sie verteilen sich auf viele Kapitel:
+  - Sichtlinie: etwa 0,8 ms, Spielverhalten;
+  - Folgen in der Formation: 0,44 ms;
+  - Raster der Zielsuche und Abstandhalten: je 0,3 ms;
+  - Wahrnehmung: 0,37 ms;
+  - Freiraum: 0,26 ms (schon zweistufig zwischengespeichert, kostet über die Zahl der Abfragen).
+- Ein einzelner Schuldiger ist nicht zu finden. Weitere Einsparungen gingen nur über ein anderes Spielverhalten:
+  weniger Sichtlinien oder Zielsuche seltener.
+
 ## Grundlast Teil 3 (2026-11-26)
 
 - **Ruckler der Pionier-KI behoben:** Laut Stichproben-Profiler kostete `UMilEngineeringSubsystem::FindDefinition`

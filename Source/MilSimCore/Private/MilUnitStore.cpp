@@ -43,6 +43,8 @@ FMilUnitId FMilUnitStore::Add(const FPrimaryAssetId& DefinitionId, const FMilUni
 	Order.TargetLocation = Params.Location;
 
 	Stats.Add(InStats);
+	PostureCache.AddDefaulted();
+	PostureCacheValid.Add(0);
 
 	IdToIndex.Add(Id, Identities.Num() - 1);
 	return Id;
@@ -75,6 +77,8 @@ bool FMilUnitStore::Remove(FMilUnitId Id)
 	WeaponStates.RemoveAtSwap(Index, EAllowShrinking::No);
 	OrderStates.RemoveAtSwap(Index, EAllowShrinking::No);
 	Stats.RemoveAtSwap(Index, EAllowShrinking::No);
+	PostureCache.RemoveAtSwap(Index, EAllowShrinking::No);
+	PostureCacheValid.RemoveAtSwap(Index, EAllowShrinking::No);
 
 	if (Index != LastIndex)
 	{
@@ -103,6 +107,8 @@ void FMilUnitStore::Reset()
 	WeaponStates.Reset();
 	OrderStates.Reset();
 	Stats.Reset();
+	PostureCache.Reset();
+	PostureCacheValid.Reset();
 	IdToIndex.Reset();
 	// IdAllocator bleibt: IDs werden nie wiederverwendet.
 }
@@ -147,6 +153,30 @@ void FMilUnitStore::RebuildAfterLoad()
 	}
 	IdAllocator.ReserveUpTo(Highest);
 	PreviousTransforms = Transforms;	// kein Sprung in der Darstellung nach dem Laden
+	PostureCache.Reset();
+	PostureCache.SetNum(Count);
+	PostureCacheValid.Reset();
+	PostureCacheValid.SetNumZeroed(Count);
+}
+
+const FMilPostureModifiers& FMilUnitStore::GetCurrentPostureModifiers(int32 Index) const
+{
+	if (PostureCache.Num() != Stats.Num())
+	{
+		// Sicherheitsnetz, falls ein Weg die Felder ohne Add/Remove veraendert hat
+		PostureCache.Reset();
+		PostureCache.SetNum(Stats.Num());
+		PostureCacheValid.Reset();
+		PostureCacheValid.SetNumZeroed(Stats.Num());
+	}
+	FMilPostureModifiers& Cached = PostureCache[Index];
+	const FGameplayTag& Current = Postures[Index].Current;
+	if (!PostureCacheValid[Index] || Cached.Posture != Current)
+	{
+		Cached = MilSim::Posture::FindModifiers(Stats[Index], Current);
+		PostureCacheValid[Index] = 1;
+	}
+	return Cached;
 }
 
 int32 FMilUnitStore::IndexOf(FMilUnitId Id) const
@@ -176,6 +206,10 @@ const FMilUnitStats* FMilUnitStore::FindStats(FMilUnitId Id) const
 FMilUnitStats* FMilUnitStore::FindStatsMutable(FMilUnitId Id)
 {
 	const int32 Index = IndexOf(Id);
+	if (PostureCacheValid.IsValidIndex(Index))
+	{
+		PostureCacheValid[Index] = 0;	// Haltungswerte koennen sich aendern
+	}
 	return Index != INDEX_NONE ? &Stats[Index] : nullptr;
 }
 

@@ -106,6 +106,11 @@ struct MILSIMCORE_API FMilUnitStore
 	// Mittelpunkt der Positionen der angegebenen (existierenden) Einheiten; false, wenn keine existiert
 	bool ComputeCentroid(TConstArrayView<FMilUnitId> Units, FVector& OutCentroid) const;
 
+	// Werte der aktuellen Haltung (Grundlast 4): wie MilSim::Posture::FindModifiers(Stats, Current), aber je Einheit
+	// zwischengespeichert. Neu gesucht wird nach einem Haltungswechsel und nach FindStatsMutable; die Suche in
+	// Stats.Postures liegt je Einheit auf dem Heap und kostete im Lastfall Fight rund 0,5 ms je Schritt. Nicht threadsicher.
+	const FMilPostureModifiers& GetCurrentPostureModifiers(int32 Index) const;
+
 	// Zu Beginn jedes Simulationsschritts: aktuelle Transforms als "vorherige" sichern (Interpolation der Darstellung)
 	void CapturePreviousTransforms();
 
@@ -202,6 +207,10 @@ private:
 	TArray<FMilUnitStats> Stats;
 
 	TMap<FMilUnitId, int32> IdToIndex;
+
+	// Zwischenspeicher zu GetCurrentPostureModifiers, parallel zu Stats (nicht gespeichert)
+	mutable TArray<FMilPostureModifiers> PostureCache;
+	mutable TArray<uint8> PostureCacheValid;
 
 	UPROPERTY(SaveGame)
 	FMilIdAllocator IdAllocator;
