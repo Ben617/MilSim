@@ -136,3 +136,18 @@ Sofern der Benutzer nichts anderes festlegt, gelten für die Umsetzung:
 6. textbasierte JSON-Pakete und keine Binärassetänderung in WK9-M1.
 
 Als nächster Umsetzungsschritt folgt **WK9-M1 – Kampagnenpaket und Sessionvertrag**.
+
+## 11. WK9-M1 – umgesetzt am 29.11.2026
+
+- `FMilCampaignPackage` bindet die revisionsgebundenen WK2–WK8-Pakete und enthält Quellen sowie den ersten
+  fiktiven regionalen Kampagnenpiloten. Definition und Datenqualität bleiben im textbasierten JSON-Paket.
+- `FMilCampaignSessionContract` persistiert Paket, Kampagne, Spielerakteur, Schwierigkeit, Seed und Zeitraum. M1
+  erzeugt bewusst nur `Configured`; Weltzustand, Prolog und erstes Kapitel werden erst in M2 atomar gestartet.
+- `BuildCampaignSessionContract` akzeptiert ausschließlich im Paket erlaubte Kombinationen und ersetzt bei einer
+  Ablehnung keinen vorhandenen Vertrag.
+- Sessionformat 22 ergänzt den Kampagnenvertrag. Eine Format-21-WK8-Session migriert mit deaktiviertem
+  Kampagnenvertrag; Kampagnenwahl oder Fortschritt werden nicht erfunden.
+- `MilSim.WorldMap.WK9.CampaignContract` prüft WK2–WK8-Bindungen, fiktive Kennzeichnung, Paket-JSON,
+  Auswahlvertrag, Format-22-Save/Load und 21→22-Migration. Build, 1/1 WK9-Test und 68/68 Weltkarten-Tests sind
+  grün.
+- Keine Binärassets wurden verändert. Als Nächstes folgt **WK9-M2 – Kampagnenstart und Prolog**.

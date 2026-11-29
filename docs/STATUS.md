@@ -556,6 +556,13 @@ dieselbe WK8-Weltkartensession fort und dupliziert weder Kräfte noch Ressourcen
 reale Konflikte benötigen später eine gesonderte Quellen-, Datenqualitäts- und Neutralitätsprüfung. Keine
 Binärassets geändert. Nächster Schritt: WK9-M1 – Kampagnenpaket und Sessionvertrag.
 
+**WK9-M1 abgeschlossen 2026-11-29 – Kampagnenpaket und Sessionvertrag:** `FMilCampaignPackage` bindet alle
+WK2–WK8-Pakete, Quellen und den fiktiven regionalen Piloten. Der persistente Vertrag hält Kampagne,
+Spielerakteur, Schwierigkeit, Seed und Zeitraum, bleibt bis M2 aber ausdrücklich `Configured`. Sessionformat 22
+migriert WK8-Format 21 ohne erfundene Kampagnenauswahl. Paketmanipulation und ungültige Akteure werden atomar
+abgelehnt. Editor-Build, 1/1 WK9-Test und 68/68 Weltkarten-Tests sind grün; keine Binärassets geändert. Nächster
+Schritt: WK9-M2 – Kampagnenstart und Prolog.
+
 **Zusammenführung (2026-11-19):** Branch `zusammenfuehrung` = `korrekturen-ortschaft-wasser` + `weltkarte` (bis
 WK7-M8). Konflikte nur in `MilSimGame.Build.cs`, `MilSimTests.Build.cs` (Modullisten vereinigt), `ARCHITECTURE.md`,
 `PERFORMANCE.md` (beide Abschnitte behalten); doppelter Abschnitt `ProjectPackagingSettings` in `DefaultGame.ini`

@@ -1914,6 +1914,15 @@ Teile und unbekannter Schlüssel liefern `false`, damit der einfache Platzhalter
 - Reservierung, Freigabe, Transfer mit Gegenkonto, Korrektur, Verlust und Produktion werden niemals durch diese
   Verdichtung zusammengelegt.
 
+## WK9-M1 – Kampagnenpaket und konfigurierter Vertrag (2026-11-29)
+
+- `FMilCampaignPackage` ist die statische, revisionsgebundene Ebene über WK2–WK8. Es referenziert den
+  Freies-Spiel-Piloten, kopiert dessen Definitionen aber nicht.
+- `FMilCampaignSessionContract` liegt in derselben `FMilWorldMapSession` wie der strategische Zustand. Der
+  M1-Lebenszyklus `Configured` belegt nur die bewusste Auswahl und erzeugt noch keinen Kapitel- oder Weltzustand.
+- Sessionformat 22 setzt bei Migration aus Format 21 ausschließlich den deaktivierten Standardvertrag. Dadurch
+  wird eine bestehende WK8-Sandbox nicht nachträglich zu einer Kampagne erklärt.
+
 ## GS-M6 – Atomarer End-to-End-Rücklauf (2026-11-26)
 
 - `MilSimWorldMap` bleibt unabhängig von `MilSimGame`. `SMilWorldMenu` im Spielmodul reicht Start- und

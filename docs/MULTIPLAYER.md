@@ -297,3 +297,12 @@ späteren serverautoritativen Multiplayer ermöglichen und welche Systeme dafür
   Zwischenzustände.
 - Gefechtswege für Aggregat, Taktik-KI und Spieler bleiben über Paket-Hash, Bericht und atomaren Rücklauf an den
   strategischen Zustand gebunden.
+
+## WK9-M1 Kampagnenvertrag (2026-11-29)
+
+- Im späteren Netzspiel lädt und validiert ausschließlich der Server das Kampagnenpaket. Ein Client kann
+  Kampagne, Akteur und Schwierigkeit anfordern, aber Paketrevision, Seed und Lebenszyklus nicht festlegen.
+- `Configured` ist noch kein veröffentlichter Kampagnenstart. Erst M2 darf nach vollständiger Initialisierung den
+  autoritativen Zustand auf `Running` setzen.
+- Format-21-Spielstände erhalten bei Migration keine Kampagne; Lobby- oder Clientdaten dürfen fehlende Auswahl
+  und Fortschritt nicht ergänzen.

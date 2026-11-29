@@ -1,0 +1,109 @@
+#pragma once
+
+#include "CoreMinimal.h"
+#include "MilStrategicForces.h"
+#include "MilWorldMapData.h"
+#include "MilStrategicCampaign.generated.h"
+
+struct FMilWorldMapDocument;
+struct FMilStrategicPoliticsPackage;
+struct FMilStrategicLogisticsPackage;
+struct FMilStrategicUnitValuesPackage;
+struct FMilStrategicOperationsPackage;
+struct FMilFreePlayScenarioPackage;
+
+UENUM(BlueprintType)
+enum class EMilCampaignLifecycle : uint8
+{
+	Inactive,
+	Configured,
+	Running,
+	Completed
+};
+
+USTRUCT(BlueprintType)
+struct MILSIMWORLDMAP_API FMilCampaignDefinition
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") FName Id;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") FString DisplayName;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") FString Description;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") FName InitialScenarioId;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") FDateTime StartsAt;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") FDateTime EndsAt;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") TArray<FName> PlayableActorIds;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") FName DefaultPlayerActorId;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") TArray<FName> DifficultyIds;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") FName DefaultDifficultyId;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") EMilStrategicDataQuality DataQuality = EMilStrategicDataQuality::Fictional;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") FName SourceId;
+};
+
+USTRUCT(BlueprintType)
+struct MILSIMWORLDMAP_API FMilCampaignPackage
+{
+	GENERATED_BODY()
+
+	static constexpr int32 LatestFormatVersion = 1;
+
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") int32 FormatVersion = LatestFormatVersion;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") FName PackageId;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") FString PackageRevision;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") FName MapPackageId;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") FString MapPackageRevision;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") FName ForcePackageId;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") FString ForcePackageRevision;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") FName PoliticsPackageId;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") FString PoliticsPackageRevision;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") FName LogisticsPackageId;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") FString LogisticsPackageRevision;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") FName UnitValuesPackageId;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") FString UnitValuesPackageRevision;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") FName OperationsPackageId;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") FString OperationsPackageRevision;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") FName FreePlayPackageId;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") FString FreePlayPackageRevision;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") TArray<FMilWorldMapSource> Sources;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") TArray<FMilCampaignDefinition> Campaigns;
+
+	const FMilCampaignDefinition* FindCampaign(FName Id) const;
+	bool Validate(const FMilWorldMapDocument& Map, const FMilStrategicForcePackage& Forces,
+		const FMilStrategicPoliticsPackage& Politics, const FMilStrategicLogisticsPackage& Logistics,
+		const FMilStrategicUnitValuesPackage& UnitValues, const FMilStrategicOperationsPackage& Operations,
+		const FMilFreePlayScenarioPackage& FreePlay, TArray<FString>& OutErrors) const;
+	bool ToJsonString(FString& OutJson, FString* OutError = nullptr) const;
+	static bool FromJsonString(const FString& Json, FMilCampaignPackage& OutPackage,
+		FString* OutError = nullptr);
+	static bool LoadJsonFile(const FString& Filename, FMilCampaignPackage& OutPackage,
+		FString* OutError = nullptr);
+};
+
+USTRUCT(BlueprintType)
+struct MILSIMWORLDMAP_API FMilCampaignSessionContract
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") bool bEnabled = false;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") EMilCampaignLifecycle Lifecycle = EMilCampaignLifecycle::Inactive;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FName SessionId;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FName CampaignPackageId;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FString CampaignPackageRevision;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FName CampaignId;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FName PlayerActorId;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FName DifficultyId;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") int32 RandomSeed = 0;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FDateTime StartsAt;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FDateTime EndsAt;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FName ActiveChapterId;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") int32 ChapterRevision = 0;
+
+	bool ValidateBasic(TArray<FString>& OutErrors) const;
+};
+
+namespace MilSim::WorldMap
+{
+	MILSIMWORLDMAP_API bool BuildCampaignSessionContract(const FMilCampaignPackage& Package,
+		FName CampaignId, FName SessionId, FName PlayerActorId, FName DifficultyId, int32 RandomSeed,
+		FMilCampaignSessionContract& OutContract, FString* OutError = nullptr);
+}

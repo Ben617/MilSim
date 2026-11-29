@@ -576,6 +576,12 @@ Kampagnenpaket, atomarer Start, Kapitelübergänge, verlustfreie Zustandsüberna
 Verzweigungen, Kampagnenwertung, Oberfläche und fiktiver End-to-End-Pilot. Reale Konfliktpakete bleiben bis zu
 einer gesonderten Quellen- und Neutralitätsprüfung zurückgestellt. Als Nächstes folgt WK9-M1.
 
+**Umsetzung 2026-11-29:** WK9-M1 „Kampagnenpaket und Sessionvertrag“ ist abgeschlossen. Ein versioniertes
+textbasiertes Kampagnenpaket bindet WK2–WK8 und kennzeichnet den regionalen Piloten ausdrücklich als fiktiv.
+Sessionformat 22 persistiert eine bewusste Kampagnenauswahl im Zustand `Configured`; Format 21 migriert ohne
+erfundene Kampagne. Build, 1/1 WK9-Test und 68/68 Weltkarten-Tests sind grün. Als Nächstes folgt WK9-M2
+„Kampagnenstart und Prolog“.
+
 Die vollständige Vorgabe samt Einordnung des heutigen Standes steht in `docs/VISION_LONGTERM.md`. Die dortigen
 Grundsätze (dauerhafte IDs über alle Ebenen, ein Zustand in mehreren Auflösungen, datengetrieben ohne Sonderwerte im
 Kerncode, See/Luft außerhalb des Gefechtsraums aggregiert, gekennzeichnete Platzhalter) gelten **ab sofort** für

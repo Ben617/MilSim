@@ -649,3 +649,12 @@ Grund und Hinweise für spätere Merges mit Claude oder anderen Branches.
 - **Merge-Hinweis:** `CONCEPT_WORLDMAP9.md`, `ROADMAP.md` und `STATUS.md` gemeinsam übernehmen. Das Konzept setzt
   auf der vollständigen WK8-Session auf und darf nicht als paralleler Kampagnenzustand umgesetzt werden. Keine
   Dateien aus `Saved`, keine `.uasset`- und keine `.umap`-Datei auswählen.
+
+## 2026-11-29 – WK9-M1, Branch `weltkarte`
+
+- **Binärdateien verändert:** keine.
+- **Warum:** Kampagnenvertrag, Sessionformat-22-Migration, fiktives JSON-Paket, Automationstest und Dokumentation
+  bestehen ausschließlich aus C++-, JSON- und Markdown-Dateien.
+- **Merge-Hinweis:** `MilStrategicCampaign`, `MilStrategicSimulation`, das WK9-JSON und den WK9-Test gemeinsam
+  übernehmen. Format 21 muss kampagnenlos migrieren; `Configured` darf beim Merge nicht automatisch einen
+  Weltzustand starten. Keine Dateien aus `Saved`, keine `.uasset`- und keine `.umap`-Datei auswählen.

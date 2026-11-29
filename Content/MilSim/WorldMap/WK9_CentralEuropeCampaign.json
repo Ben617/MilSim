@@ -1,0 +1,52 @@
+{
+  "formatVersion": 1,
+  "packageId": "campaign-package:central-europe-pilot",
+  "packageRevision": "wk9-m1-campaign-contract-v1",
+  "mapPackageId": "package:central-europe-pilot",
+  "mapPackageRevision": "wk2-m5-natural-earth-ca96624a-tol-0.015",
+  "forcePackageId": "force-package:central-europe-pilot",
+  "forcePackageRevision": "wk3-m7-regional-5df2e2f44b4b",
+  "politicsPackageId": "politics-package:central-europe-pilot",
+  "politicsPackageRevision": "wk4-m1-b1ccca77b48b",
+  "logisticsPackageId": "logistics-package:central-europe-pilot",
+  "logisticsPackageRevision": "wk5-m1-42f22e1a624f",
+  "unitValuesPackageId": "unit-values-package:central-europe-pilot",
+  "unitValuesPackageRevision": "wk6-m8-4d3b87e6a219",
+  "operationsPackageId": "operations-package:central-europe-pilot",
+  "operationsPackageRevision": "wk7-m8-regional-slice-7a31d9e4",
+  "freePlayPackageId": "freeplay-package:central-europe-pilot",
+  "freePlayPackageRevision": "wk8-m6-events-v1",
+  "sources": [
+    {
+      "id": "source:wk9-fictional-regional-campaign",
+      "title": "WK9 fictional regional campaign pilot",
+      "license": "Project-internal fictional game data",
+      "sourceUrl": "project://MilSim/WorldMap/WK9_CentralEuropeCampaign",
+      "dataDate": "2026-11-29",
+      "sha256": "9999999999999999999999999999999999999999999999999999999999999999"
+    }
+  ],
+  "campaigns": [
+    {
+      "id": "campaign:regional-exercise-2022",
+      "displayName": "Regionale Übungskampagne 2022",
+      "description": "Fiktiver Kampagnenpilot für persistente Kapitel, Entscheidungen und Zustandsübernahme.",
+      "initialScenarioId": "scenario:regional-exercise-2022",
+      "startsAt": "2022-01-01T06:00:00.000Z",
+      "endsAt": "2022-01-31T06:00:00.000Z",
+      "playableActorIds": [
+        "actor:exercise:blue",
+        "actor:exercise:red"
+      ],
+      "defaultPlayerActorId": "actor:exercise:blue",
+      "difficultyIds": [
+        "difficulty:easy",
+        "difficulty:normal",
+        "difficulty:hard"
+      ],
+      "defaultDifficultyId": "difficulty:normal",
+      "dataQuality": "Fictional",
+      "sourceId": "source:wk9-fictional-regional-campaign"
+    }
+  ]
+}

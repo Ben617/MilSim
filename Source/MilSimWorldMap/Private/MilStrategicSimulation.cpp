@@ -337,6 +337,7 @@ void FMilWorldMapSession::Initialize(const FMilWorldMapDocument& Map, int32 Form
 	CurrentTime = FDateTime(2022, 1, 1, 6, 0);
 	bPaused = false;
 	FreePlay = FMilFreePlaySessionContract();
+	Campaign = FMilCampaignSessionContract();
 	StrategicStepRevision = 0;
 	StrategicStepHistory.Reset();
 	FreePlayStrategicAIDecisions.Reset();
@@ -868,6 +869,7 @@ bool FMilWorldMapSession::Validate(const FMilWorldMapDocument& Map, TArray<FStri
 {
 	OutErrors.Reset();
 	FreePlay.ValidateBasic(OutErrors);
+	Campaign.ValidateBasic(OutErrors);
 	if (StrategicStepRevision != StrategicStepHistory.Num())
 		OutErrors.Add(TEXT("Strategische Schrittrevision stimmt nicht mit der Historie ueberein"));
 	FDateTime PreviousStepEnd;
@@ -2516,6 +2518,11 @@ bool FMilWorldMapSession::MigrateToLatest(const FMilWorldMapDocument& Map,
 	{
 		// WK8-M6: Alte Sessions besitzen keine belastbare Ereignisanwendungshistorie.
 		FreePlay.EventApplications.Reset();
+	}
+	if (FormatVersion <= 21)
+	{
+		// WK9-M1: Eine WK8-Session bleibt nach Migration kampagnenlos. Auswahl und Fortschritt werden nie erfunden.
+		Campaign = FMilCampaignSessionContract();
 	}
 	FormatVersion = LatestFormatVersion;
 	return true;
