@@ -563,6 +563,13 @@ migriert WK8-Format 21 ohne erfundene Kampagnenauswahl. Paketmanipulation und un
 abgelehnt. Editor-Build, 1/1 WK9-Test und 68/68 Weltkarten-Tests sind grün; keine Binärassets geändert. Nächster
 Schritt: WK9-M2 – Kampagnenstart und Prolog.
 
+**WK9-M2 abgeschlossen 2026-11-29 – Kampagnenstart und Prolog:** `StartCampaignSession` erzeugt über den
+vorhandenen WK8-Startpfad einen vollständigen Kandidaten und veröffentlicht Weltzustand, laufenden
+Kampagnenvertrag, Prolog und erstes Kapitel erst nach Gesamtvalidierung. Der datengetriebene Prolog bleibt im
+Paket und ist nach Save/Load aus stabilen IDs rekonstruierbar. Identische Auswahl liefert bytegleiches JSON;
+Fehler lassen bestehende Ausgaben unverändert. Sessionformat 23, Editor-Build, 2/2 WK9- und 69/69
+Weltkarten-Tests sind grün. Keine Binärassets geändert. Nächster Schritt: WK9-M3 – Kapitel, Phasen und Übergänge.
+
 **Zusammenführung (2026-11-19):** Branch `zusammenfuehrung` = `korrekturen-ortschaft-wasser` + `weltkarte` (bis
 WK7-M8). Konflikte nur in `MilSimGame.Build.cs`, `MilSimTests.Build.cs` (Modullisten vereinigt), `ARCHITECTURE.md`,
 `PERFORMANCE.md` (beide Abschnitte behalten); doppelter Abschnitt `ProjectPackagingSettings` in `DefaultGame.ini`

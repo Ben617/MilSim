@@ -1,7 +1,7 @@
 {
   "formatVersion": 1,
   "packageId": "campaign-package:central-europe-pilot",
-  "packageRevision": "wk9-m1-campaign-contract-v1",
+  "packageRevision": "wk9-m2-atomic-start-prologue-v1",
   "mapPackageId": "package:central-europe-pilot",
   "mapPackageRevision": "wk2-m5-natural-earth-ca96624a-tol-0.015",
   "forcePackageId": "force-package:central-europe-pilot",
@@ -32,6 +32,18 @@
       "displayName": "Regionale Übungskampagne 2022",
       "description": "Fiktiver Kampagnenpilot für persistente Kapitel, Entscheidungen und Zustandsübernahme.",
       "initialScenarioId": "scenario:regional-exercise-2022",
+      "initialChapterId": "chapter:regional-exercise:prologue",
+      "prologue": {
+        "id": "prologue:regional-exercise-2022",
+        "title": "Der Übungsraum erwacht",
+        "summary": "Zwei fiktive Übungsseiten treten mit festgelegten Kräften, Versorgungswegen und politischen Rahmenbedingungen in denselben regionalen Lagezustand ein.",
+        "briefingLines": [
+          "Die Verwaltungsgrenzen bleiben unverändert; Kontrolle und Frontverlauf sind dynamische strategische Layer.",
+          "Beide Seiten beginnen aus demselben revisionsgebundenen WK8-Ausgangsszenario.",
+          "Aufklärung, Versorgung, Bereitschaft und eigene Entscheidungen bestimmen den weiteren Verlauf."
+        ],
+        "sourceId": "source:wk9-fictional-regional-campaign"
+      },
       "startsAt": "2022-01-01T06:00:00.000Z",
       "endsAt": "2022-01-31T06:00:00.000Z",
       "playableActorIds": [

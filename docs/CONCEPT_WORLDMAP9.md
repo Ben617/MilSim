@@ -151,3 +151,21 @@ Als nächster Umsetzungsschritt folgt **WK9-M1 – Kampagnenpaket und Sessionver
   Auswahlvertrag, Format-22-Save/Load und 21→22-Migration. Build, 1/1 WK9-Test und 68/68 Weltkarten-Tests sind
   grün.
 - Keine Binärassets wurden verändert. Als Nächstes folgt **WK9-M2 – Kampagnenstart und Prolog**.
+
+## 12. WK9-M2 – umgesetzt am 29.11.2026
+
+Kurzbeschreibung: Eine gültige Kampagnenauswahl erzeugt atomar denselben strategischen Ausgangszustand wie das
+gebundene WK8-Szenario, aktiviert den Kampagnenvertrag und liefert einen datengetriebenen, erklärbaren Prolog.
+
+- `StartCampaignSession` arbeitet als Copy-validate-commit-Transaktion. Session und Prolog werden erst ersetzt,
+  nachdem WK2–WK9-Bindungen, WK8-Spielstart und der vollständige Kandidatenzustand validiert wurden.
+- Das Paket definiert initiales Kapitel, Prolog-ID, Titel, Zusammenfassung und Briefingzeilen. Der Spielstand hält
+  nur stabile IDs, Startzeit und Kapitelrevision; Texte werden nach Save/Load aus der Paketrevision rekonstruiert.
+- Der Prolog erklärt Kampagne, Spielerakteur, Schwierigkeit, Ausgangsszenario und Zeitraum, ohne gegnerische
+  Detailwerte oder einen zweiten Weltzustand zu erzeugen.
+- Sessionformat 23 erweitert den Startbeleg. Eine konfigurierte Format-22-Kampagne bleibt bei der Migration
+  erhalten; Format 21 bleibt kampagnenlos.
+- Identische Auswahl und Seed erzeugen bytegleiches Session-JSON. Manipulierte Paketbindungen verändern weder
+  vorhandenen Spielstand noch Prologausgabe.
+- Editor-Build, 2/2 WK9-Tests und 69/69 Weltkarten-Tests sind grün. Keine Binärassets wurden verändert. Als
+  Nächstes folgt **WK9-M3 – Kapitel, Phasen und Übergänge**.

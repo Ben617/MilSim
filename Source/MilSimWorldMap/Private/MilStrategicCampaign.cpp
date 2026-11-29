@@ -5,6 +5,7 @@
 #include "MilStrategicLogistics.h"
 #include "MilStrategicOperations.h"
 #include "MilStrategicPolitics.h"
+#include "MilStrategicSimulation.h"
 #include "MilStrategicUnitValues.h"
 #include "Misc/FileHelper.h"
 
@@ -47,13 +48,22 @@ bool FMilCampaignPackage::Validate(const FMilWorldMapDocument& Map,
 		SourceIds.Add(Source.Id);
 	}
 	TSet<FName> CampaignIds;
+	TSet<FName> PrologueIds;
+	TSet<FName> InitialChapterIds;
 	for (const FMilCampaignDefinition& Campaign : Campaigns)
 	{
 		const FMilFreePlayScenarioDefinition* Scenario = FreePlay.FindScenario(Campaign.InitialScenarioId);
 		bool bValid = !Campaign.Id.IsNone() && !CampaignIds.Contains(Campaign.Id)
 			&& !Campaign.DisplayName.TrimStartAndEnd().IsEmpty()
 			&& !Campaign.Description.TrimStartAndEnd().IsEmpty() && Scenario
+			&& !Campaign.InitialChapterId.IsNone() && !InitialChapterIds.Contains(Campaign.InitialChapterId)
+			&& !Campaign.Prologue.Id.IsNone() && !PrologueIds.Contains(Campaign.Prologue.Id)
+			&& !Campaign.Prologue.Title.TrimStartAndEnd().IsEmpty()
+			&& !Campaign.Prologue.Summary.TrimStartAndEnd().IsEmpty()
+			&& !Campaign.Prologue.BriefingLines.IsEmpty()
+			&& SourceIds.Contains(Campaign.Prologue.SourceId)
 			&& Campaign.StartsAt.GetTicks() > 0 && Campaign.EndsAt > Campaign.StartsAt
+			&& Campaign.StartsAt == Scenario->StartsAt && Campaign.EndsAt == Scenario->EndsAt
 			&& !Campaign.PlayableActorIds.IsEmpty()
 			&& Campaign.PlayableActorIds.Contains(Campaign.DefaultPlayerActorId)
 			&& !Campaign.DifficultyIds.IsEmpty()
@@ -73,9 +83,13 @@ bool FMilCampaignPackage::Validate(const FMilWorldMapDocument& Map,
 				&& Scenario && Scenario->DifficultyIds.Contains(DifficultyId);
 			DifficultyIds.Add(DifficultyId);
 		}
+		for (const FString& BriefingLine : Campaign.Prologue.BriefingLines)
+			bValid &= !BriefingLine.TrimStartAndEnd().IsEmpty();
 		if (!bValid)
 			OutErrors.Add(FString::Printf(TEXT("Ungueltige Kampagnendefinition: %s"), *Campaign.Id.ToString()));
 		CampaignIds.Add(Campaign.Id);
+		PrologueIds.Add(Campaign.Prologue.Id);
+		InitialChapterIds.Add(Campaign.InitialChapterId);
 	}
 	if (Sources.IsEmpty() || Campaigns.IsEmpty())
 		OutErrors.Add(TEXT("Kampagnenpaket benoetigt Quellen und mindestens eine Kampagne"));
@@ -125,7 +139,8 @@ bool FMilCampaignSessionContract::ValidateBasic(TArray<FString>& OutErrors) cons
 		if (Lifecycle != EMilCampaignLifecycle::Inactive || !SessionId.IsNone()
 			|| !CampaignPackageId.IsNone() || !CampaignPackageRevision.IsEmpty() || !CampaignId.IsNone()
 			|| !PlayerActorId.IsNone() || !DifficultyId.IsNone() || RandomSeed != 0
-			|| StartsAt.GetTicks() > 0 || EndsAt.GetTicks() > 0 || !ActiveChapterId.IsNone()
+			|| StartsAt.GetTicks() > 0 || EndsAt.GetTicks() > 0 || !PrologueId.IsNone()
+			|| StartedAt.GetTicks() > 0 || !ActiveChapterId.IsNone()
 			|| ChapterRevision != 0)
 			OutErrors.Add(TEXT("Deaktivierter Kampagnenvertrag enthaelt aktive Daten"));
 		return OutErrors.IsEmpty();
@@ -135,8 +150,13 @@ bool FMilCampaignSessionContract::ValidateBasic(TArray<FString>& OutErrors) cons
 		|| DifficultyId.IsNone() || StartsAt.GetTicks() <= 0 || EndsAt <= StartsAt || ChapterRevision < 0)
 		OutErrors.Add(TEXT("Aktiver Kampagnenvertrag ist unvollstaendig"));
 	if (Lifecycle == EMilCampaignLifecycle::Configured
-		&& (!ActiveChapterId.IsNone() || ChapterRevision != 0))
+		&& (!PrologueId.IsNone() || StartedAt.GetTicks() > 0 || !ActiveChapterId.IsNone()
+			|| ChapterRevision != 0))
 		OutErrors.Add(TEXT("Konfigurierte Kampagne besitzt bereits Kapitelfortschritt"));
+	if ((Lifecycle == EMilCampaignLifecycle::Running || Lifecycle == EMilCampaignLifecycle::Completed)
+		&& (PrologueId.IsNone() || StartedAt != StartsAt || ActiveChapterId.IsNone()
+			|| ChapterRevision < 1))
+		OutErrors.Add(TEXT("Gestartete Kampagne besitzt keinen vollstaendigen Prolog- und Kapitelbeleg"));
 	return OutErrors.IsEmpty();
 }
 
@@ -172,5 +192,103 @@ bool MilSim::WorldMap::BuildCampaignSessionContract(const FMilCampaignPackage& P
 		return false;
 	}
 	OutContract = MoveTemp(Contract);
+	return true;
+}
+
+bool MilSim::WorldMap::BuildCampaignPrologueView(const FMilCampaignPackage& Package,
+	const FMilStrategicForcePackage& Forces, const FMilFreePlayScenarioPackage& FreePlay,
+	const FMilCampaignSessionContract& Contract, FMilCampaignPrologueView& OutPrologue,
+	FString* OutError)
+{
+	auto Fail = [OutError](const FString& Message)
+	{
+		if (OutError) *OutError = Message;
+		return false;
+	};
+	if (!Contract.bEnabled || Contract.Lifecycle != EMilCampaignLifecycle::Running
+		|| Contract.CampaignPackageId != Package.PackageId
+		|| Contract.CampaignPackageRevision != Package.PackageRevision)
+		return Fail(TEXT("Kampagnenvertrag ist nicht laufend oder passt nicht zum Paket"));
+	const FMilCampaignDefinition* Campaign = Package.FindCampaign(Contract.CampaignId);
+	const FMilStrategicActorDefinition* Actor = Forces.FindActor(Contract.PlayerActorId);
+	const FMilFreePlayDifficultyDefinition* Difficulty = FreePlay.FindDifficulty(Contract.DifficultyId);
+	const FMilFreePlayScenarioDefinition* Scenario = Campaign
+		? FreePlay.FindScenario(Campaign->InitialScenarioId) : nullptr;
+	if (!Campaign || !Actor || !Difficulty || !Scenario
+		|| Contract.PrologueId != Campaign->Prologue.Id
+		|| Contract.ActiveChapterId != Campaign->InitialChapterId)
+		return Fail(TEXT("Prologreferenzen koennen nicht aus den gebundenen Paketen aufgeloest werden"));
+
+	FMilCampaignPrologueView Prologue;
+	Prologue.CampaignId = Campaign->Id;
+	Prologue.PrologueId = Campaign->Prologue.Id;
+	Prologue.Title = Campaign->Prologue.Title;
+	Prologue.Summary = Campaign->Prologue.Summary;
+	Prologue.BriefingLines = Campaign->Prologue.BriefingLines;
+	Prologue.SelectionFacts = {
+		FString::Printf(TEXT("Kampagne: %s"), *Campaign->DisplayName),
+		FString::Printf(TEXT("Spielerakteur: %s"), *Actor->DisplayName),
+		FString::Printf(TEXT("Schwierigkeit: %s"), *Difficulty->DisplayName),
+		FString::Printf(TEXT("Ausgangsszenario: %s"), *Scenario->DisplayName),
+		FString::Printf(TEXT("Zeitraum: %s bis %s"),
+			*Campaign->StartsAt.ToIso8601(), *Campaign->EndsAt.ToIso8601())
+	};
+	OutPrologue = MoveTemp(Prologue);
+	return true;
+}
+
+bool MilSim::WorldMap::StartCampaignSession(const FMilWorldMapDocument& Map,
+	const FMilStrategicForcePackage& Forces, const FMilStrategicPoliticsPackage& Politics,
+	const FMilStrategicLogisticsPackage& Logistics, const FMilStrategicUnitValuesPackage& UnitValues,
+	const FMilStrategicOperationsPackage& Operations, const FMilFreePlayScenarioPackage& FreePlay,
+	const FMilCampaignPackage& Campaigns, const FMilCampaignNewGameSelection& Selection,
+	FMilWorldMapSession& OutSession, FMilCampaignPrologueView& OutPrologue, FString* OutError)
+{
+	auto Fail = [OutError](const FString& Message)
+	{
+		if (OutError) *OutError = Message;
+		return false;
+	};
+	TArray<FString> Errors;
+	if (!Campaigns.Validate(Map, Forces, Politics, Logistics, UnitValues, Operations, FreePlay, Errors))
+		return Fail(FString::Join(Errors, TEXT("; ")));
+	const FMilCampaignDefinition* Campaign = Campaigns.FindCampaign(Selection.CampaignId);
+	if (!Campaign) return Fail(TEXT("Ausgewaehlte Kampagne ist unbekannt"));
+	const FName DifficultyId = Selection.DifficultyId.IsNone()
+		? Campaign->DefaultDifficultyId : Selection.DifficultyId;
+	const FName SessionId(*FString::Printf(TEXT("campaign-session:%s:%s:%s:%d"),
+		*Campaign->Id.ToString(), *Selection.PlayerActorId.ToString(),
+		*DifficultyId.ToString(), Selection.RandomSeed));
+	FMilCampaignSessionContract Contract;
+	FString Error;
+	if (!BuildCampaignSessionContract(Campaigns, Campaign->Id, SessionId,
+		Selection.PlayerActorId, DifficultyId, Selection.RandomSeed, Contract, &Error))
+		return Fail(Error);
+
+	FMilFreePlayNewGameSelection FreePlaySelection;
+	FreePlaySelection.ScenarioId = Campaign->InitialScenarioId;
+	FreePlaySelection.PlayerActorId = Selection.PlayerActorId;
+	FreePlaySelection.DifficultyId = DifficultyId;
+	FreePlaySelection.RandomSeed = Selection.RandomSeed;
+	FMilWorldMapSession Candidate;
+	if (!StartFreePlaySession(Map, Forces, Politics, Logistics, UnitValues, Operations,
+		FreePlay, FreePlaySelection, Candidate, &Error))
+		return Fail(Error);
+
+	Contract.Lifecycle = EMilCampaignLifecycle::Running;
+	Contract.PrologueId = Campaign->Prologue.Id;
+	Contract.StartedAt = Campaign->StartsAt;
+	Contract.ActiveChapterId = Campaign->InitialChapterId;
+	Contract.ChapterRevision = 1;
+	Candidate.Campaign = Contract;
+	Errors.Reset();
+	if (!Candidate.Validate(Map, Forces, Politics, Logistics, UnitValues, Operations, Errors))
+		return Fail(FString::Join(Errors, TEXT("; ")));
+	FMilCampaignPrologueView Prologue;
+	if (!BuildCampaignPrologueView(Campaigns, Forces, FreePlay, Contract, Prologue, &Error))
+		return Fail(Error);
+
+	OutSession = MoveTemp(Candidate);
+	OutPrologue = MoveTemp(Prologue);
 	return true;
 }

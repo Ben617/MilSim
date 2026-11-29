@@ -582,6 +582,11 @@ Sessionformat 22 persistiert eine bewusste Kampagnenauswahl im Zustand `Configur
 erfundene Kampagne. Build, 1/1 WK9-Test und 68/68 Weltkarten-Tests sind grün. Als Nächstes folgt WK9-M2
 „Kampagnenstart und Prolog“.
 
+**Umsetzung 2026-11-29:** WK9-M2 „Kampagnenstart und Prolog“ ist abgeschlossen. Der Start verwendet den
+validierten WK8-Ausgangszustand, aktiviert Prolog und erstes Kapitel atomar und rekonstruiert erklärende Texte aus
+dem revisionsgebundenen Paket. Format 23 bewahrt konfigurierte Format-22-Auswahlen. Build, 2/2 WK9-Tests und
+69/69 Weltkarten-Tests sind grün. Als Nächstes folgt WK9-M3 „Kapitel, Phasen und Übergänge“.
+
 Die vollständige Vorgabe samt Einordnung des heutigen Standes steht in `docs/VISION_LONGTERM.md`. Die dortigen
 Grundsätze (dauerhafte IDs über alle Ebenen, ein Zustand in mehreren Auflösungen, datengetrieben ohne Sonderwerte im
 Kerncode, See/Luft außerhalb des Gefechtsraums aggregiert, gekennzeichnete Platzhalter) gelten **ab sofort** für

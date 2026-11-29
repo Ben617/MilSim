@@ -306,3 +306,12 @@ späteren serverautoritativen Multiplayer ermöglichen und welche Systeme dafür
   autoritativen Zustand auf `Running` setzen.
 - Format-21-Spielstände erhalten bei Migration keine Kampagne; Lobby- oder Clientdaten dürfen fehlende Auswahl
   und Fortschritt nicht ergänzen.
+
+## WK9-M2 Autoritativer Kampagnenstart (2026-11-29)
+
+- Im späteren Netzspiel führt ausschließlich der Server die Starttransaktion aus. Clients senden nur Kampagne,
+  Akteur und Schwierigkeit als Anfrage; Paketrevision, Seedfreigabe und Startbeleg sind autoritativ.
+- Der laufende Zustand wird erst nach vollständiger Paket- und Sessionvalidierung veröffentlicht. Dadurch kann
+  kein Client einen teilweise initialisierten Prolog- oder Kapitelzustand beobachten.
+- Prologtexte sind Paketdaten. Der replizierbare Vertrag enthält nur stabile Referenzen und verhindert, dass
+  lokalisierte Clienttexte Teil des autoritativen Simulationszustands werden.

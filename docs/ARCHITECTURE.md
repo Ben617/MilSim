@@ -1923,6 +1923,16 @@ Teile und unbekannter Schlüssel liefern `false`, damit der einfache Platzhalter
 - Sessionformat 22 setzt bei Migration aus Format 21 ausschließlich den deaktivierten Standardvertrag. Dadurch
   wird eine bestehende WK8-Sandbox nicht nachträglich zu einer Kampagne erklärt.
 
+## WK9-M2 – Atomarer Kampagnenstart und Prolog (2026-11-29)
+
+- `StartCampaignSession` validiert `FMilCampaignPackage`, baut lokal über `StartFreePlaySession` den gebundenen
+  WK8-Zustand und ergänzt erst danach den laufenden Kampagnenvertrag.
+- Session und `FMilCampaignPrologueView` sind gemeinsame Transaktionsausgaben. Kein Fehlerpfad schreibt teilweise
+  in vorhandene Ausgaben.
+- Der Save speichert nur Prolog-ID, Startzeit, initiale Kapitel-ID und Revision. Titel, Briefing und Auswahlfakten
+  werden deterministisch aus Paket, Akteur, Schwierigkeit und Szenario abgeleitet.
+- Format 23 ist additiv zu M1: Format 22 darf eine konfigurierte Auswahl bewahren, aber keinen Start erfinden.
+
 ## GS-M6 – Atomarer End-to-End-Rücklauf (2026-11-26)
 
 - `MilSimWorldMap` bleibt unabhängig von `MilSimGame`. `SMilWorldMenu` im Spielmodul reicht Start- und

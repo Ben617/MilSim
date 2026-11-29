@@ -658,3 +658,13 @@ Grund und Hinweise für spätere Merges mit Claude oder anderen Branches.
 - **Merge-Hinweis:** `MilStrategicCampaign`, `MilStrategicSimulation`, das WK9-JSON und den WK9-Test gemeinsam
   übernehmen. Format 21 muss kampagnenlos migrieren; `Configured` darf beim Merge nicht automatisch einen
   Weltzustand starten. Keine Dateien aus `Saved`, keine `.uasset`- und keine `.umap`-Datei auswählen.
+
+## 2026-11-29 – WK9-M2, Branch `weltkarte`
+
+- **Binärdateien verändert:** keine.
+- **Warum:** Atomarer Kampagnenstart, Prologdefinition und -sicht, Sessionformat 23, Tests und Dokumentation sind
+  ausschließlich Änderungen an C++-, JSON- und Markdown-Dateien.
+- **Merge-Hinweis:** `MilStrategicCampaign`, `MilStrategicSimulation.h`, WK9-JSON und Kampagnentest gemeinsam
+  übernehmen. Paketrevision `wk9-m2-atomic-start-prologue-v1` ist bindend. Format 22 bewahrt nur konfigurierte
+  Auswahl; Texte gehören nicht in den Save. Keine Dateien aus `Saved`, keine `.uasset`- und keine `.umap`-Datei
+  auswählen.

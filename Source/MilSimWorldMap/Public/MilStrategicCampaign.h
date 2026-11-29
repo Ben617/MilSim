@@ -11,6 +11,7 @@ struct FMilStrategicLogisticsPackage;
 struct FMilStrategicUnitValuesPackage;
 struct FMilStrategicOperationsPackage;
 struct FMilFreePlayScenarioPackage;
+struct FMilWorldMapSession;
 
 UENUM(BlueprintType)
 enum class EMilCampaignLifecycle : uint8
@@ -22,6 +23,18 @@ enum class EMilCampaignLifecycle : uint8
 };
 
 USTRUCT(BlueprintType)
+struct MILSIMWORLDMAP_API FMilCampaignPrologueDefinition
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") FName Id;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") FString Title;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") FString Summary;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") TArray<FString> BriefingLines;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") FName SourceId;
+};
+
+USTRUCT(BlueprintType)
 struct MILSIMWORLDMAP_API FMilCampaignDefinition
 {
 	GENERATED_BODY()
@@ -30,6 +43,8 @@ struct MILSIMWORLDMAP_API FMilCampaignDefinition
 	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") FString DisplayName;
 	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") FString Description;
 	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") FName InitialScenarioId;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") FName InitialChapterId;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") FMilCampaignPrologueDefinition Prologue;
 	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") FDateTime StartsAt;
 	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") FDateTime EndsAt;
 	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") TArray<FName> PlayableActorIds;
@@ -95,10 +110,36 @@ struct MILSIMWORLDMAP_API FMilCampaignSessionContract
 	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") int32 RandomSeed = 0;
 	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FDateTime StartsAt;
 	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FDateTime EndsAt;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FName PrologueId;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FDateTime StartedAt;
 	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FName ActiveChapterId;
 	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") int32 ChapterRevision = 0;
 
 	bool ValidateBasic(TArray<FString>& OutErrors) const;
+};
+
+USTRUCT(BlueprintType)
+struct MILSIMWORLDMAP_API FMilCampaignNewGameSelection
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") FName CampaignId;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") FName PlayerActorId;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") FName DifficultyId;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") int32 RandomSeed = 8128;
+};
+
+USTRUCT(BlueprintType)
+struct MILSIMWORLDMAP_API FMilCampaignPrologueView
+{
+	GENERATED_BODY()
+
+	UPROPERTY(VisibleAnywhere, Category = "MilSim|WorldMap") FName CampaignId;
+	UPROPERTY(VisibleAnywhere, Category = "MilSim|WorldMap") FName PrologueId;
+	UPROPERTY(VisibleAnywhere, Category = "MilSim|WorldMap") FString Title;
+	UPROPERTY(VisibleAnywhere, Category = "MilSim|WorldMap") FString Summary;
+	UPROPERTY(VisibleAnywhere, Category = "MilSim|WorldMap") TArray<FString> BriefingLines;
+	UPROPERTY(VisibleAnywhere, Category = "MilSim|WorldMap") TArray<FString> SelectionFacts;
 };
 
 namespace MilSim::WorldMap
@@ -106,4 +147,15 @@ namespace MilSim::WorldMap
 	MILSIMWORLDMAP_API bool BuildCampaignSessionContract(const FMilCampaignPackage& Package,
 		FName CampaignId, FName SessionId, FName PlayerActorId, FName DifficultyId, int32 RandomSeed,
 		FMilCampaignSessionContract& OutContract, FString* OutError = nullptr);
+	MILSIMWORLDMAP_API bool BuildCampaignPrologueView(const FMilCampaignPackage& Package,
+		const FMilStrategicForcePackage& Forces, const FMilFreePlayScenarioPackage& FreePlay,
+		const FMilCampaignSessionContract& Contract, FMilCampaignPrologueView& OutPrologue,
+		FString* OutError = nullptr);
+	MILSIMWORLDMAP_API bool StartCampaignSession(const FMilWorldMapDocument& Map,
+		const FMilStrategicForcePackage& Forces, const FMilStrategicPoliticsPackage& Politics,
+		const FMilStrategicLogisticsPackage& Logistics, const FMilStrategicUnitValuesPackage& UnitValues,
+		const FMilStrategicOperationsPackage& Operations, const FMilFreePlayScenarioPackage& FreePlay,
+		const FMilCampaignPackage& Campaigns, const FMilCampaignNewGameSelection& Selection,
+		FMilWorldMapSession& OutSession, FMilCampaignPrologueView& OutPrologue,
+		FString* OutError = nullptr);
 }
