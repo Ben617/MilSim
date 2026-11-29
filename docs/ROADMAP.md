@@ -570,6 +570,12 @@ anschließende Periodenbuchung begrenzt den Zustand auf 4,187 MiB und den Lauf a
 Regression deckt aggregierte, Taktik-KI- und Spieler-Gefechte ab; 67/67 Weltkartentests sind grün. **WK8 ist
 abgeschlossen.**
 
+**Konzept 2026-11-29:** Nach dem abgeschlossenen WK8 beginnt die Kampagnenphase mit **WK9 – Kampagnenvertrag
+und persistenter Kampagnenlauf**. `docs/CONCEPT_WORLDMAP9.md` legt WK9-M1 bis WK9-M8 fest: versioniertes
+Kampagnenpaket, atomarer Start, Kapitelübergänge, verlustfreie Zustandsübernahme, Entscheidungen und
+Verzweigungen, Kampagnenwertung, Oberfläche und fiktiver End-to-End-Pilot. Reale Konfliktpakete bleiben bis zu
+einer gesonderten Quellen- und Neutralitätsprüfung zurückgestellt. Als Nächstes folgt WK9-M1.
+
 Die vollständige Vorgabe samt Einordnung des heutigen Standes steht in `docs/VISION_LONGTERM.md`. Die dortigen
 Grundsätze (dauerhafte IDs über alle Ebenen, ein Zustand in mehreren Auflösungen, datengetrieben ohne Sonderwerte im
 Kerncode, See/Luft außerhalb des Gefechtsraums aggregiert, gekennzeichnete Platzhalter) gelten **ab sofort** für

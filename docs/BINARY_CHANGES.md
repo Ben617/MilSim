@@ -640,3 +640,12 @@ Grund und Hinweise für spätere Merges mit Claude oder anderen Branches.
   unreservierte Verbrauchsbuchungen desselben strategischen Schritts dürfen verdichtet werden; Reservierungen,
   Transfers, Verluste und Produktion bleiben einzeln. Keine Dateien aus `Saved`, keine `.uasset`- und keine
   `.umap`-Datei auswählen.
+
+## 2026-11-29 – WK9-Konzept, Branch `weltkarte`
+
+- **Binärdateien verändert:** keine.
+- **Warum:** Der Kampagnenvertrag und die acht geplanten Meilensteine wurden ausschließlich als Markdown-Konzept
+  festgelegt.
+- **Merge-Hinweis:** `CONCEPT_WORLDMAP9.md`, `ROADMAP.md` und `STATUS.md` gemeinsam übernehmen. Das Konzept setzt
+  auf der vollständigen WK8-Session auf und darf nicht als paralleler Kampagnenzustand umgesetzt werden. Keine
+  Dateien aus `Saved`, keine `.uasset`- und keine `.umap`-Datei auswählen.

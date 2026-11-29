@@ -549,6 +549,13 @@ Produktion bleiben einzeln. Ergebnis: 1.744,18 ms, 4,187 MiB Endstand, 3,193 MiB
 Buchungen. Die vollständige Regression einschließlich aggregierter, Taktik-KI- und Spieler-Gefechtswege besteht
 mit 67/67 Tests ohne Warnung. Keine Binärassets geändert. WK8 / Version 0.5.7 ist abgeschlossen.
 
+**WK9-Konzept erstellt 2026-11-29 – Kampagnenvertrag und persistenter Kampagnenlauf:**
+`docs/CONCEPT_WORLDMAP9.md` definiert acht Meilensteine vom Kampagnenpaket über Kapitel, verlustfreie
+Zustandsübernahme, Verzweigungen und Wertung bis zum fiktiven regionalen End-to-End-Piloten. Eine Kampagne führt
+dieselbe WK8-Weltkartensession fort und dupliziert weder Kräfte noch Ressourcen. Der erste Pilot bleibt fiktiv;
+reale Konflikte benötigen später eine gesonderte Quellen-, Datenqualitäts- und Neutralitätsprüfung. Keine
+Binärassets geändert. Nächster Schritt: WK9-M1 – Kampagnenpaket und Sessionvertrag.
+
 **Zusammenführung (2026-11-19):** Branch `zusammenfuehrung` = `korrekturen-ortschaft-wasser` + `weltkarte` (bis
 WK7-M8). Konflikte nur in `MilSimGame.Build.cs`, `MilSimTests.Build.cs` (Modullisten vereinigt), `ARCHITECTURE.md`,
 `PERFORMANCE.md` (beide Abschnitte behalten); doppelter Abschnitt `ProjectPackagingSettings` in `DefaultGame.ini`
