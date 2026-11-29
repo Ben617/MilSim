@@ -654,15 +654,7 @@ void UMilVehicleMovementSubsystem::AlignCrossings(const FVector& From, TArray<FV
 		{
 			return nullptr;
 		}
-		for (const FMilStructureState& S : Engineering->GetStructures())
-		{
-			if (!S.bDestroyed && S.Definition && S.Definition->BridgeLoadTons > 0.f && !S.Definition->bFord && S.BuildProgress >= 1.f
-				&& MilSim::Structure::Contains(S.Location, S.Yaw, S.Definition->HalfExtent, P, CrossingCatchCm))
-			{
-				return &S;
-			}
-		}
-		return nullptr;
+		return Engineering->FindBridgeNear(P, CrossingCatchCm);	// KG-M1: ueber das Bauwerksraster
 	};
 	// Gerade ohne Wasser (ausser auf einer Bruecke)? So prueft auch der Blick voraus beim Fahren.
 	auto Dry = [SurfaceLookup, Engineering](const FVector& A, const FVector& B)

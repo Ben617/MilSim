@@ -94,6 +94,9 @@ private:
 	void RebuildBuiltTiles();
 	bool IsOnRoad(const FVector2D& At) const;
 	TArray<TWeakObjectPtr<class AMilRoadActor>> Roads;
+	// KG-M1: Strassen je Zelle des Teilstueck-Rasters (AMilRoadActor::SegmentCellSize). Vorher fragte jede Pflanze
+	// jede Strasse - auf 8 x 8 km 70 s, auf 12 x 12 km gut 6 Minuten im Aufbau.
+	TMap<FIntPoint, TArray<int32>> RoadCells;
 
 	const UMilWorldDescription* Description = nullptr;
 	uint32 Seed = 0;

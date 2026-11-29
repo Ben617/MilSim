@@ -76,6 +76,8 @@ public:
 	// Strassen (H2-M1): Linienzuege mit Untergrund Strasse
 	void RegisterRoad(AMilRoadActor* Road);
 	void UnregisterRoad(AMilRoadActor* Road);
+	// KG-M1: eine angemeldete Strasse hat sich neu aufgebaut - Raster beim naechsten Aufruf neu
+	void MarkLookupDirty() { bLookupGridsDirty = true; }
 	int32 NumRoads() const { return Roads.Num(); }
 	// ZG-M8: Kreuzungen aller angemeldeten Strassen ausformen (nur Bild); laeuft einen Schritt nach einer Anmeldung
 	void ShapeRoadJunctions();
@@ -92,5 +94,17 @@ private:
 	UPROPERTY(Transient) TArray<TWeakObjectPtr<AMilRoadActor>> Roads;
 	TMap<FIntPoint, FGameplayTag> CellCache;
 	bool bCollectedVolumes = false;
+
+	// KG-M1 (Messung 12 x 12 km: GetSurfaceAt pruefte je Aufruf alle Strassen und alle Volumen): Raster der Strassen
+	// (Zellen des Teilstueck-Rasters von AMilRoadActor) und der Volumen (Weltquader, Zelle VolumeCellCm; sehr grosse
+	// Volumen in LargeVolumes, immer geprueft). Indizes in Roads bzw. Volumes; nach jeder An-/Abmeldung neu aufgebaut.
+	// Annahme wie beim Strassenraster: Volumen und Strassen bewegen sich nach dem Aufbau nicht.
+	void RebuildLookupGrids();
+	static constexpr float VolumeCellCm = 10000.f;
+	static constexpr int32 MaxVolumeCells = 4096;
+	TMap<FIntPoint, TArray<int32>> RoadGrid;
+	TMap<FIntPoint, TArray<int32>> VolumeGrid;
+	TArray<int32> LargeVolumes;
+	bool bLookupGridsDirty = true;
 	bool bJunctionsPending = false;
 };

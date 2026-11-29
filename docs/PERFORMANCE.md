@@ -43,6 +43,64 @@ Ryzen 5 3600 / 32 GB / RX 9060 XT. Simulation im Lastfall Fight mit 5 000 Soldat
 
 **Testnamen:** `MilSimPerf.Stress.<Fall>_<N>` mit N = 500/1000/2500/**5000** (tatsächlich 5 040 Soldaten) – nicht `_5040`; ein falscher Filter misst nichts, `Scripts/run_perf.sh` zeigt dann die letzten alten Zeilen aus `summary.csv`.
 
+## KG-M1 Kartengröße gemessen (2026-11-29)
+
+Test `MilSimPerf.MapSize.<X>x<Y>[_<Orte je km²>]` (neu, `MilMapSizePerfTests.cpp`): erzeugte Welt mit Startwert 1, je
+Seite eine Kompanie (DEU PzGrenKp gegen RUS MotSchtzKp), Aufbau über `BuildScenario`, danach 200 Schritte. Zeile je
+Lauf in `Saved/Benchmarks/mapsize.csv`; mit `-dpcvars=MilSim.Perf.Sample=2` Stichproben von Aufbau und Schritten
+(`Samples_MapSize_*.md`, `Samples_MapSizeSteps_*.md`; `FMilStackSampler::BuildReport` hat dafür einen Stapelfilter
+bekommen, leer = alle Stichproben). Im Log: Komponenten nach Actor/Klasse und Bauwerke im Spielstand nach Art.
+
+**Befunde und Abhilfen** (alle mit unverändertem Ergebnis: Fight 11 984 / 2 313, Mech 26 224 / 1 163 bitgleich;
+gleiche Karte bei gleichem Startwert – Orte, Gebäude, Straßen, Brücken, Waldzellen gleich; `MilSimPerf.World.Mech_5000`
+35 537 / 763 bitgleich, 7,87 / 12,26 ms statt 8,65 / 13,37 ms; alle 550 Tests grün):
+
+1. **Aufbau 12 × 12 km 413 s**, davon 387 s „Straßen“: `UMilVegetationComponent::IsOnRoad` prüfte jede Pflanze gegen
+   alle Straßen. Jetzt Raster der Straßenzellen (`AMilRoadActor::GetSegmentCellKeys`): 32,6 s.
+2. **Schritt wächst mit der Fläche** (12 × 12 km 105 ms, 20 × 40 km 4,7 s bei zwei Kompanien). Ursachen in dieser
+   Reihenfolge, jede eine Schleife über *alle* Objekte der Karte:
+   - `UMilEngineeringSubsystem::FindCrossingAt` (84 %), aufgerufen je Wegpunkt aus `AlignCrossings`, dazu
+     `VehicleSpeedFactorAt`, die Brückensuche in `AlignCrossings` und `UpdateCrushing`: jetzt über das vorhandene
+     Bauwerksraster (`FindFirstStructureNear` liefert wie die Schleife den kleinsten Index; `GatherStructuresNear`
+     liefert die Kandidaten aufsteigend).
+   - `UMilSurfaceSubsystem::GetSurfaceAt`: alle Straßen und alle Untergrundvolumen je Aufruf; jetzt zwei Raster
+     (Volumen in der Reihenfolge der Liste geprüft, bei gleicher Priorität gewinnt wie bisher das erste).
+   - `UMilWorldDescription::CoarseCostUncached` (94 % bei 20 × 40 km): alle Straßenpunkte und alle Bauwerke je
+     Zelle der Grobplanung; jetzt Raster, aufgebaut mit dem Zwischenspeicher (`EnsureCoarseCache`).
+3. **Generierung bei 2 Orten je km² 874 s**: `CanBuild` (je Bauplatz alle bisherigen Bauwerke), `InsideAnyBuilding`
+   (je Straßenpunkt alle Bauwerke) und in der Landnutzung `IsBuilt`/`IsOnRoad`. Jetzt Raster, für die wachsende
+   Bauwerksliste mit Nachtragen (`FStructureCells`): 14,3 s.
+
+**Messung nach den Abhilfen** (Aufbau = Generator + Weltbauer; Speicher = Zuwachs des belegten Arbeitsspeichers,
+streut stark zwischen Läufen):
+
+| Karte | Orte je km² | Orte / Gebäude | Aufbau | davon Generator | Speicher | Actors | Komponenten | Spielstand | Schritt |
+|---|---|---|---|---|---|---|---|---|---|
+| 8 × 8 km | 0,4 | – | 14 s* | – | ~0,4–1,5 GB | 1 179 | 22 605 | 44 MB | 0,9 ms |
+| 12 × 12 km | 0,4 | 58 / 1 258 | 25 s | 7,6 s | ~0,8–2,7 GB | 2 154 | 46 778 | 103 MB | 1,6 ms |
+| 20 × 20 km | 0,4 | 160 / 3 250 | 106 s* | – | – | 5 083 | 123 322 | 286 MB | 5,0 ms |
+| 20 × 40 km | 0,15 | 120 / 2 459 | 83 s | 10,8 s | ~11 GB | 4 977 | 119 093 | 247 MB | 5,4 ms |
+| 20 × 40 km | 0,4 | 320 / 6 358 | 314 s* | – | ~7,6 GB | 9 598 | 241 602 | 565 MB | 10,7 ms |
+| 20 × 40 km | 2 | 503 / 19 756 | 148 s | 14,3 s | ~9,7 GB | 24 451 | 534 932 | 727 MB | 13,6 ms |
+
+\* gemessen vor der Generator-Abhilfe (20 × 40 km: Generator damals 212 s, nach ihr ≈ 115 s Aufbau zu erwarten;
+20 × 20 km: Generator damals 58 s).
+
+**Was übrig bleibt (für KG-M2 … M4):**
+
+- **Weltbauer** bei 20 × 40 km mit 2 Orten je km²: Gelände 43 s, Straßen 55 s, Bauwerke 34 s – zusammen über dem
+  Ziel von 2 Minuten. Bei 0,15 Orten je km² (Vorgabe für große Karten) 83 s im Ziel.
+- **Komponenten**: je 10-m-Straßenabschnitt ein Navmesh-Quader und eine Platzhalterfläche
+  (`MilRoadActor/BoxComponent` + `StaticMeshComponent`: 63 378 Paare bei 20 × 40 km, 114 424 bei 2 Orten je km²),
+  dazu die Teile der Bauwerks-Actors (59 094 bzw. 179 505 instanzierte Meshes). Das ist der Großteil von Speicher
+  und Aufbauzeit der Bauwerke → **KG-M3 und KG-M4 sind nötig**.
+- **Spielstand**: zu 98 % die Bauwerksliste, und die besteht fast nur aus **Hecken** (`DA_Terrain_Hedge`: 29 283
+  von 29 939 bei 8 × 8 km, 163 694 von 166 334 bei 20 × 40 km mit 0,15). Ein Eintrag kostet rund 1,5 KB, weil das
+  Archiv die Feldnamen je Element schreibt. Die Weltbeschreibung selbst ist gepackt nur 0,6–8,8 MB.
+  Abhilfe (Entscheidung offen, ändert das Spielstandformat): Bauwerksliste packen wie Einheiten (SL-M5) und/oder
+  unveränderte erzeugte Bauwerke nicht speichern (sie stehen in der Weltbeschreibung).
+- **Bild/s mit Grafik** noch nicht gemessen (`scripts/run_gfx.sh`; sinnvoll nach KG-M3/M4).
+
 ## ZG-M9 Trümmer im Spielstand und Straßenausstattung (2026-11-27)
 
 - `MilSimPerf.World.Mech_5000`: 8,65 / 13,37 ms (vorher 8,34 / 12,84), Schüsse/Treffer 35 537 / 763 bitgleich.

@@ -97,7 +97,7 @@ namespace
 	}
 }
 
-FString FMilStackSampler::BuildReport(const FString& Title, double MeanStepMs, int32 TopN) const
+FString FMilStackSampler::BuildReport(const FString& Title, double MeanStepMs, int32 TopN, const FString& StackFilter) const
 {
 	FPlatformStackWalk::InitStackWalking();
 	// Adressen einmal uebersetzen
@@ -126,10 +126,10 @@ FString FMilStackSampler::BuildReport(const FString& Title, double MeanStepMs, i
 	{
 		const TConstArrayView<uint64> Stack(Frames.GetData() + Offset, Depth);
 		Offset += Depth;
-		bool bStep = false;
+		bool bStep = StackFilter.IsEmpty();
 		for (const uint64 Pc : Stack)
 		{
-			if (Names[Pc].StartsWith(TEXT("UMilSimulationSubsystem::")))
+			if (bStep || Names[Pc].StartsWith(StackFilter))
 			{
 				bStep = true;
 				break;

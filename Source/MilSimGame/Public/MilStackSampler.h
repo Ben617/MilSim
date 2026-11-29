@@ -32,7 +32,8 @@ public:
 	int32 NumSamples() const { return Depths.Num(); }
 
 	// Bericht als Markdown (Tabellen mit TopN Zeilen). Uebersetzt die Adressen (beim ersten Mal langsam: Symbole).
-	FString BuildReport(const FString& Title, double MeanStepMs, int32 TopN = 50) const;
+	// StackFilter: nur Stichproben mit einem Rahmen, der so beginnt (leer = alle, z. B. fuer den Kartenaufbau)
+	FString BuildReport(const FString& Title, double MeanStepMs, int32 TopN = 50, const FString& StackFilter = TEXT("UMilSimulationSubsystem::")) const;
 
 	// FRunnable
 	virtual uint32 Run() override;

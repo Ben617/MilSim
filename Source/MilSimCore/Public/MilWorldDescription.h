@@ -348,6 +348,12 @@ public:
 	mutable int32 CoarseCacheStructures = -1;
 	mutable int32 CoarseCacheRoads = -1;
 	mutable TArray<int32> CrossingIndices;	// Bruecken und Furten (wenige)
+	// KG-M1 (Messung 20 x 40 km: CoarseCostUncached 94 % des Schritts, je Zelle alle Strassenpunkte und alle Bauwerke):
+	// Raster der Strassenteilstuecke (Strasse, Teilstueck) und der Bauwerke (Index) mit Zelle CoarseGridCm; mit dem
+	// Zwischenspeicher neu aufgebaut. Das Ergebnis haengt nicht von der Reihenfolge ab (ja/nein bzw. Anzahl).
+	static constexpr float CoarseGridCm = 25000.f;
+	mutable TMap<FIntPoint, TArray<FIntPoint>> CoarseRoadGrid;
+	mutable TMap<FIntPoint, TArray<int32>> CoarseStructureGrid;
 	void EnsureCoarseCache() const;
 	void InvalidateCoarseCache() const { CoarseCostCache.Reset(); CoarseCacheStructures = -1; CoarseCacheRoads = -1; }
 	// Gibt es ueberhaupt einen Weg? (Pruefwerkzeug W-M4)

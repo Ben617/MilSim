@@ -624,6 +624,61 @@ namespace
 		}
 		return Score;
 	}
+
+	// KG-M1 (Messung 20 x 40 km mit 2 Orten je km2: Generierung 874 s, davon ueber zwei Drittel in Schleifen ueber
+	// alle bisher gesetzten Bauwerke je Bauplatz bzw. Strassenpunkt): Raster der Bauwerke der Beschreibung, das bei
+	// jeder Abfrage die seither angehaengten nachtraegt. Bauwerke werden waehrend der Generierung nur angehaengt,
+	// nie entfernt oder verschoben. Eingetragen ueber den Umkreis des Grundrisses; AnyNear liefert ja/nein und haengt
+	// deshalb nicht von der Reihenfolge ab - gleiches Ergebnis wie die Schleife ueber alle.
+	struct FStructureCells
+	{
+		static constexpr float CellCm = 5000.f;
+		const TArray<FMilWorldStructure>& List;
+		int32 Indexed = 0;
+		TMap<FIntPoint, TArray<int32>> Cells;
+		explicit FStructureCells(const TArray<FMilWorldStructure>& InList) : List(InList) {}
+
+		void Sync()
+		{
+			for (; Indexed < List.Num(); ++Indexed)
+			{
+				const FMilWorldStructure& Entry = List[Indexed];
+				const UMilStructureDefinition* Definition = Entry.Definition.LoadSynchronous();
+				const double Reach = Definition ? Definition->HalfExtent.Size() : 0.0;
+				for (int32 X = FMath::FloorToInt((Entry.Location.X - Reach) / CellCm); X <= FMath::FloorToInt((Entry.Location.X + Reach) / CellCm); ++X)
+				{
+					for (int32 Y = FMath::FloorToInt((Entry.Location.Y - Reach) / CellCm); Y <= FMath::FloorToInt((Entry.Location.Y + Reach) / CellCm); ++Y)
+					{
+						Cells.FindOrAdd(FIntPoint(X, Y)).Add(Indexed);
+					}
+				}
+			}
+		}
+
+		// Gibt es ein Bauwerk, dessen Umkreis den Kreis Radius um At beruehrt und fuer das Test(Eintrag) gilt?
+		template <typename FTest>
+		bool AnyNear(const FVector2D& At, double Radius, FTest&& Test)
+		{
+			Sync();
+			for (int32 X = FMath::FloorToInt((At.X - Radius) / CellCm); X <= FMath::FloorToInt((At.X + Radius) / CellCm); ++X)
+			{
+				for (int32 Y = FMath::FloorToInt((At.Y - Radius) / CellCm); Y <= FMath::FloorToInt((At.Y + Radius) / CellCm); ++Y)
+				{
+					if (const TArray<int32>* InCell = Cells.Find(FIntPoint(X, Y)))
+					{
+						for (const int32 i : *InCell)
+						{
+							if (Test(List[i]))
+							{
+								return true;
+							}
+						}
+					}
+				}
+			}
+			return false;
+		}
+	};
 }
 
 FMilWorldGenReport UMilWorldGenerator::GenerateSettlementsAndRoads(UMilWorldDescription* World, const FMilWorldGenParams& Params)
@@ -636,6 +691,7 @@ FMilWorldGenReport UMilWorldGenerator::GenerateSettlementsAndRoads(UMilWorldDesc
 	const double Start = FPlatformTime::Seconds();
 	static const FGameplayTag Water = FGameplayTag::RequestGameplayTag(TEXT("MilSim.Surface.Water"), false);
 	static const FGameplayTag Forest = FGameplayTag::RequestGameplayTag(TEXT("MilSim.Surface.Forest"), false);
+	FStructureCells StructureCells(World->Structures);
 	const FVector2D Size = World->HeightField.SizeCm();
 	const float AreaSqKm = static_cast<float>(Size.X * Size.Y) / 1e10f;
 
@@ -743,7 +799,7 @@ FMilWorldGenReport UMilWorldGenerator::GenerateSettlementsAndRoads(UMilWorldDesc
 			TownParams.MainYaw = FMath::RadiansToDegrees(FMath::Atan2(Toward.Y, Toward.X));
 			TownParams.Size = SiteSizes[k];
 			TownParams.Seed = static_cast<uint32>(Params.Seed * 31 + k * 7919 + 17);
-			auto CanBuild = [World, &Params](const FVector2D& At, const FVector2D& Half, float Yaw)
+			auto CanBuild = [World, &Params, &StructureCells](const FVector2D& At, const FVector2D& Half, float Yaw)
 			{
 				const FRotator Rotation(0.f, Yaw, 0.f);
 				for (const FVector& Corner : { FVector::ZeroVector, FVector(Half.X, Half.Y, 0.f), FVector(Half.X, -Half.Y, 0.f),
@@ -757,16 +813,12 @@ FMilWorldGenReport UMilWorldGenerator::GenerateSettlementsAndRoads(UMilWorldDesc
 					}
 				}
 				// Bauwerke anderer Orte und Gelaendeobjekte (Furten, Bruecken)
-				for (const FMilWorldStructure& Entry : World->Structures)
+				return !StructureCells.AnyNear(At, Half.Size() + 300.f, [&](const FMilWorldStructure& Entry)
 				{
 					const UMilStructureDefinition* Other = Entry.Definition.Get();
-					if (Other && FVector2D::DistSquared(Entry.Location, At) < FMath::Square(Half.Size() + Other->HalfExtent.Size() + 300.f)
-						&& MilSim::Town::BoxesOverlap(At, Half, Yaw, Entry.Location, Other->HalfExtent, Entry.Yaw, 300.f))
-					{
-						return false;
-					}
-				}
-				return true;
+					return Other && FVector2D::DistSquared(Entry.Location, At) < FMath::Square(Half.Size() + Other->HalfExtent.Size() + 300.f)
+						&& MilSim::Town::BoxesOverlap(At, Half, Yaw, Entry.Location, Other->HalfExtent, Entry.Yaw, 300.f);
+				});
 			};
 			MilSim::Town::FPlan Plan;
 			MilSim::Town::Plan(TownParams, TownKinds, CanBuild, Plan);
@@ -1126,22 +1178,16 @@ FMilWorldGenReport UMilWorldGenerator::GenerateSettlementsAndRoads(UMilWorldDesc
 	//    Ergebnis der Wegsuche. Er wird gezaehlt und gemeldet, aber hier nicht verbogen - geaendert gehoert
 	//    der Baustein (wie beim Reihenhaus-Versatz, der so gefunden wurde).
 	{
-		auto InsideAnyBuilding = [World](const FVector2D& At)
+		auto InsideAnyBuilding = [&StructureCells](const FVector2D& At)
 		{
-			for (const FMilWorldStructure& Entry : World->Structures)
+			// Rand 200 cm in jede Richtung: der Ort liegt hoechstens 200 x Wurzel 2 vom Umkreis des Grundrisses
+			return StructureCells.AnyNear(At, 200.f * UE_SQRT_2, [&At](const FMilWorldStructure& Entry)
 			{
 				const UMilStructureDefinition* Definition = Entry.Definition.Get();
-				if (!Definition || Definition->GetSlots().IsEmpty())
-				{
-					continue;	// nur Gebaeude; durch Hecken und Zaeune darf die Strasse
-				}
-				if (MilSim::Structure::Contains(FVector(Entry.Location.X, Entry.Location.Y, 0.f), Entry.Yaw,
-					Definition->HalfExtent, FVector(At.X, At.Y, 0.f), 200.f))
-				{
-					return true;
-				}
-			}
-			return false;
+				// nur Gebaeude; durch Hecken und Zaeune darf die Strasse
+				return Definition && !Definition->GetSlots().IsEmpty() && MilSim::Structure::Contains(FVector(Entry.Location.X, Entry.Location.Y, 0.f),
+					Entry.Yaw, Definition->HalfExtent, FVector(At.X, At.Y, 0.f), 200.f);
+			});
 		};
 		int32 Trimmed = 0;
 		int32 BlockRoadHits = 0;
@@ -1368,27 +1414,72 @@ FMilWorldGenReport UMilWorldGenerator::GenerateLandUseAndZones(UMilWorldDescript
 	{
 		Built.Add(Entry.Location);
 	}
-	auto IsBuilt = [&Built](const FVector& At, float Radius)
+	// KG-M1: Raster der Bauplaetze und der Strassenteilstuecke (vorher je Abfrage alle; Strassen und Bauplaetze
+	// aendern sich in dieser Funktion nicht). Ergebnis ja/nein - unabhaengig von der Reihenfolge, also unveraendert.
+	constexpr double LandCellCm = 5000.0;
+	auto LandCell = [](double V) { return FMath::FloorToInt(V / LandCellCm); };
+	TMap<FIntPoint, TArray<int32>> BuiltCells;
+	for (int32 i = 0; i < Built.Num(); ++i)
 	{
-		for (const FVector2D& Other : Built)
+		BuiltCells.FindOrAdd(FIntPoint(LandCell(Built[i].X), LandCell(Built[i].Y))).Add(i);
+	}
+	// Teilstueck (Strasse, Index) in allen Zellen seines um den Strassenrand erweiterten Quaders: Ein Ort mit Abstand
+	// < Radius + Rand hat einen Punkt, der hoechstens Radius vom Ort und hoechstens Rand vom Teilstueck entfernt liegt.
+	TMap<FIntPoint, TArray<FIntPoint>> RoadCells;
+	for (int32 r = 0; r < World->Roads.Num(); ++r)
+	{
+		const FMilWorldRoad& Road = World->Roads[r];
+		const double Margin = FMath::Max(300.f, Road.Width * 0.5f);
+		for (int32 k = 0; k + 1 < Road.Points.Num(); ++k)
 		{
-			if (FVector2D::Distance(Other, FVector2D(At.X, At.Y)) < Radius)
+			const FVector2D& A = Road.Points[k];
+			const FVector2D& B = Road.Points[k + 1];
+			for (int32 X = LandCell(FMath::Min(A.X, B.X) - Margin); X <= LandCell(FMath::Max(A.X, B.X) + Margin); ++X)
 			{
-				return true;
+				for (int32 Y = LandCell(FMath::Min(A.Y, B.Y) - Margin); Y <= LandCell(FMath::Max(A.Y, B.Y) + Margin); ++Y)
+				{
+					RoadCells.FindOrAdd(FIntPoint(X, Y)).Add(FIntPoint(r, k));
+				}
+			}
+		}
+	}
+	auto IsBuilt = [&Built, &BuiltCells, &LandCell](const FVector& At, float Radius)
+	{
+		for (int32 X = LandCell(At.X - Radius); X <= LandCell(At.X + Radius); ++X)
+		{
+			for (int32 Y = LandCell(At.Y - Radius); Y <= LandCell(At.Y + Radius); ++Y)
+			{
+				if (const TArray<int32>* InCell = BuiltCells.Find(FIntPoint(X, Y)))
+				{
+					for (const int32 i : *InCell)
+					{
+						if (FVector2D::Distance(Built[i], FVector2D(At.X, At.Y)) < Radius)
+						{
+							return true;
+						}
+					}
+				}
 			}
 		}
 		return false;
 	};
-	auto IsOnRoad = [World](const FVector& At, float Radius)
+	auto IsOnRoad = [World, &RoadCells, &LandCell](const FVector& At, float Radius)
 	{
-		for (const FMilWorldRoad& Road : World->Roads)
+		for (int32 X = LandCell(At.X - Radius); X <= LandCell(At.X + Radius); ++X)
 		{
-			for (int32 k = 0; k + 1 < Road.Points.Num(); ++k)
+			for (int32 Y = LandCell(At.Y - Radius); Y <= LandCell(At.Y + Radius); ++Y)
 			{
-				const FVector2D Closest = FMath::ClosestPointOnSegment2D(FVector2D(At.X, At.Y), Road.Points[k], Road.Points[k + 1]);
-				if (FVector2D::Distance(Closest, FVector2D(At.X, At.Y)) < Radius + FMath::Max(300.f, Road.Width * 0.5f))
+				if (const TArray<FIntPoint>* InCell = RoadCells.Find(FIntPoint(X, Y)))
 				{
-					return true;
+					for (const FIntPoint& RK : *InCell)
+					{
+						const FMilWorldRoad& Road = World->Roads[RK.X];
+						const FVector2D Closest = FMath::ClosestPointOnSegment2D(FVector2D(At.X, At.Y), Road.Points[RK.Y], Road.Points[RK.Y + 1]);
+						if (FVector2D::Distance(Closest, FVector2D(At.X, At.Y)) < Radius + FMath::Max(300.f, Road.Width * 0.5f))
+						{
+							return true;
+						}
+					}
 				}
 			}
 		}

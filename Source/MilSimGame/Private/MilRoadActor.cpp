@@ -170,6 +170,15 @@ void AMilRoadActor::BuildSegmentGrid() const
 	bSegmentGridValid = true;
 }
 
+void AMilRoadActor::GetSegmentCellKeys(TArray<FIntPoint>& Out) const
+{
+	if (!bSegmentGridValid || !GridTransform.Equals(GetActorTransform(), 1.f))
+	{
+		BuildSegmentGrid();
+	}
+	SegmentCells.GetKeys(Out);
+}
+
 bool AMilRoadActor::Contains(const FVector& Location) const
 {
 	if (!bSegmentGridValid || !GridTransform.Equals(GetActorTransform(), 1.f))
@@ -197,6 +206,13 @@ bool AMilRoadActor::Contains(const FVector& Location) const
 void AMilRoadActor::Rebuild()
 {
 	bSegmentGridValid = false;
+	if (UWorld* World = GetWorld(); World && HasActorBegunPlay())
+	{
+		if (UMilSurfaceSubsystem* SurfaceSubsystem = World->GetSubsystem<UMilSurfaceSubsystem>())
+		{
+			SurfaceSubsystem->MarkLookupDirty();
+		}
+	}
 	for (UBoxComponent* Box : NavBoxes) { if (Box) { Box->DestroyComponent(); } }
 	for (UStaticMeshComponent* Mesh : Surfaces) { if (Mesh) { Mesh->DestroyComponent(); } }
 	NavBoxes.Reset();

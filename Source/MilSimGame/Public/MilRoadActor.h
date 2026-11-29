@@ -89,6 +89,10 @@ public:
 	// Kantenlaenge einer Zelle des Teilstueck-Rasters
 	static constexpr float SegmentCellSize = 5000.f;
 
+	// Zellen des Teilstueck-Rasters, die diese Strasse beruehrt (KG-M1: Raster aller Strassen fuer die Vegetation).
+	// Ausserhalb dieser Zellen liefert Contains immer false.
+	void GetSegmentCellKeys(TArray<FIntPoint>& Out) const;
+
 protected:
 	virtual void OnConstruction(const FTransform& Transform) override;
 	virtual void BeginPlay() override;

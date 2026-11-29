@@ -32,6 +32,7 @@ void UMilVegetationComponent::Setup(const UMilWorldDescription& InDescription)
 	}
 	Tiles.Reset();
 	Roads.Reset();
+	RoadCells.Reset();
 	TruncatedTiles = 0;
 	Description = &InDescription;
 	// Startwert aus der Karte selbst: dieselbe Karte ergibt immer denselben Wald
@@ -261,13 +262,34 @@ void UMilVegetationComponent::SetQuality(int32 InFoliageQuality, int32 InViewDis
 void UMilVegetationComponent::SetRoads(TConstArrayView<TWeakObjectPtr<AMilRoadActor>> InRoads)
 {
 	Roads = InRoads;
+	RoadCells.Reset();
+	TArray<FIntPoint> Keys;
+	for (int32 r = 0; r < Roads.Num(); ++r)
+	{
+		if (Roads[r].IsValid())
+		{
+			Keys.Reset();
+			Roads[r]->GetSegmentCellKeys(Keys);
+			for (const FIntPoint& Key : Keys)
+			{
+				RoadCells.FindOrAdd(Key).Add(r);	// aufsteigend: gleiche Pruefreihenfolge wie vorher
+			}
+		}
+	}
 	RebuildBuiltTiles();
 }
 
 bool UMilVegetationComponent::IsOnRoad(const FVector2D& At) const
 {
-	for (const TWeakObjectPtr<AMilRoadActor>& Road : Roads)
+	const TArray<int32>* InCell = RoadCells.Find(FIntPoint(FMath::FloorToInt(At.X / AMilRoadActor::SegmentCellSize),
+		FMath::FloorToInt(At.Y / AMilRoadActor::SegmentCellSize)));
+	if (!InCell)
 	{
+		return false;
+	}
+	for (const int32 r : *InCell)
+	{
+		const TWeakObjectPtr<AMilRoadActor>& Road = Roads[r];
 		if (Road.IsValid() && Road->Contains(FVector(At, 0.f)))
 		{
 			return true;

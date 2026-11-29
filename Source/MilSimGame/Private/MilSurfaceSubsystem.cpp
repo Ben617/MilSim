@@ -232,22 +232,29 @@ void UMilSurfaceSubsystem::Deinitialize()
 {
 	Volumes.Reset();
 	CellCache.Reset();
+	RoadGrid.Reset();
+	VolumeGrid.Reset();
+	LargeVolumes.Reset();
+	bLookupGridsDirty = true;
 	Super::Deinitialize();
 }
 
 void UMilSurfaceSubsystem::RegisterVolume(AMilSurfaceVolume* Volume)
 {
 	Volumes.AddUnique(Volume);
+	bLookupGridsDirty = true;
 }
 
 void UMilSurfaceSubsystem::UnregisterVolume(AMilSurfaceVolume* Volume)
 {
 	Volumes.Remove(Volume);
+	bLookupGridsDirty = true;
 }
 
 void UMilSurfaceSubsystem::RegisterRoad(AMilRoadActor* Road)
 {
 	Roads.AddUnique(Road);
+	bLookupGridsDirty = true;
 	// ZG-M8: alle Strassen einer Karte melden sich in einem Schritt an - ausgeformt wird einmal danach
 	if (!bJunctionsPending && GetWorld())
 	{
@@ -285,6 +292,54 @@ void UMilSurfaceSubsystem::ShapeRoadJunctions()
 void UMilSurfaceSubsystem::UnregisterRoad(AMilRoadActor* Road)
 {
 	Roads.Remove(Road);
+	bLookupGridsDirty = true;
+}
+
+void UMilSurfaceSubsystem::RebuildLookupGrids()
+{
+	bLookupGridsDirty = false;
+	RoadGrid.Reset();
+	VolumeGrid.Reset();
+	LargeVolumes.Reset();
+	TArray<FIntPoint> Keys;
+	for (int32 r = 0; r < Roads.Num(); ++r)
+	{
+		if (const AMilRoadActor* Road = Roads[r].Get())
+		{
+			Road->GetSegmentCellKeys(Keys);
+			for (const FIntPoint& Key : Keys)
+			{
+				RoadGrid.FindOrAdd(Key).Add(r);
+			}
+		}
+	}
+	for (int32 v = 0; v < Volumes.Num(); ++v)
+	{
+		const AMilSurfaceVolume* Volume = Volumes[v].Get();
+		if (!Volume || !Volume->Box)
+		{
+			continue;
+		}
+		// Quader wie in ContainsPoint (Ausdehnung ohne Skalierung, Hoehe +5 m), in Welt; 1 cm Rand gegen Rundung
+		const FVector Extent = Volume->Box->GetUnscaledBoxExtent() + FVector(0.f, 0.f, 500.f);
+		const FBox World = FBox(-Extent, Extent).TransformBy(Volume->GetActorTransform()).ExpandBy(1.0);
+		const int32 MinX = FMath::FloorToInt(World.Min.X / VolumeCellCm);
+		const int32 MaxX = FMath::FloorToInt(World.Max.X / VolumeCellCm);
+		const int32 MinY = FMath::FloorToInt(World.Min.Y / VolumeCellCm);
+		const int32 MaxY = FMath::FloorToInt(World.Max.Y / VolumeCellCm);
+		if (int64(MaxX - MinX + 1) * int64(MaxY - MinY + 1) > MaxVolumeCells)
+		{
+			LargeVolumes.Add(v);
+			continue;
+		}
+		for (int32 X = MinX; X <= MaxX; ++X)
+		{
+			for (int32 Y = MinY; Y <= MaxY; ++Y)
+			{
+				VolumeGrid.FindOrAdd(FIntPoint(X, Y)).Add(v);
+			}
+		}
+	}
 }
 
 bool UMilSurfaceSubsystem::HasVolumeWith(const FGameplayTag& Surface)
@@ -310,20 +365,41 @@ FGameplayTag UMilSurfaceSubsystem::GetSurfaceAt(const FVector& Location)
 		{
 			Volumes.AddUnique(*It);
 		}
+		bLookupGridsDirty = true;
+	}
+	if (bLookupGridsDirty)
+	{
+		RebuildLookupGrids();
 	}
 	// Strassen (H2-M1) vor den Volumen (ausser Wasser mit hoeherer Prioritaet: Bruecken regeln das Pioniersystem)
 	static const FGameplayTag RoadTag = FGameplayTag::RequestGameplayTag(TEXT("MilSim.Surface.Road"), false);
-	for (const TWeakObjectPtr<AMilRoadActor>& Road : Roads)
+	// KG-M1: nur die Strassen der Rasterzelle (ausserhalb ihrer Zellen enthaelt eine Strasse den Ort nie)
+	if (const TArray<int32>* InCell = RoadGrid.Find(FIntPoint(FMath::FloorToInt(Location.X / AMilRoadActor::SegmentCellSize),
+		FMath::FloorToInt(Location.Y / AMilRoadActor::SegmentCellSize))))
 	{
-		if (Road.IsValid() && Road->Contains(Location))
+		for (const int32 r : *InCell)
 		{
-			return RoadTag;
+			if (Roads.IsValidIndex(r) && Roads[r].IsValid() && Roads[r]->Contains(Location))
+			{
+				return RoadTag;
+			}
 		}
 	}
-	const AMilSurfaceVolume* Best = nullptr;
-	for (const TWeakObjectPtr<AMilSurfaceVolume>& Weak : Volumes)
+	// KG-M1: Kandidaten aus dem Raster, in der Reihenfolge von Volumes (bei gleicher Prioritaet gewinnt wie bisher das erste)
+	TArray<int32, TInlineAllocator<32>> Candidates;
+	Candidates.Append(LargeVolumes);
+	if (const TArray<int32>* InCell = VolumeGrid.Find(FIntPoint(FMath::FloorToInt(Location.X / VolumeCellCm), FMath::FloorToInt(Location.Y / VolumeCellCm))))
 	{
-		const AMilSurfaceVolume* Volume = Weak.Get();
+		Candidates.Append(*InCell);
+	}
+	if (!LargeVolumes.IsEmpty())
+	{
+		Candidates.Sort();
+	}
+	const AMilSurfaceVolume* Best = nullptr;
+	for (const int32 v : Candidates)
+	{
+		const AMilSurfaceVolume* Volume = Volumes.IsValidIndex(v) ? Volumes[v].Get() : nullptr;
 		if (Volume && Volume->Surface.IsValid() && (!Best || Volume->Priority > Best->Priority) && Volume->ContainsPoint(Location))
 		{
 			Best = Volume;

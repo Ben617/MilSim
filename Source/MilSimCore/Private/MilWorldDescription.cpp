@@ -291,6 +291,27 @@ void UMilWorldDescription::EnsureCoarseCache() const
 	CrossingIndices.Reset();
 	CoarseCacheStructures = Structures.Num();
 	CoarseCacheRoads = Roads.Num();
+	CoarseRoadGrid.Reset();
+	CoarseStructureGrid.Reset();
+	auto GridCell = [](double V) { return FMath::FloorToInt(V / CoarseGridCm); };
+	for (int32 r = 0; r < Roads.Num(); ++r)
+	{
+		const TArray<FVector2D>& P = Roads[r].Points;
+		for (int32 k = 0; k + 1 < P.Num(); ++k)
+		{
+			for (int32 X = GridCell(FMath::Min(P[k].X, P[k + 1].X)); X <= GridCell(FMath::Max(P[k].X, P[k + 1].X)); ++X)
+			{
+				for (int32 Y = GridCell(FMath::Min(P[k].Y, P[k + 1].Y)); Y <= GridCell(FMath::Max(P[k].Y, P[k + 1].Y)); ++Y)
+				{
+					CoarseRoadGrid.FindOrAdd(FIntPoint(X, Y)).Add(FIntPoint(r, k));
+				}
+			}
+		}
+	}
+	for (int32 i = 0; i < Structures.Num(); ++i)
+	{
+		CoarseStructureGrid.FindOrAdd(FIntPoint(GridCell(Structures[i].Location.X), GridCell(Structures[i].Location.Y))).Add(i);
+	}
 	for (int32 i = 0; i < Structures.Num(); ++i)
 	{
 		const UMilStructureDefinition* Definition = Structures[i].Definition.LoadSynchronous();
@@ -354,17 +375,29 @@ float UMilWorldDescription::CoarseCostUncached(const FVector& World, float MaxSl
 		}
 	}
 	// Strasse: liegt eine Strassenlinie in dieser Zelle?
+	// KG-M1: nur die Teilstuecke der Rasterzellen, die das Quadrat +-Half um den Ort beruehren (der naechste Punkt
+	// eines Teilstuecks im Abstand <= Half liegt in diesem Quadrat und in einer Zelle des Teilstuecks)
+	EnsureCoarseCache();
 	bool bRoad = false;
-	for (const FMilWorldRoad& Road : Roads)
+	const int32 MinX = FMath::FloorToInt((World.X - Half) / CoarseGridCm), MaxX = FMath::FloorToInt((World.X + Half) / CoarseGridCm);
+	const int32 MinY = FMath::FloorToInt((World.Y - Half) / CoarseGridCm), MaxY = FMath::FloorToInt((World.Y + Half) / CoarseGridCm);
+	for (int32 X = MinX; X <= MaxX && !bRoad; ++X)
 	{
-		for (int32 k = 0; k + 1 < Road.Points.Num() && !bRoad; ++k)
+		for (int32 Y = MinY; Y <= MaxY && !bRoad; ++Y)
 		{
-			const FVector2D Closest = FMath::ClosestPointOnSegment2D(FVector2D(World.X, World.Y), Road.Points[k], Road.Points[k + 1]);
-			bRoad = FVector2D::Distance(Closest, FVector2D(World.X, World.Y)) <= Half;
-		}
-		if (bRoad)
-		{
-			break;
+			if (const TArray<FIntPoint>* InCell = CoarseRoadGrid.Find(FIntPoint(X, Y)))
+			{
+				for (const FIntPoint& RK : *InCell)
+				{
+					const TArray<FVector2D>& P = Roads[RK.X].Points;
+					const FVector2D Closest = FMath::ClosestPointOnSegment2D(FVector2D(World.X, World.Y), P[RK.Y], P[RK.Y + 1]);
+					if (FVector2D::Distance(Closest, FVector2D(World.X, World.Y)) <= Half)
+					{
+						bRoad = true;
+						break;
+					}
+				}
+			}
 		}
 	}
 	float Cost = MilSim::World::TravelCost(SlopeDegreesAt(World), bRoad, Surface == Water, Surface == Forest, Surface == Mud, MaxSlopeDegrees);
@@ -374,8 +407,20 @@ float UMilWorldDescription::CoarseCostUncached(const FVector& World, float MaxSl
 	if (Cost > 0.f && !bRoad)
 	{
 		int32 Buildings = 0;
-		for (const FMilWorldStructure& Entry : Structures)
+		TArray<int32, TInlineAllocator<256>> Near;
+		for (int32 X = MinX; X <= MaxX; ++X)
 		{
+			for (int32 Y = MinY; Y <= MaxY; ++Y)
+			{
+				if (const TArray<int32>* InCell = CoarseStructureGrid.Find(FIntPoint(X, Y)))
+				{
+					Near.Append(*InCell);
+				}
+			}
+		}
+		for (const int32 i : Near)
+		{
+			const FMilWorldStructure& Entry = Structures[i];
 			if (FMath::Abs(Entry.Location.X - World.X) > Half || FMath::Abs(Entry.Location.Y - World.Y) > Half)
 			{
 				continue;

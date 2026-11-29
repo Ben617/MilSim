@@ -1,4 +1,5 @@
 #include "MilEngineeringSubsystem.h"
+#include "Algo/Unique.h"
 #include "MilTraining.h"
 #include "MilTerrainActor.h"
 #include "MilCoverBuild.h"
@@ -1305,6 +1306,7 @@ void UMilEngineeringSubsystem::UpdateCrushing()
 		return;
 	}
 	const FMilVehicleStore& VStore = Vehicles->GetStore();
+	TArray<int32> Near;
 	// Pionierpanzer (A-M9): Sperren (auch Panzersperren, Barrikaden) in Reichweite werden geraeumt
 	static const FGameplayTag ClearObstacles = FGameplayTag::RequestGameplayTag(TEXT("MilSim.VehicleCapability.ClearObstacles"), false);
 	for (int32 v = 0; v < VStore.Num(); ++v)
@@ -1315,7 +1317,8 @@ void UMilEngineeringSubsystem::UpdateCrushing()
 			continue;
 		}
 		const FVector Location = VStore.GetTransforms()[v].Location;
-		for (int32 s = 0; s < Structures.Num(); ++s)
+		GatherStructuresNear(Location, Definition->Dimensions.X * 0.5f + 400.f, Near);	// KG-M1: Raster, aufsteigend wie zuvor
+		for (const int32 s : Near)
 		{
 			const FMilStructureState& Structure = Structures[s];
 			if (Structure.bDestroyed || !Structure.Definition || Structure.Definition->ObstacleNav == EMilObstacleNav::None || Structure.Definition->Floors > 0
@@ -1341,7 +1344,8 @@ void UMilEngineeringSubsystem::UpdateCrushing()
 			continue;
 		}
 		const FVector Location = VStore.GetTransforms()[v].Location;
-		for (int32 s = 0; s < Structures.Num(); ++s)
+		GatherStructuresNear(Location, Definition->Dimensions.X * 0.5f, Near);
+		for (const int32 s : Near)
 		{
 			const FMilStructureState& Structure = Structures[s];
 			if (!Structure.bDestroyed && Structure.Definition && Structure.Definition->ObstacleNav == EMilObstacleNav::Costly
@@ -5368,8 +5372,17 @@ float UMilEngineeringSubsystem::VehicleSpeedFactorAt(const FVector& Location, bo
 	{
 		return Factor;
 	}
-	for (const FMilStructureState& Structure : Structures)
+	// KG-M1: nur die Bauwerke in der Rasterzelle des Ortes (vorher alle; auf 20 x 40 km tausende Gebaeude je Abfrage).
+	// Ein Ort im Grundriss liegt immer in einer der Zellen des Bauwerks; Min ist von der Reihenfolge unabhaengig.
+	const TArray<int32>* Cell = StructureGrid.Find(FIntPoint(FMath::FloorToInt(Location.X / StructureGridCellCm),
+		FMath::FloorToInt(Location.Y / StructureGridCellCm)));
+	if (!Cell)
 	{
+		return Factor;
+	}
+	for (const int32 s : *Cell)
+	{
+		const FMilStructureState& Structure = Structures[s];
 		if (Structure.bDestroyed || !Structure.Definition || Structure.Definition->VehicleSpeedFactor >= 1.f
 			|| !MilSim::Structure::Contains(Structure.Location, Structure.Yaw, Structure.Definition->HalfExtent, Location))
 		{
@@ -5387,17 +5400,79 @@ float UMilEngineeringSubsystem::BridgeLoadAt(const FVector& Location) const
 	return !Crossing ? -1.f : Crossing->Definition->bFord ? FordLoadTons : Crossing->Definition->BridgeLoadTons;
 }
 
-const FMilStructureState* UMilEngineeringSubsystem::FindCrossingAt(const FVector& Location) const
+template <typename FPredicate>
+const FMilStructureState* UMilEngineeringSubsystem::FindFirstStructureNear(const FVector& Location, float MarginCm, FPredicate&& Predicate) const
 {
-	for (const FMilStructureState& Structure : Structures)
+	// KG-M1: Suche ueber das Bauwerksraster statt ueber alle Bauwerke (Befund Messung 12 x 12 km: FindCrossingAt
+	// 84 % des Schritts, je Wegpunkt alle 1300 Gebaeude). Liefert wie die fruehere Schleife den **ersten** Treffer in
+	// der Reihenfolge von Structures (kleinster Index) - Ergebnis unveraendert. Der Ort mit Rand liegt hoechstens
+	// |Rand| neben dem Umkreis des Bauwerks; die Zellen um den Ort mit diesem Abstand treffen also eine seiner Zellen.
+	TArray<FIntPoint, TInlineAllocator<16>> Cells;
+	const float Reach = FMath::Max(MarginCm, 0.f) * UE_SQRT_2;
+	const int32 MinX = FMath::FloorToInt((Location.X - Reach) / StructureGridCellCm);
+	const int32 MaxX = FMath::FloorToInt((Location.X + Reach) / StructureGridCellCm);
+	const int32 MinY = FMath::FloorToInt((Location.Y - Reach) / StructureGridCellCm);
+	const int32 MaxY = FMath::FloorToInt((Location.Y + Reach) / StructureGridCellCm);
+	int32 Best = MAX_int32;
+	for (int32 X = MinX; X <= MaxX; ++X)
 	{
-		if (!Structure.bDestroyed && Structure.Definition && (Structure.Definition->BridgeLoadTons > 0.f || Structure.Definition->bFord)
-			&& Structure.BuildProgress >= 1.f && MilSim::Structure::Contains(Structure.Location, Structure.Yaw, Structure.Definition->HalfExtent, Location, 100.f))
+		for (int32 Y = MinY; Y <= MaxY; ++Y)
 		{
-			return &Structure;
+			const TArray<int32>* InCell = StructureGrid.Find(FIntPoint(X, Y));
+			if (!InCell)
+			{
+				continue;
+			}
+			for (const int32 s : *InCell)
+			{
+				if (s < Best && Structures.IsValidIndex(s))
+				{
+					const FMilStructureState& S = Structures[s];
+					if (!S.bDestroyed && S.Definition && S.BuildProgress >= 1.f && Predicate(*S.Definition)
+						&& MilSim::Structure::Contains(S.Location, S.Yaw, S.Definition->HalfExtent, Location, MarginCm))
+					{
+						Best = s;
+					}
+				}
+			}
 		}
 	}
-	return nullptr;
+	return Best == MAX_int32 ? nullptr : &Structures[Best];
+}
+
+void UMilEngineeringSubsystem::GatherStructuresNear(const FVector& Location, float MarginCm, TArray<int32>& Out) const
+{
+	// KG-M1: alle Bauwerke, deren Grundriss mit Rand MarginCm den Ort enthalten **kann** (Begruendung wie in
+	// FindFirstStructureNear), ohne Doppelte, aufsteigend - wer danach in dieser Reihenfolge prueft, besucht die
+	// Treffer wie die fruehere Schleife ueber alle Bauwerke.
+	Out.Reset();
+	const float Reach = FMath::Max(MarginCm, 0.f) * UE_SQRT_2;
+	const int32 MinX = FMath::FloorToInt((Location.X - Reach) / StructureGridCellCm);
+	const int32 MaxX = FMath::FloorToInt((Location.X + Reach) / StructureGridCellCm);
+	const int32 MinY = FMath::FloorToInt((Location.Y - Reach) / StructureGridCellCm);
+	const int32 MaxY = FMath::FloorToInt((Location.Y + Reach) / StructureGridCellCm);
+	for (int32 X = MinX; X <= MaxX; ++X)
+	{
+		for (int32 Y = MinY; Y <= MaxY; ++Y)
+		{
+			if (const TArray<int32>* InCell = StructureGrid.Find(FIntPoint(X, Y)))
+			{
+				Out.Append(*InCell);
+			}
+		}
+	}
+	Out.Sort();
+	Out.SetNum(Algo::Unique(Out));
+}
+
+const FMilStructureState* UMilEngineeringSubsystem::FindCrossingAt(const FVector& Location) const
+{
+	return FindFirstStructureNear(Location, 100.f, [](const UMilStructureDefinition& D) { return D.BridgeLoadTons > 0.f || D.bFord; });
+}
+
+const FMilStructureState* UMilEngineeringSubsystem::FindBridgeNear(const FVector& Location, float MarginCm) const
+{
+	return FindFirstStructureNear(Location, MarginCm, [](const UMilStructureDefinition& D) { return D.BridgeLoadTons > 0.f && !D.bFord; });
 }
 
 bool UMilEngineeringSubsystem::PlanViaCrossing(const FVector& From, const FVector& Goal, float AgentRadius, float AgentHeight, float WeightTons,

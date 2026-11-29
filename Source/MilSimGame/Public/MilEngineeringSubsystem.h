@@ -590,6 +590,8 @@ public:
 	static constexpr float FordLoadTons = 1000.f;
 	// Querung am Ort (H2-M2): intakte Bruecke oder Furt, nullptr = keine
 	const FMilStructureState* FindCrossingAt(const FVector& Location) const;
+	// Intakte Bruecke (keine Furt), deren Grundriss mit Rand MarginCm den Ort enthaelt; erster Treffer in Structures
+	const FMilStructureState* FindBridgeNear(const FVector& Location, float MarginCm) const;
 	// Weg ueber die guenstigste Querung (Bruecke mit ausreichender Traglast oder Furt; H2-M1/M2), wenn kein durchgehender Weg besteht:
 	// Teilwege zur und von der Querung zaehlen nicht, Wegpunkte auf der Achse der Querung; OutCost = Weglaenge (2D)
 	bool PlanViaCrossing(const FVector& From, const FVector& Goal, float AgentRadius, float AgentHeight, float WeightTons,
@@ -870,6 +872,11 @@ private:
 	// UnitTactics 0,6 ms je Bauplatz bei 1 260 Bauwerken und 1,7 ms bei 2 520. Bauwerke werden nur angehaengt
 	// (und beim Laden alle verworfen), darum darf das Raster Indizes halten.
 	TMap<FIntPoint, TArray<int32>> StructureGrid;
+	// Erstes fertiges, intaktes Bauwerk (kleinster Index), dessen Grundriss mit Rand den Ort enthaelt und das Predicate erfuellt
+	// Kandidaten (aufsteigend, ohne Doppelte) fuer Bauwerke, deren Grundriss mit Rand den Ort enthalten kann
+	void GatherStructuresNear(const FVector& Location, float MarginCm, TArray<int32>& Out) const;
+	template <typename FPredicate>
+	const FMilStructureState* FindFirstStructureNear(const FVector& Location, float MarginCm, FPredicate&& Predicate) const;
 	static constexpr float StructureGridCellCm = 2000.f;	// 20 m - groesser als jeder Grundriss im Spiel
 	// Zellen, die der Umriss (Mitte + halbe Diagonale) beruehrt
 	static void StructureGridCells(const FVector& Location, const FVector2D& Half, TArray<FIntPoint>& OutCells);
