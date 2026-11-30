@@ -43,6 +43,49 @@ Ryzen 5 3600 / 32 GB / RX 9060 XT. Simulation im Lastfall Fight mit 5 000 Soldat
 
 **Testnamen:** `MilSimPerf.Stress.<Fall>_<N>` mit N = 500/1000/2500/**5000** (tatsächlich 5 040 Soldaten) – nicht `_5040`; ein falscher Filter misst nichts, `Scripts/run_perf.sh` zeigt dann die letzten alten Zeilen aus `summary.csv`.
 
+## KG Nachtrag: Bildrate auf der großen Karte (2026-11-30)
+
+Neuer Lastfall `MilSimPerf.GraphicsWorld.World_<Soldaten>_<Near|Wide|Pan>_P<Stufe>` (`MilGraphicsTests.cpp`, Aufruf
+über `Scripts/run_gfx.sh`). Er nutzt die erzeugte Karte 20 × 40 km wie `WorldGenerated` (Startwert 1, 0,15 Orte je km²,
+2 459 Gebäude, Gelände-Streaming).
+
+Kameralagen:
+- Near: Spielabstand, ohne Einheiten über dem dichtesten Ort nahe der Mitte (319 Bauwerke im Umkreis von 300 m),
+  mit Einheiten an der Front.
+- Wide: Übersicht 800 m.
+- Pan: Schwenk in 150 m Höhe mit 600 m/s, 600 Bilder.
+
+Einheiten: Mech-Verbände mit 5 040 Soldaten, nur bei Stufe Mittel.
+
+Messbedingungen: RX 9060 XT, etwa 1900 × 900, Editor-Prozess, Bild außerhalb des Bildschirms.
+
+| Fall | Bilder/s | Bild ms (p99 / Max) | Spiel-Thread ms | Grafikkarte ms | RAM (Prozess) |
+|---|---|---|---|---|---|
+| 0 Near P0 / P1 / P2 | 105,7 / 108,5 / 81,2 | 18,4 / 17,9 / 23,5 (Max ≤ 27,5) | 9,0 / 8,9 / 12,3 | 2,6 / 3,6 / 6,1 | 6,8–7,2 GB |
+| 0 Wide P0 / P1 / P2 | 110,7 / 110,6 / 99,7 | 16,0 / 14,7 / 17,8 (Max ≤ 23,8) | 8,7 / 8,8 / 9,9 | 2,8 / 3,7 / 5,8 | 7,1–7,2 GB |
+| 0 Pan P0 / P1 / P2 | 112,4 / 104,8 / 104,3 | 15,7 / 18,0 / 18,4 (Max 28,5 / **85,2** / 22,9) | 8,2 / 9,3 / 9,4 | 2,5 / 3,5 / 5,9 | 7,1–7,3 GB |
+| 5000 Near P1 | 50,8 | 34,3 / 45,6 | 19,7 (Sim 4,5, Darst. 2,2, HUD 0,4) | 3,6 | 7,3 GB |
+| 5000 Wide P1 | 59,6 | 30,1 / 36,5 | 16,8 (Sim 3,7, Darst. 1,3, HUD 0,7) | 3,8 | 7,3 GB |
+| 5000 Pan P1 | 46,2 | 45,7 / 74,0 | 21,6 (Sim 5,0, Darst. 0,7, **HUD 2,9**) | 3,5 | 7,3 GB |
+
+**Ergebnis:**
+- **Die Kartengröße kostet keine Bildrate.**
+  - Ohne Einheiten liegt die große Karte bei 100–112 Bildern/s. Die Talkarte von 2,4 km (`GraphicsForest`) liegt bei
+    106–109.
+  - Die Grundlast von rund 9 ms im Spiel-Thread hat der Editor-Prozess auf jeder Karte.
+  - Die Grafikkarte braucht höchstens 6,1 ms (Stufe Hoch).
+  - Beim Schwenk gibt es einen einzelnen Ruckler von 85 ms (Stufe Mittel; Nachladen einer Kachel). p99 bleibt bei
+    18 ms.
+  - **KG-M4 (Straßen streamen) ist für die Bildrate nicht nötig und bleibt zurückgestellt.** Sein Nutzen wäre nur
+    Speicher und Aufbauzeit.
+- **Mit 5 000 Soldaten begrenzt der Spiel-Thread, nicht die Grafikkarte.**
+  - 46–60 Bilder/s; auf der Stress-Karte `Graphics.Fight_5000_Near_P1` 59 Bilder/s bei 16,7 ms.
+  - Der Mech-Schritt ist teurer als Fight (10–11 statt 6 ms je Schritt).
+  - Beim Schwenk kostet das HUD 2,9 ms statt 0,4–0,7 ms. Das ist eine Spur für später (Zeichnen der Lagekarte bzw.
+    Minikarte beim Bewegen der Kamera).
+- Der Arbeitsspeicher von rund 7 GB ist der ganze Editor-Prozess samt Editor. Die Karte selbst braucht rund 2 GB
+  (KG-M6).
+
 ## Kapitel KG abgeschlossen (KG-M6, 2026-11-30)
 
 `MilSimPerf.MapSize` nach allen Abhilfen (Startwert 1; Speicher = Zuwachs, streut):

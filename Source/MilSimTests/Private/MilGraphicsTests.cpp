@@ -24,6 +24,9 @@
 #include "ImageUtils.h"
 #include "Misc/FileHelper.h"
 #include "UnrealClient.h"
+#include "MilScenarioSetup.h"
+#include "MilOrgTemplate.h"
+#include "NavigationSystem.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
 
@@ -564,6 +567,233 @@ bool FMilGraphicsVehiclesTest::RunTest(const FString& Parameters)
 			*Label, *C.Adapter, C.Resolution.X, C.Resolution.Y, S.FpsMean, S.FpsP99, S.Frame.Mean, S.Frame.P95, S.Game.Mean, S.Render.Mean,
 			S.Gpu.Mean, S.DrawCalls.Mean, S.Triangles.Mean, C.UsedPhysicalBytes / 1048576.0, C.TextureBytes / 1048576.0));
 		TestEqual(TEXT("300 Bilder gemessen"), S.Frames, 300);
+		TestTrue(TEXT("Bericht geschrieben"), FPaths::FileExists(Probe->GetReportPath()));
+		Graphics->ResetToDefault();
+		return true;
+	}));
+	ADD_LATENT_AUTOMATION_COMMAND(FEndPlayMapCommand());
+	return true;
+}
+
+// Kapitel KG, Nachtrag: Bildrate auf der zur Laufzeit erzeugten Karte 20 x 40 km (wie MilSimPerf.WorldGenerated:
+// Startwert 1, 0,15 Orte je km2, Gelaende-Streaming). Entscheidet, ob KG-M4 (Strassen nur nahe den Rufern) noetig ist.
+// Faelle: ohne Einheiten je Grafikstufe P0..P2, mit 5 000 Soldaten (Mech-Verbaende) bei Stufe P1; je Kameralage
+//  - Near: nah im Spielabstand - ohne Einheiten ueber dem dichtesten Ort nahe der Kartenmitte, mit Einheiten an der Front
+//  - Wide: Uebersicht ueber die Kartenmitte
+//  - Pan:  Schwenk in Spielhoehe mit 600 m/s quer ueber die Karte (Nachladen von Gelaende, Strassen, Bauwerken) -
+//          massgeblich ist hier das schlechteste Bild (Max, p99), nicht das Mittel.
+// Wie MilSimPerf.Graphics nur Zahlen im Bericht (Saved/Benchmarks/graphics2.csv), kein Budget-Urteil.
+IMPLEMENT_COMPLEX_AUTOMATION_TEST(FMilGraphicsWorldTest, "MilSimPerf.GraphicsWorld",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::PerfFilter)
+
+void FMilGraphicsWorldTest::GetTests(TArray<FString>& OutBeautifiedNames, TArray<FString>& OutTestCommands) const
+{
+	for (const int32 Soldiers : { 0, 5000 })
+	{
+		for (const TCHAR* View : { TEXT("Near"), TEXT("Wide"), TEXT("Pan") })
+		{
+			for (const int32 Quality : { 0, 1, 2 })
+			{
+				if (Soldiers > 0 && Quality != 1)
+				{
+					continue;
+				}
+				OutBeautifiedNames.Add(FString::Printf(TEXT("World_%d_%s_P%d"), Soldiers, View, Quality));
+				OutTestCommands.Add(FString::Printf(TEXT("%d %s %d"), Soldiers, View, Quality));
+			}
+		}
+	}
+}
+
+bool FMilGraphicsWorldTest::RunTest(const FString& Parameters)
+{
+	TArray<FString> Args;
+	Parameters.ParseIntoArrayWS(Args);
+	if (!TestTrue(TEXT("Parameter gueltig"), Args.Num() == 3))
+	{
+		return false;
+	}
+	const int32 Soldiers = FCString::Atoi(*Args[0]);
+	const FString View = Args[1];
+	const int32 Quality = FCString::Atoi(*Args[2]);
+	if (!UMilGraphicsProbeSubsystem::CanMeasure())
+	{
+		AddInfo(TEXT("uebersprungen: ohne Rendering (-NullRHI) gibt es nichts zu messen - Aufruf ueber Scripts/run_gfx.sh"));
+		return true;
+	}
+	if (!TestTrue(TEXT("Grundkarte geoeffnet"), AutomationOpenMap(TEXT("/Game/MilSim/Maps/L_World_Runtime"))))
+	{
+		return false;
+	}
+	struct FState
+	{
+		int32 Phase = 0;
+		double Since = 0.0;
+		double BuildSeconds = 0.0;
+		int32 Buildings = 0;
+		FVector PanStart = FVector::ZeroVector;
+		double PanSince = 0.0;
+	};
+	const TSharedRef<FState> State = MakeShared<FState>();
+	const FString Label = FString::Printf(TEXT("World_%d_%s_P%d"), Soldiers, *View, Quality);
+	// Welt erzeugen (wie MilSimPerf.WorldGenerated)
+	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([this, State]()
+	{
+		UWorld* World = AutomationCommon::GetAnyGameWorld();
+		UMilWorldSubsystem* WorldSubsystem = World ? World->GetSubsystem<UMilWorldSubsystem>() : nullptr;
+		if (!WorldSubsystem || !World->GetSubsystem<UMilSimulationSubsystem>())
+		{
+			return false;
+		}
+		FMilWorldGenSetup Gen;
+		Gen.Seed = 1;
+		Gen.SizeMetersX = 20000.f;
+		Gen.SizeMetersY = 40000.f;
+		Gen.SettlementsPerSqKm = 0.15f;
+		FMilWorldGenReport Report;
+		FString Reason;
+		const double Start = FPlatformTime::Seconds();
+		if (!TestTrue(TEXT("Welt erzeugt"), WorldSubsystem->GenerateAndBuild(MilSim::Scenario::MakeGenParams(Gen), &Report, &Reason)))
+		{
+			AddError(Reason);
+			return true;
+		}
+		State->BuildSeconds = FPlatformTime::Seconds() - Start;
+		State->Buildings = Report.Buildings;
+		return true;
+	}));
+	// Navmesh um die Rufer abwarten (die Verbaende brauchen es)
+	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([WaitStart = TSharedRef<double>(MakeShared<double>(0.0))]()
+	{
+		if (*WaitStart == 0.0)
+		{
+			*WaitStart = FPlatformTime::Seconds();
+		}
+		UWorld* World = AutomationCommon::GetAnyGameWorld();
+		UNavigationSystemV1* Nav = World ? FNavigationSystem::GetCurrent<UNavigationSystemV1>(World) : nullptr;
+		return FPlatformTime::Seconds() - *WaitStart > 120.0 || (FPlatformTime::Seconds() - *WaitStart > 2.0 && (!Nav || !Nav->IsNavigationBuildInProgress()));
+	}));
+	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([this, State, Soldiers, View, Quality, Label]()
+	{
+		UWorld* World = AutomationCommon::GetAnyGameWorld();
+		UMilBenchmarkSubsystem* Bench = World ? World->GetSubsystem<UMilBenchmarkSubsystem>() : nullptr;
+		UMilWorldSubsystem* WorldSubsystem = World ? World->GetSubsystem<UMilWorldSubsystem>() : nullptr;
+		UMilGraphicsProbeSubsystem* Probe = World ? World->GetSubsystem<UMilGraphicsProbeSubsystem>() : nullptr;
+		UMilSimulationSubsystem* Simulation = World ? World->GetSubsystem<UMilSimulationSubsystem>() : nullptr;
+		APlayerController* Controller = World ? World->GetFirstPlayerController() : nullptr;
+		AMilRtsCameraPawn* Camera = Controller ? Cast<AMilRtsCameraPawn>(Controller->GetPawn()) : nullptr;
+		UMilGraphicsSubsystem* Graphics = World && World->GetGameInstance() ? World->GetGameInstance()->GetSubsystem<UMilGraphicsSubsystem>() : nullptr;
+		const UMilWorldDescription* Description = WorldSubsystem ? WorldSubsystem->GetDescription() : nullptr;
+		if (!Bench || !Probe || !Simulation || !Camera || !Graphics || !Description)
+		{
+			return false;
+		}
+		const double Now = FPlatformTime::Seconds();
+		const FVector Center(Description->Center.X, Description->Center.Y, 0.f);
+		constexpr double PanSpeed = 60000.0;	// cm/s
+		switch (State->Phase)
+		{
+		case 0:
+		{
+			GEngine->Exec(World, TEXT("t.IdleWhenNotForeground 0"));
+			if (!TestTrue(FString::Printf(TEXT("Grafikstufe %d vorhanden"), Quality), Graphics->ApplyPreset(Quality)))
+			{
+				return true;
+			}
+			if (Soldiers > 0)
+			{
+				const UMilOrgTemplate* Mech = GetDefault<UMilSimSettings>()->BenchmarkMechTemplate.LoadSynchronous();
+				const int32 Spawned = Bench->SpawnForces(Soldiers, UMilBenchmarkSubsystem::FrontDistance, Mech);
+				TestTrue(FString::Printf(TEXT("mindestens %d Soldaten erzeugt (%d)"), Soldiers, Spawned), Spawned >= Soldiers);
+				Simulation->RunStepsImmediately(20);
+				Bench->IssueScenarioOrders(EMilBenchmarkScenario::Mech);
+			}
+			// Dichtester Ort nahe der Kartenmitte: Bauwerk mit den meisten Nachbarn im Umkreis von 300 m,
+			// Kandidaten im Umkreis von 8 km um die Mitte (jedes vierte Bauwerk)
+			FVector Town = Center;
+			int32 BestNeighbours = -1;
+			const TArray<FMilWorldStructure>& Structures = Description->Structures;
+			for (int32 i = 0; i < Structures.Num(); i += 4)
+			{
+				const FVector2D P = Structures[i].Location;
+				if (FVector2D::DistSquared(P, Description->Center) > FMath::Square(800000.0))
+				{
+					continue;
+				}
+				int32 Neighbours = 0;
+				for (const FMilWorldStructure& Other : Structures)
+				{
+					Neighbours += FVector2D::DistSquared(P, Other.Location) < FMath::Square(30000.0) ? 1 : 0;
+				}
+				if (Neighbours > BestNeighbours)
+				{
+					BestNeighbours = Neighbours;
+					Town = FVector(P.X, P.Y, 0.f);
+				}
+			}
+			const FVector Front(Center.X - UMilBenchmarkSubsystem::FrontDistance, Center.Y, 0.f);
+			State->PanStart = FVector(Center.X, Center.Y - 1500000.f, 0.f);
+			if (View == TEXT("Near"))
+			{
+				Camera->FocusOn(Soldiers > 0 ? Front : Town);
+				Camera->SetZoomDistance(6000.f);
+				AddInfo(FString::Printf(TEXT("Ort fuer die Nahsicht: %d Bauwerke im Umkreis von 300 m"), BestNeighbours));
+			}
+			else if (View == TEXT("Wide"))
+			{
+				Camera->FocusOn(Center);
+				Camera->SetZoomDistance(80000.f);
+			}
+			else
+			{
+				Camera->FocusOn(State->PanStart);
+				Camera->SetZoomDistance(15000.f);
+			}
+			State->Since = Now;
+			State->Phase = 1;
+			return false;
+		}
+		case 1:
+			// Einschwingen in Echtzeit: Gelaendekacheln, Strassen, Bauwerke um die Kamera, Shader
+			if (Now - State->Since < 10.0)
+			{
+				return false;
+			}
+			if (View != TEXT("Pan"))
+			{
+				MilGfxShot::Request(Label);
+			}
+			// Schwenk: 600 Bilder (bei ~60 Bilder/s etwa 10 s, also 6 km Weg); sonst 300
+			if (!TestTrue(TEXT("Messung gestartet"), Probe->Start(View == TEXT("Pan") ? 600 : 300, Label, 30)))
+			{
+				Graphics->ResetToDefault();
+				return true;
+			}
+			State->PanSince = Now;
+			State->Phase = 2;
+			return false;
+		default:
+			break;
+		}
+		if (Probe->IsMeasuring())
+		{
+			if (View == TEXT("Pan"))
+			{
+				// Schwenk nach Wanduhr (nicht je Bild): ein Ruckler verlaengert den Weg im naechsten Bild wie im Spiel
+				Camera->FocusOn(State->PanStart + FVector(0.f, float(PanSpeed * (Now - State->PanSince)), 0.f));
+			}
+			return false;
+		}
+		const FMilGraphicsSummary& S = Probe->GetSummary();
+		const FMilGraphicsContext& C = Probe->GetContext();
+		const AMilTerrainActor* Terrain = WorldSubsystem->GetTerrain();
+		AddInfo(FString::Printf(TEXT("%s auf %s, %dx%d: %.1f Bilder/s (p99 %.1f); Bild %.2f ms (p95 %.2f, p99 %.2f, Max %.2f), Spiel %.2f, Render %.2f, Grafikkarte %.2f ms; %.0f Zeichenaufrufe, %.0f Dreiecke; RAM %.0f MB, Texturen %.0f MB"),
+			*Label, *C.Adapter, C.Resolution.X, C.Resolution.Y, S.FpsMean, S.FpsP99, S.Frame.Mean, S.Frame.P95, S.Frame.P99, S.Frame.Max,
+			S.Game.Mean, S.Render.Mean, S.Gpu.Mean, S.DrawCalls.Mean, S.Triangles.Mean, C.UsedPhysicalBytes / 1048576.0, C.TextureBytes / 1048576.0));
+		AddInfo(FString::Printf(TEXT("  Karte: Aufbau %.1f s, %d Gebaeude, Gelaende %d von %d Kacheln; %d Soldaten als %d Actor und %d Instanzen; Spiel-Thread: Simulation %.2f, Darstellung %.2f, HUD %.2f ms"),
+			State->BuildSeconds, State->Buildings, Terrain ? Terrain->NumSections : 0, Terrain ? Terrain->NumTiles : 0,
+			C.Soldiers, C.RepresentationActors, C.Instances, C.SimMsPerFrame, C.RepresentationMs, C.HudMs));
+		TestEqual(TEXT("Bilder gemessen"), S.Frames, View == TEXT("Pan") ? 600 : 300);
 		TestTrue(TEXT("Bericht geschrieben"), FPaths::FileExists(Probe->GetReportPath()));
 		Graphics->ResetToDefault();
 		return true;
