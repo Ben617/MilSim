@@ -546,6 +546,28 @@ zusammengefasst. Build grün, 506/506 Tests grün. Als Nächstes: Gefechtsschnit
     `MilSim.Roads.Furniture`); Untersuchung `VehicleCrossing` eingegrenzt (Ausdehnung der unsichtbaren Platten
     entscheidet, Leser offen; `docs/CONCEPT_DESTRUCTION_TERRAIN.md`, ZG-M9).
   - Vorgemerkt: Kartengröße erhöhen.
+- **Kapitel KG Kartengröße abgeschlossen (2026-11-30, `docs/CONCEPT_MAPSIZE.md`, Zahlen in `docs/PERFORMANCE.md`):**
+  - Erzeugte Karten bis 20 × 40 km.
+  - Ladebildschirm mit Fortschritt.
+  - Gelände-Streaming.
+  - Maßstab der Fahrzeuge berichtigt.
+  - **Bildrate gemessen** (`MilSimPerf.GraphicsWorld`): ohne Einheiten 100–112 Bilder/s wie auf kleinen Karten.
+    KG-M4 (Straßen streamen) bleibt deshalb zurückgestellt.
+- **Kapitel FK Brücken, FK-1 bis FK-4 (2026-11-30, `docs/CONCEPT_FIX_CROSSINGS.md` §5a):**
+  - **Verbände queren in Reihe:** Liegt eine Brücke oder Furt auf dem Weg des Führers, reihen sich die Folger
+    30 m davor auf seiner Spur ein, je nach Breite in ein bis drei Reihen. Sie queren nacheinander und entfalten
+    sich hinter der Ausfahrt wieder (`MilDefileCrossing.h`, `UMilFormationSubsystem::UpdateDefiles`, Konsole
+    `MilSim.Formation.Defile`).
+  - **Fehler behoben:** Soldaten blieben am Rand des Brückendecks und am Übergang zur Rampe dauerhaft hängen. Ohne
+    die neue Regel waren nach 6 Minuten 11 von 28 drüben, mit ihr sind alle 28 in 47 s drüben.
+  - **Fahrzeuge:** Traglast „eins nach dem anderen“; Panzerkompanie 14 von 14 in 195 s statt 230 s, höchstens einer
+    zugleich auf der Brücke.
+  - **Ergebnis:** 553 Tests grün; Fight, Mech und World.Mech bitgleich.
+  - **Offen:**
+    - Leopard (63,9 t) fahren über die 30-t-Brücke der Talkarte.
+    - Panel-Rückmeldung „quert Brücke“.
+    - FK-5 Straßen.
+    - Sichttest.
 - **Gefechtsschnittstelle GS-M3 bis GS-M6 (2026-11-27, `docs/CONCEPT_BATTLE_INTERFACE.md` §14):** auf Wunsch des Benutzers
   hier ohne Zusammenführung gebaut. Neues `UMilBattleSubsystem`:
   - Ist-Stärke nach Personal, Systemen und Kraftstoff, dazu Moral, Erfahrung, Ausbildung und Bereitschaft.
@@ -689,7 +711,8 @@ Sichttest Fennek und Aufklärung.
   Infanterie, Artillerie).
 
 **Offen:** Sichttest der neuen Auswahl; Aufklärung und Pioniere je Staat; Quellenprüfung der Tabelle.
-**Als Nächstes:** FK Brücken und Straßen (`docs/CONCEPT_FIX_CROSSINGS.md`).
+**Als Nächstes:** FK Brücken und Straßen (`docs/CONCEPT_FIX_CROSSINGS.md`) – Brücken FK-1 bis FK-4 erledigt
+2026-11-30, Straßen FK-5 offen.
 
 **Stand davor (2026-11-15, dritter Teil): Kapitel KE Karteneditor und vorbereitete Befestigungen abgeschlossen**
 (Tag `mapeditor`, `docs/CONCEPT_MAPEDITOR.md` §8; Branch `korrekturen-ortschaft-wasser`).

@@ -7,6 +7,7 @@
 #include "MilFrontage.h"
 #include "MilMovement.h"
 #include "MilFormationTrail.h"
+#include "MilDefileCrossing.h"
 #include "MilFormationSubsystem.generated.h"
 
 class UMilFormationDefinition;
@@ -86,6 +87,11 @@ public:
 
 	// Debug/Tests: interner Folgezustand einer Einheit als Text (leer, wenn sie kein Folger ist)
 	FString DescribeFollower(FMilUnitId Unit) const;
+
+	// FK-3 (docs/CONCEPT_FIX_CROSSINGS.md): Verband quert gerade eine Engstelle (Bruecke, Furt) in Reihe.
+	// Unit = beliebige Einheit des Verbandes (Fuehrer oder Folger).
+	bool IsUnitInDefile(FMilUnitId Unit) const;
+	int32 NumActiveDefiles() const { return Defiles.Num(); }
 
 private:
 	UPROPERTY(Transient) TObjectPtr<UMilUnitSubsystem> UnitSubsystem;
@@ -184,6 +190,29 @@ private:
 	// Neuberechnung: alle (TopRoots leer) oder nur die Teilbaeume der angegebenen obersten Verbaende
 	void RebuildAssignments(TConstArrayView<FMilOrgId> TopRoots);
 	static constexpr int32 CasualtyRebuildInterval = 4;
+
+	// FK-3: Engstelle im Verband. Liegt eine Querung auf dem Weg des Fuehrers (oberster Anker einer Kette), stellen sich
+	// alle Folger der Kette in Reihe auf seiner Spur an (Plaetze aus MilSim::Formation::DefileOffset) und kehren hinter
+	// der Ausfahrt auf ihre Plaetze zurueck. Gefuehrt ueber Einheiten-IDs (Indizes wechseln beim Entfernen).
+	struct FDefileState
+	{
+		FMilUnitId Root;
+		int32 Structure = INDEX_NONE;
+		MilSim::Formation::FDefile Defile;
+		MilSim::Formation::FDefilePlan Plan;
+		TArray<FMilUnitId> Queue;		// Folger in der Reihenfolge der Querung
+		int64 StartStep = 0;
+		int64 TimeoutSteps = 0;
+	};
+	TArray<FDefileState> Defiles;
+	TArray<int32> DefileOfIndex;		// Einheitenindex -> Index in Defiles (Folger und Fuehrer), sonst INDEX_NONE
+	TArray<int32> DefileQueueOfIndex;	// Einheitenindex -> Platz in der Reihe (Folger), sonst INDEX_NONE
+	TArray<int32> DefileRootIndex;		// je Eintrag in Defiles: Einheitenindex des Fuehrers in diesem Schritt
+	// Zuletzt gequerte Engstelle je Fuehrer (Bauwerksindex, Schritt): nicht gleich wieder erkennen
+	TMap<FMilUnitId, TPair<int32, int64>> RecentDefiles;
+	void UpdateDefiles(float StepSeconds);
+	bool FindDefileAhead(int32 RootIndex, int32& OutStructure, MilSim::Formation::FDefile& OutDefile) const;
+	static constexpr int64 DefileCheckInterval = 5;
 
 	// Parameter (Phase 2 fest)
 	float RouteCheckInterval = 0.5f;

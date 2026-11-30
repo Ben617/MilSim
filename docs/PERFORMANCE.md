@@ -43,6 +43,20 @@ Ryzen 5 3600 / 32 GB / RX 9060 XT. Simulation im Lastfall Fight mit 5 000 Soldat
 
 **Testnamen:** `MilSimPerf.Stress.<Fall>_<N>` mit N = 500/1000/2500/**5000** (tatsächlich 5 040 Soldaten) – nicht `_5040`; ein falscher Filter misst nichts, `Scripts/run_perf.sh` zeigt dann die letzten alten Zeilen aus `summary.csv`.
 
+## FK Brücken (2026-11-30)
+
+Engstellen im Verband (Soldaten) und Traglast (Fahrzeuge), `docs/CONCEPT_FIX_CROSSINGS.md` §5a. Lastfälle einzeln
+gestartet:
+
+| Lastfall | Mittel / p95 / p99 ms | Schüsse / Treffer |
+|---|---|---|
+| `Stress.Fight_5000` | 5,73 / 7,82 / 9,15 | 11 984 / 2 313 bitgleich |
+| `Stress.Mech_5000` | 7,88 / 11,20 / 13,82 | 26 224 / 1 163 bitgleich |
+| `World.Mech_5000` (Brigade-Karte) | 8,09 / 10,62 / 12,31 | 35 537 / 763 bitgleich |
+
+Die Suche nach Engstellen läuft alle 5 Schritte und nur für Führer mit Weg. Die Traglastprüfung schlägt einmal je
+Landfahrzeug und Schritt im Bauwerksraster nach. Beides ist nicht messbar.
+
 ## KG Nachtrag: Bildrate auf der großen Karte (2026-11-30)
 
 Neuer Lastfall `MilSimPerf.GraphicsWorld.World_<Soldaten>_<Near|Wide|Pan>_P<Stufe>` (`MilGraphicsTests.cpp`, Aufruf

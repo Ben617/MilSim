@@ -1224,6 +1224,29 @@ void UMilVehicleMovementSubsystem::SimulateStep(float StepSeconds)
 			LandGrid.FindOrAdd(FIntPoint(FMath::FloorToInt(L.X / SpacingCellCm), FMath::FloorToInt(L.Y / SpacingCellCm))).Add(v);
 		}
 	}
+	// FK-4 Traglast: Gewicht der Landfahrzeuge je Bruecke (Bauwerksindex) und die Bruecke je Fahrzeug. Vor der Einfahrt
+	// belegt ein Fahrzeug die Last schon (in der Reihenfolge der Indizes, reproduzierbar) - so fahren nicht zwei im
+	// selben Schritt auf.
+	const UMilEngineeringSubsystem* LoadEngineering = GetWorld()->GetSubsystem<UMilEngineeringSubsystem>();
+	TMap<int32, float> BridgeTons;
+	BridgeOfVehicle.Init(INDEX_NONE, Store.Num());
+	if (LoadEngineering && !LoadEngineering->GetStructures().IsEmpty())
+	{
+		for (int32 v = 0; v < Store.Num(); ++v)
+		{
+			const UMilVehicleDefinition* D = Store.GetDefinitions()[v];
+			if (!D || D->Category != EMilVehicleCategory::Land || Store.GetStates()[v].bDestroyed || Store.GetStates()[v].Carrier.IsValid())
+			{
+				continue;
+			}
+			const FMilStructureState* Bridge = LoadEngineering->FindCrossingAt(Store.GetTransforms()[v].Location);
+			if (Bridge && Bridge->Definition && !Bridge->Definition->bFord && Bridge->Definition->BridgeLoadTons > 0.f)
+			{
+				BridgeOfVehicle[v] = static_cast<int32>(Bridge - LoadEngineering->GetStructures().GetData());
+				BridgeTons.FindOrAdd(BridgeOfVehicle[v]) += D->WeightTons;
+			}
+		}
+	}
 	// Liegt Fahrzeug B in der Spur von A dicht voraus? (A faehrt in Richtung Dir)
 	auto InLane = [&Store](int32 A, int32 B, const FVector& Dir, float& OutAlong)
 	{
@@ -1350,6 +1373,32 @@ void UMilVehicleMovementSubsystem::SimulateStep(float StepSeconds)
 			if (const UMilScenarioSubsystem* Scenario = GetWorld()->GetSubsystem<UMilScenarioSubsystem>())
 			{
 				SpeedFactor *= Scenario->SeaStateSpeedFactor(Definition->WeightTons);
+			}
+		}
+		// FK-4 Traglast: vor der Bruecke warten, bis sie das Fahrzeug noch traegt
+		if (Definition->Category == EMilVehicleCategory::Land && LoadEngineering && BridgeOfVehicle[i] == INDEX_NONE
+			&& Motion.Waypoints.IsValidIndex(Motion.NextWaypoint) && !State.Carrier.IsValid())
+		{
+			const FVector Probe = Transform.Location + AheadDirection * (0.5f * Definition->Dimensions.X + BridgeEntryProbeCm);
+			const FMilStructureState* Bridge = LoadEngineering->FindCrossingAt(Probe);
+			if (Bridge && Bridge->Definition && !Bridge->Definition->bFord && Bridge->Definition->BridgeLoadTons > 0.f && !Bridge->bDestroyed)
+			{
+				const int32 BridgeIndex = static_cast<int32>(Bridge - LoadEngineering->GetStructures().GetData());
+				float& Tons = BridgeTons.FindOrAdd(BridgeIndex);
+				if (Tons > 0.f && Tons + Definition->WeightTons > Bridge->Definition->BridgeLoadTons && Motion.BridgeWaitSeconds < BridgeMaxWaitSeconds)
+				{
+					SpeedFactor = 0.f;
+					Motion.BridgeWaitSeconds += StepSeconds;
+				}
+				else
+				{
+					Tons += Definition->WeightTons;	// belegt (auch wenn es noch vor der Einfahrt ist)
+					Motion.BridgeWaitSeconds = 0.f;
+				}
+			}
+			else
+			{
+				Motion.BridgeWaitSeconds = 0.f;
 			}
 		}
 		// Kolonne (F-M4): Abstand zum Vorderfahrzeug halten (unter halbem Abstand anhalten)

@@ -106,6 +106,12 @@ public:
 	static constexpr float SpacingPassSeconds = 3.f;
 	static constexpr float SpacingOverlapFactor = 0.9f;	// so nah (Anteil der halben Laengen) gilt als Ueberdecken
 	static constexpr float SpacingMergeCm = 300.f;	// Einfaedeln: gleicher Wegpunkt (Abstand) und Naehe dazu
+	// FK-4 Traglast: vor der Einfahrt (so weit vor dem Bug) warten, solange die Fahrzeuge auf der Bruecke samt diesem die
+	// Traglast ueberschreiten - bei Traglast unter dem doppelten Gewicht quert eins nach dem anderen. Hoechstens so lange
+	// (z. B. liegengebliebenes Fahrzeug auf der Bruecke), danach faehrt es trotzdem.
+	static constexpr float BridgeEntryProbeCm = 600.f;
+	static constexpr float BridgeMaxWaitSeconds = 90.f;
+	TArray<int32> BridgeOfVehicle;	// je Fahrzeugindex die Bruecke, auf der es steht (INDEX_NONE = keine), je Schritt
 	void AlignCrossings(const FVector& From, TArray<FVector>& InOutWaypoints) const;
 	// Flussquerung (H2-M1): Weg ueber die guenstigste tragfaehige Bruecke; false, wenn keine passt
 	bool PlanViaBridge(const FVector& From, const FVector& Goal, float WeightTons, TArray<FVector>& OutWaypoints) const;

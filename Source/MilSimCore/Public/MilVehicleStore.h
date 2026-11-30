@@ -62,6 +62,8 @@ struct FMilVehicleMotion
 	float BlockedSeconds = 0.f;
 	// Spieltest 2026-11-20: so lange wartet das Fahrzeug schon auf ein Fahrzeug dicht voraus (Abstand, Bruecke)
 	float YieldSeconds = 0.f;
+	// FK-4: so lange wartet das Fahrzeug schon vor einer Bruecke, deren Traglast mit ihm ueberschritten waere
+	float BridgeWaitSeconds = 0.f;
 	// Spieltest 2026-11-14: kein Kreisen um ein unerreichbares Ziel - naechster Abstand zum letzten Wegpunkt und Zeit
 	// ohne Annaeherung (MilSim::VehicleMovement::StallSeconds)
 	float ClosestToGoal = TNumericLimits<float>::Max();

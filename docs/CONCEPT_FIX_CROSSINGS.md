@@ -124,12 +124,63 @@ Vorgehen:
 
 | Schritt | Inhalt |
 |---|---|
-| FK-1 | Test baut den Befund nach (Ursache bestätigen), Bildlauf mit Brücke und Ort |
-| FK-2 | `PlanDefileCrossing` im Kern, Core-Test |
-| FK-3 | Engstelle im Formationssystem: verdichten, nacheinander, entfalten (Soldaten) |
-| FK-4 | Fahrzeuge: Kolonne an der Engstelle, Traglast „eins nach dem anderen“ |
+| FK-1 | Test baut den Befund nach (Ursache bestätigen), Bildlauf mit Brücke und Ort – **Test erledigt, Befund berichtigt 2026-11-30 (§5a); Bildlauf offen** |
+| FK-2 | `PlanDefileCrossing` im Kern, Core-Test – **erledigt 2026-11-30** |
+| FK-3 | Engstelle im Formationssystem: verdichten, nacheinander, entfalten (Soldaten) – **erledigt 2026-11-30** |
+| FK-4 | Fahrzeuge: Kolonne an der Engstelle, Traglast „eins nach dem anderen“ – **erledigt 2026-11-30** (Einfädeln bestand schon) |
 | FK-5 | Straßen: Netzprüfung als Test (Kennzahlen S5/S6), Generator-Korrekturen, S1-S4 nach Bildern |
 | FK-6 | Messung Mech/Fight, Doku, Sichttest |
+
+## 5a. Umsetzung Brücken (FK-1 bis FK-4, 2026-11-30)
+
+**Berichtigter Befund (FK-1):**
+- Der erste Testlauf vom 2026-11-15 maß einen Sonderfall. Ohne Zuschauer fasst die Simulation den Zug zusammen
+  (Aggregation) und führt ihn starr als Block mit. Daher kamen „alle 28 zugleich, Abstand 0 m“.
+- Der Test schaltet die Aggregation jetzt aus und hat eine Gegenprobe ohne die neue Regel
+  (`MilSim.Formation.Defile 0`).
+- Der echte Befund war schlimmer: Nach 6 Minuten waren nur 11 von 28 Soldaten drüben. Soldaten blieben am Rand des
+  Decks und am Übergang zur Rampe dauerhaft hängen. Die Schrittprüfung per Navmesh-Strahl traf dort die Kante des
+  schmalen Decks bzw. die Ebene darunter und setzte sie jeden Schritt zurück.
+
+**Umsetzung:**
+- **FK-2 Kern:** `MilDefileCrossing.h/.cpp`.
+  - `FDefile` mit `FromCrossing`, Einfahrt, Ausfahrt und Breite.
+  - `PlanDefileCrossing` legt die Reihenfolge fest. Die Zahl der Reihen ergibt sich aus der Breite: alle 2,5 m eine
+    Reihe, höchstens drei.
+  - `DefileOffset` gibt den Platz in der Reihe, Abstand 3 m.
+  - `FunnelToDefile` zieht die Reihen in den letzten 15 m vor der Einfahrt auf die Brückenachse. Der Führer läuft
+    seinen Navmesh-Weg, auf der Brücke oft schräg nah am Rand.
+  - Test `MilSim.Core.Formation.DefileCrossing`.
+- **FK-3 Soldaten:** `UMilFormationSubsystem::UpdateDefiles`.
+  - Alle 5 Schritte wird der Weg jedes Führers (oberster Anker mit mindestens zwei Folgern) 30 m voraus nach einer
+    Querung abgesucht.
+  - Wird eine gefunden, reihen sich alle Folger der Kette auf seiner Spur ein (`SlotFor`).
+  - Sie kehren auf ihre Plätze zurück, sobald alle 3 m hinter der Ausfahrt sind, nach der Höchstdauer oder wenn der
+    Führer umkehrt.
+  - Auf einer Querung samt 4 m Rampe prüft `ValidateFollowerSteps` nicht per Navmesh-Strahl. Dort wird nur seitlich
+    auf die nutzbare Breite begrenzt.
+  - Abfrage `IsUnitInDefile`; Konsole `MilSim.Formation.Defile 0/1`.
+- **FK-4 Fahrzeuge:**
+  - Das Einfädeln und der Abstand in der Spur gab es schon (Spieltest 2026-11-20).
+  - Neu ist die Traglast. Ein Fahrzeug fährt nur auf eine Brücke, wenn die Fahrzeuge darauf samt ihm die Traglast
+    nicht überschreiten. Sonst wartet es vor der Einfahrt, höchstens 90 s (`BridgeOfVehicle`, `BridgeWaitSeconds`).
+  - Daraus folgt: Bei einer Traglast unter dem doppelten Gewicht quert eins nach dem anderen.
+
+**Gemessen (Talkarte, Straßenbrücke 24 × 6 m):**
+
+| Lauf | drüben | Querung | zugleich auf der Brücke | kleinster Abstand dort | am Ziel |
+|---|---|---|---|---|---|
+| Zug 28 Soldaten, ohne Regel | 11 von 28 nach 6 min | – | 13 | 0,07 m | 9 |
+| Zug 28 Soldaten, mit Regel (2 Reihen) | 28 von 28 | 47 s | 18 (zulässig 20) | 0,78 m | 28 |
+| Panzerkompanie 14 Leopard, vorher | 14 von 14 | 230 s | 3 | 5,1 m | – |
+| Panzerkompanie 14 Leopard, mit Traglast | 14 von 14 | 195 s | 1 | – | – |
+
+**Offen:**
+- **Traglast überschritten:** Die Brücke der Talkarte trägt 30 t, die Leopard wiegen 63,9 t und fahren trotzdem
+  darüber (vor und nach FK-4). Das muss gesondert geprüft werden.
+- Die Rückmeldung „quert Brücke“ im Panel ist noch nicht angebunden; die Abfrage `IsUnitInDefile` steht bereit.
+- FK-5 Straßen.
+- Sichttest.
 
 ## 6. Fragen an den Benutzer
 

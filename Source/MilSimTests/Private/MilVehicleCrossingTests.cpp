@@ -12,6 +12,7 @@
 #include "MilUnitSubsystem.h"
 #include "MilCrewSubsystem.h"
 #include "MilVehicleSubsystem.h"
+#include "MilVehicleDefinition.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
 
@@ -192,6 +193,16 @@ bool FMilVehicleCrossingTest::RunTest(const FString& Parameters)
 		AddInfo(TEXT("Engste Stelle: ") + MinGapInfo);
 		TestEqual(TEXT("kein Fahrzeug gibt seinen Weg auf"), GaveUp.Num(), 0);
 		TestTrue(FString::Printf(TEXT("auf der Bruecke kein Fahrzeug im anderen (kleinster Abstand %.1f m, verlangt ueber 5 m)"), MinGap / 100.f), MinGap > 500.f);
+		// FK-4 Traglast: zugleich auf der Bruecke hoechstens so viele, wie sie traegt (Traglast / schwerstes Fahrzeug)
+		float Heaviest = 0.f;
+		for (const FMilVehicleId V : Run->Vehicles)
+		{
+			const int32 i = VStore.IndexOf(V);
+			Heaviest = i != INDEX_NONE ? FMath::Max(Heaviest, VStore.GetDefinitions()[i]->WeightTons) : Heaviest;
+		}
+		const int32 Allowed = FMath::Max(1, FMath::FloorToInt(Bridge.Definition->BridgeLoadTons / FMath::Max(Heaviest, 1.f)));
+		AddInfo(FString::Printf(TEXT("FK-4: Traglast %.0f t, schwerstes Fahrzeug %.1f t -> hoechstens %d zugleich"), Bridge.Definition->BridgeLoadTons, Heaviest, Allowed));
+		TestTrue(FString::Printf(TEXT("Traglast eingehalten: hoechstens %d zugleich auf der Bruecke (%d)"), Allowed, MaxOnBridge), MaxOnBridge <= Allowed);
 		return true;
 	}));
 	ADD_LATENT_AUTOMATION_COMMAND(FEndPlayMapCommand());

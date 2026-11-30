@@ -21,6 +21,7 @@
 #include "MilPerception.h"
 #include "MilScenarioSubsystem.h"
 #include "MilMovementSubsystem.h"
+#include "MilEngineeringSubsystem.h"
 
 bool UMilFormationSubsystem::DoesSupportWorldType(const EWorldType::Type WorldType) const
 {
@@ -727,6 +728,7 @@ void UMilFormationSubsystem::SimulateFollowStep(float StepSeconds, TConstArrayVi
 	{
 		MILSIM_PROFILE_SCOPE(MilSim::Profiling::Get(GetWorld()), FollowTrails);
 		UpdateTrails(); // Kurvenlaufen (K-M1): vor den Platzpruefungen und dem Folgeschritt
+		UpdateDefiles(StepSeconds); // FK-3: Engstellen auf der Spur des Fuehrers
 	}
 	{
 		MILSIM_PROFILE_SCOPE(MilSim::Profiling::Get(GetWorld()), FollowRouting);
@@ -793,8 +795,9 @@ void UMilFormationSubsystem::SimulateFollowStep(float StepSeconds, TConstArrayVi
 		}
 	} TrailSlots;
 	TrailSlots.Owner = this;
-	// Leistung: eigene Platzberechnung nur, wenn ein Verband marschiert (sonst starre Formel im Folgeschritt wie bisher)
-	const bool bAnyMarching = !TrailPointers.IsEmpty();
+	// Leistung: eigene Platzberechnung nur, wenn ein Verband marschiert oder eine Engstelle quert (sonst starre Formel
+	// im Folgeschritt wie bisher)
+	const bool bAnyMarching = !TrailPointers.IsEmpty() || !Defiles.IsEmpty();
 	if (bAnyMarching)
 	{
 		CachedSlotOfIndex.SetNumUninitialized(Store.Num());
@@ -992,6 +995,18 @@ bool UMilFormationSubsystem::IsAnchorMoving(int32 AnchorIndex) const
 
 FVector UMilFormationSubsystem::SlotFor(const MilSim::Movement::FFollowEntry& Entry, const FMilUnitTransform& Anchor, bool bAnchorMoving) const
 {
+	// FK-3: Engstelle - Platz in der Reihe auf der Spur des Fuehrers, auch wenn er schon steht
+	if (DefileQueueOfIndex.IsValidIndex(Entry.UnitIndex) && DefileQueueOfIndex[Entry.UnitIndex] != INDEX_NONE)
+	{
+		const int32 D = DefileOfIndex[Entry.UnitIndex];
+		const int32 RootIndex = DefileRootIndex.IsValidIndex(D) ? DefileRootIndex[D] : INDEX_NONE;
+		if (TrailOfUnit.IsValidIndex(RootIndex) && TrailOfUnit[RootIndex].Owner == Defiles[D].Root && !TrailOfUnit[RootIndex].Trail.IsEmpty())
+		{
+			const FVector2D Offset = MilSim::Formation::DefileOffset(Defiles[D].Plan, DefileQueueOfIndex[Entry.UnitIndex]);
+			const FVector OnTrail = MilSim::Formation::TrailSlot(TrailOfUnit[RootIndex].Trail, UnitSubsystem->GetStore().GetTransforms()[RootIndex].Location, Offset);
+			return MilSim::Formation::FunnelToDefile(Defiles[D].Defile, OnTrail, static_cast<float>(Offset.Y));
+		}
+	}
 	// In Bewegung: Platz auf der Spur des Ankers (Nachfolgerprinzip, K-M1); im Stand: starre Aufstellung zur Ankerblickrichtung
 	// Nur auf dem Marsch (oberster Anker laeuft einen Pfad); Umgliedern und Einschwenken nach der Ankunft: starre Aufstellung
 	const int32 Trail = TrailOfIndex.IsValidIndex(Entry.AnchorIndex) ? TrailOfIndex[Entry.AnchorIndex] : INDEX_NONE;
@@ -1081,6 +1096,236 @@ void UMilFormationSubsystem::UpdateTrails()
 		State.bWasMoving = bMoving;
 		TrailOfIndex[A] = TrailPointers.Add(&State.Trail);
 	}
+}
+
+bool UMilFormationSubsystem::FindDefileAhead(int32 RootIndex, int32& OutStructure, MilSim::Formation::FDefile& OutDefile) const
+{
+	using namespace MilSim::Formation;
+	const UMilEngineeringSubsystem* Engineering = GetWorld() ? GetWorld()->GetSubsystem<UMilEngineeringSubsystem>() : nullptr;
+	if (!Engineering || Engineering->GetStructures().IsEmpty())
+	{
+		return false;
+	}
+	const FMilUnitStore& Store = UnitSubsystem->GetStore();
+	const FMilUnitPath& Path = Store.GetPaths()[RootIndex];
+	FVector From = Store.GetTransforms()[RootIndex].Location;
+	if (Engineering->FindCrossingAt(From))
+	{
+		return false; // schon auf der Querung: zu spaet zum Einreihen
+	}
+	float Walked = 0.f;
+	for (int32 w = Path.NextWaypoint; Path.Waypoints.IsValidIndex(w) && Walked < Defile::LookAhead; ++w)
+	{
+		const FVector To = Path.Waypoints[w];
+		const float Length = static_cast<float>(FVector::Dist2D(From, To));
+		if (Length > 1.f)
+		{
+			const FVector Direction = (To - From).GetSafeNormal2D();
+			for (float s = FMath::Min(Defile::SampleStep, Length); Walked + s <= Defile::LookAhead; s += Defile::SampleStep)
+			{
+				const FVector P = From + (To - From) * (FMath::Min(s, Length) / Length);
+				const FMilStructureState* Crossing = Engineering->FindCrossingAt(P);
+				if (Crossing && Crossing->Definition && !Crossing->bDestroyed)
+				{
+					OutStructure = static_cast<int32>(Crossing - Engineering->GetStructures().GetData());
+					OutDefile = FDefile::FromCrossing(Crossing->Location, Crossing->Yaw,
+						FVector2D(Crossing->Definition->HalfExtent.X, Crossing->Definition->HalfExtent.Y), Direction);
+					return true;
+				}
+				if (s >= Length)
+				{
+					break;
+				}
+			}
+		}
+		Walked += Length;
+		From = To;
+	}
+	return false;
+}
+
+static TAutoConsoleVariable<int32> CVarFormationDefile(TEXT("MilSim.Formation.Defile"), 1,
+	TEXT("FK-3: Verbaende queren Bruecken und Furten in Reihe (1) oder wie frueher alle zugleich (0, Gegenprobe)"));
+
+void UMilFormationSubsystem::UpdateDefiles(float StepSeconds)
+{
+	using namespace MilSim::Formation;
+	if (CVarFormationDefile.GetValueOnGameThread() == 0)
+	{
+		Defiles.Reset();
+		DefileOfIndex.Reset();
+		DefileQueueOfIndex.Reset();
+		DefileRootIndex.Reset();
+		return;
+	}
+	const FMilUnitStore& Store = UnitSubsystem->GetStore();
+	const int32 Num = Store.Num();
+	const int64 Step = SimLODSubsystem->GetStepIndex();
+	const float StepLength = FMath::Max(StepSeconds, 0.001f);
+
+	// 1) Laufende Engstellen beenden: alle hinueber, Fuehrer kehrt um oder fehlt, Hoechstdauer
+	for (int32 d = Defiles.Num() - 1; d >= 0; --d)
+	{
+		const FDefileState& D = Defiles[d];
+		const int32 RootIndex = Store.IndexOf(D.Root);
+		const TCHAR* Reason = nullptr;
+		if (RootIndex == INDEX_NONE || !Store.CanAct(D.Root))
+		{
+			Reason = TEXT("Fuehrer fehlt");
+		}
+		else if (Step - D.StartStep > D.TimeoutSteps)
+		{
+			Reason = TEXT("Hoechstdauer");
+		}
+		else if (D.Defile.DistanceBeforeEntry(Store.GetTransforms()[RootIndex].Location) > 2.f * Defile::LookAhead)
+		{
+			Reason = TEXT("Fuehrer kehrt um");
+		}
+		else
+		{
+			bool bAllPassed = true;
+			for (const FMilUnitId Unit : D.Queue)
+			{
+				const int32 Index = Store.IndexOf(Unit);
+				if (Index != INDEX_NONE && Store.CanAct(Unit) && !D.Defile.HasPassed(Store.GetTransforms()[Index].Location))
+				{
+					bAllPassed = false;
+					break;
+				}
+			}
+			Reason = bAllPassed ? TEXT("alle hinueber") : nullptr;
+		}
+		if (Reason)
+		{
+			UE_LOG(LogMilSimMovement, Verbose, TEXT("Engstelle %d: Verband von %s entfaltet sich wieder (%s, %.1f s)"), D.Structure,
+				*D.Root.ToString(), Reason, (Step - D.StartStep) * StepLength);
+			RecentDefiles.Add(D.Root, TPair<int32, int64>(D.Structure, Step));
+			Defiles.RemoveAt(d);
+		}
+	}
+
+	// 2) Neue Engstellen auf dem Weg der Fuehrer (gestaffelt; nur Fuehrer mit mindestens zwei Folgern)
+	if (Step % DefileCheckInterval == 0 && !FollowEntries.IsEmpty())
+	{
+		const int64 RestartSteps = FMath::CeilToInt64(Defile::RestartSeconds / StepLength);
+		for (auto It = RecentDefiles.CreateIterator(); It; ++It)
+		{
+			if (Step - It->Value.Value > RestartSteps)
+			{
+				It.RemoveCurrent();
+			}
+		}
+		TArray<int32> FollowerCount;
+		FollowerCount.Init(0, Num);
+		for (int32 k = 0; k < FollowEntries.Num(); ++k)
+		{
+			if (FollowerCount.IsValidIndex(ChainRootIndex[k]))
+			{
+				++FollowerCount[ChainRootIndex[k]];
+			}
+		}
+		TArray<int32, TInlineAllocator<8>> NewRoots;
+		for (int32 r = 0; r < Num; ++r)
+		{
+			if (FollowerCount[r] < 2)
+			{
+				continue;
+			}
+			const FMilUnitPath& Path = Store.GetPaths()[r];
+			if (!Path.HasRemainingWaypoints() || Path.bFormationRoute)
+			{
+				continue;
+			}
+			const FMilUnitId Root = Store.GetIdentities()[r].Id;
+			if (Defiles.ContainsByPredicate([Root](const FDefileState& D) { return D.Root == Root; }))
+			{
+				continue;
+			}
+			FDefileState State;
+			if (!FindDefileAhead(r, State.Structure, State.Defile))
+			{
+				continue;
+			}
+			if (const TPair<int32, int64>* Recent = RecentDefiles.Find(Root); Recent && Recent->Key == State.Structure)
+			{
+				continue; // eben erst gequert (Hoechstdauer oder Ende auf der Bruecke) - nicht gleich wieder einreihen
+			}
+			State.Root = Root;
+			State.StartStep = Step;
+			Defiles.Add(MoveTemp(State));
+			NewRoots.Add(r);
+		}
+		if (!NewRoots.IsEmpty())
+		{
+			// Folger je neuem Fuehrer sammeln (eine Runde ueber alle Eintraege), Reihenfolge der Querung planen
+			const int32 FirstNew = Defiles.Num() - NewRoots.Num();
+			TArray<TArray<int32>> Members;
+			Members.SetNum(NewRoots.Num());
+			for (int32 k = 0; k < FollowEntries.Num(); ++k)
+			{
+				const int32 n = NewRoots.Find(ChainRootIndex[k]);
+				if (n != INDEX_NONE)
+				{
+					Members[n].Add(FollowEntries[k].UnitIndex);
+				}
+			}
+			for (int32 n = 0; n < NewRoots.Num(); ++n)
+			{
+				FDefileState& D = Defiles[FirstNew + n];
+				Members[n].Sort(); // reproduzierbar unabhaengig von der Reihenfolge der Eintraege
+				TArray<FVector> Positions;
+				Positions.Reserve(Members[n].Num());
+				for (const int32 Index : Members[n])
+				{
+					Positions.Add(Store.GetTransforms()[Index].Location);
+				}
+				D.Plan = PlanDefileCrossing(Positions, D.Defile);
+				D.Queue.Reserve(D.Plan.Order.Num());
+				for (const int32 Member : D.Plan.Order)
+				{
+					D.Queue.Add(Store.GetIdentities()[Members[n][Member]].Id);
+				}
+				D.TimeoutSteps = FMath::CeilToInt64(DefileTimeoutSeconds(D.Plan, D.Defile) / StepLength);
+				UE_LOG(LogMilSimMovement, Verbose, TEXT("Engstelle %d (%.0f m breit): Verband von %s geht in %d Reihe(n), %d Folger"),
+					D.Structure, D.Defile.Width / 100.f, *D.Root.ToString(), D.Plan.Files, D.Queue.Num());
+			}
+		}
+	}
+
+	// 3) Zuordnung je Einheitenindex fuer diesen Schritt
+	DefileRootIndex.Reset();
+	if (Defiles.IsEmpty())
+	{
+		DefileOfIndex.Reset();
+		DefileQueueOfIndex.Reset();
+		return;
+	}
+	DefileOfIndex.Init(INDEX_NONE, Num);
+	DefileQueueOfIndex.Init(INDEX_NONE, Num);
+	for (int32 d = 0; d < Defiles.Num(); ++d)
+	{
+		const int32 RootIndex = Store.IndexOf(Defiles[d].Root);
+		DefileRootIndex.Add(RootIndex);
+		if (RootIndex != INDEX_NONE)
+		{
+			DefileOfIndex[RootIndex] = d;
+		}
+		for (int32 q = 0; q < Defiles[d].Queue.Num(); ++q)
+		{
+			const int32 Index = Store.IndexOf(Defiles[d].Queue[q]);
+			if (Index != INDEX_NONE)
+			{
+				DefileOfIndex[Index] = d;
+				DefileQueueOfIndex[Index] = q;
+			}
+		}
+	}
+}
+
+bool UMilFormationSubsystem::IsUnitInDefile(FMilUnitId Unit) const
+{
+	const int32 Index = UnitSubsystem->GetStore().IndexOf(Unit);
+	return DefileOfIndex.IsValidIndex(Index) && DefileOfIndex[Index] != INDEX_NONE;
 }
 
 void UMilFormationSubsystem::UpdateFollowerRouting(float StepSeconds)
@@ -1201,6 +1446,11 @@ void UMilFormationSubsystem::ValidateFollowerSteps()
 		return;
 	}
 	FMilUnitStore& Store = UnitSubsystem->GetStoreMutable();
+	const UMilEngineeringSubsystem* Engineering = GetWorld()->GetSubsystem<UMilEngineeringSubsystem>();
+	if (Engineering && Engineering->GetStructures().IsEmpty())
+	{
+		Engineering = nullptr;
+	}
 	int32 NumRaycasts = 0;
 	for (int32 k = 0; k < FollowEntries.Num(); ++k)
 	{
@@ -1220,6 +1470,28 @@ void UMilFormationSubsystem::ValidateFollowerSteps()
 		const FVector Before = bEveryStep ? PositionsBeforeFollow[k] : LastValidated[k];
 		if (FVector::DistSquared2D(Before, Transform.Location) >= 1.f && !ClearanceSubsystem->IsSegmentClear(Before, Transform.Location))
 		{
+			// FK-3: Auf einer Querung (Bruecke, Furt) nicht per Navmesh-Strahl pruefen - der trifft am Rand des schmalen
+			// Decks oder die Ebene darunter und hielt Soldaten dort dauerhaft fest. Laengs ist das Deck frei, quer wird auf
+			// die nutzbare Breite begrenzt - auch auf dem Uebergang zur Rampe (RampMargin hinter den Enden; dort traf der Strahl
+			// die Kante zwischen Deck und Gelaende). Weiter draussen gilt wieder der Strahl.
+			if (Engineering)
+			{
+				const FMilStructureState* Crossing = Engineering->FindCrossingAt(Before);
+				if (Crossing && Crossing->Definition && !Crossing->bDestroyed)
+				{
+					const FVector Axis = FRotator(0.f, Crossing->Yaw, 0.f).Vector().GetSafeNormal2D();
+					const FVector Side(-Axis.Y, Axis.X, 0.f);
+					const FVector Local = Transform.Location - Crossing->Location;
+					if (FMath::Abs(FVector::DotProduct(Local, Axis)) <= Crossing->Definition->HalfExtent.X + MilSim::Formation::Defile::RampMargin)
+					{
+						const float MaxLateral = FMath::Max(Crossing->Definition->HalfExtent.Y - MilSim::Formation::Defile::EdgeMargin, 0.f);
+						const float Lateral = static_cast<float>(FVector::DotProduct(Local, Side));
+						Transform.Location += Side * (FMath::Clamp(Lateral, -MaxLateral, MaxLateral) - Lateral);
+						LastValidated[k] = Transform.Location;
+						continue;
+					}
+				}
+			}
 			// Schritt ins Hindernis (Navmesh-Strahl blockiert): zuruecksetzen, Umweg anfordern
 			FVector Hit;
 			++NumRaycasts;
