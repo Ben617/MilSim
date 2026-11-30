@@ -1,0 +1,42 @@
+kind;key;measure;min_m;max_m;source;note
+posture;MilSim.Posture.Standing;height;1.60;1.95;Anthropometrie (Mann 1,75-1,80 m, mit Helm);Rechenmass Haltungshoehe je Einheitendefinition
+posture;MilSim.Posture.Kneeling;height;0.95;1.40;Anthropometrie (kniend etwa 1,20 m);Rechenmass Haltungshoehe
+posture;MilSim.Posture.Prone;height;0.25;0.60;Anthropometrie (liegend etwa 0,40 m mit Rucksack);Rechenmass Haltungshoehe
+figure;MilSim.Visual.Soldier;height;1.60;2.00;Anthropometrie, mit Helm;Bildmass statische Figur
+figure;AnimCatalog;height;1.60;2.00;Anthropometrie, mit Helm;Bildmass Figur mit Skelett
+building;FloorHeight;height;2.60;3.60;Bauordnung/typische Werte (lichte Hoehe 2,4-2,5 m + Decke);Rechenmass Geschosshoehe der Gebaeude mit mehreren Geschossen
+building;HallHeight;height;2.60;12.00;typische Werte (Tankstelle 4-5 m, Scheune 6 m, Kirchenschiff 8-12 m, Hangar 8-12 m);Rechenmass Hoehe der eingeschossigen Gebaeude und Hallen
+structure;DA_Terrain_Hedge;height;1.20;2.60;Landwirtschaft (Hecke 1,5-2,5 m);Rechenmass Hoehe
+structure;DA_Structure_TrenchShallow;dig;0.70;1.10;Feldhandbuch (flacher Graben 0,8-1,0 m);Rechenmass Grabentiefe
+structure;DA_Structure_TrenchDeep;dig;1.50;1.95;Feldhandbuch (tiefer Graben 1,6-1,8 m);Rechenmass Grabentiefe
+road;Highway;width;10.00;14.00;RAA (zweibahnig je 2 x 3,5-3,75 m + Seitenstreifen; einbahnig 11-12 m);Rechenmass Standardbreite
+road;Main;width;6.00;8.50;RAL (Landstrasse 2 x 3,0-3,5 m + Bankett);Rechenmass Standardbreite
+road;Town;width;5.00;7.50;RASt (Ortsstrasse 5,5-6,5 m);Rechenmass Standardbreite
+road;Track;width;2.50;4.50;Wirtschaftsweg 3,0-3,5 m;Rechenmass Standardbreite
+vegetation;MilSim.Visual.Tree;height;15.00;35.00;Forst (Nadelbaum 20-35 m, junge Bestaende kleiner);Bildmass bei mittlerer Skalierung der Regel
+vegetation;MilSim.Visual.TreeLeaf;height;5.00;30.00;Forst (Laubbaum 15-30 m; Bruchwald im Moor 5-12 m);Bildmass bei mittlerer Skalierung
+vegetation;MilSim.Visual.Bush;height;0.80;4.00;Busch 1-4 m;Bildmass bei mittlerer Skalierung
+vegetation;MilSim.Visual.Grass;height;0.05;0.80;Wiese 0,1-0,6 m;Bildmass bei mittlerer Skalierung
+vegetation;MilSim.Visual.GrassTall;height;0.30;1.50;Hochstauden 0,5-1,2 m;Bildmass bei mittlerer Skalierung
+vegetation;MilSim.Visual.Flowers;height;0.10;1.00;Wiesenblumen 0,2-0,8 m;Bildmass bei mittlerer Skalierung
+vegetation;MilSim.Visual.Reed;height;1.00;3.50;Schilf 1,5-3 m;Bildmass bei mittlerer Skalierung
+vegetation;MilSim.Visual.Wheat;height;0.60;1.30;Getreide 0,8-1,2 m;Bildmass bei mittlerer Skalierung
+vegetation;MilSim.Visual.Maize;height;1.80;3.20;Mais 2-3 m;Bildmass bei mittlerer Skalierung
+vegetation;MilSim.Visual.Rapeseed;height;0.80;1.90;Raps 1,2-1,8 m;Bildmass bei mittlerer Skalierung
+vegetation;MilSim.Visual.Sprout;height;0.03;0.50;Saat/Jungpflanzen;Bildmass bei mittlerer Skalierung
+vegetation;MilSim.Visual.Stubble;height;0.03;0.40;Stoppeln 0,1-0,3 m;Bildmass bei mittlerer Skalierung
+tolerance;vehicle_dimensions;ratio;0.90;1.10;models.csv (Bezug je Fahrzeug, Quelle dort);Rechenmass Dimensions (Laenge, Breite, Hoehe) gegen models.csv
+tolerance;structure_model;ratio;0.80;1.50;structures.csv bzw. Definition;Bildmass Modell gegen Rechenmass Grundriss (nur Masse ab 1 m; Brustwehr und Aushub liegen um die Grube)
+tolerance;vehicle_length_gun;ratio;0.90;1.10;models.csv (Wanne + Rohrlaenge);Obergrenze der Laenge = (Wanne + Rohr) x 1,1 - das Rechenmass enthaelt den Rohrueberstand
+tolerance;heli_length;ratio;0.90;2.00;models.csv (Rumpf);Hubschrauber: Rechenmass mit Rotorkreis, models.csv Rumpflaenge
+tolerance;heli_width;ratio;0.30;1.10;models.csv (Rotorkreis);Hubschrauber: Rechenmass Rumpf mit Stummelfluegeln, models.csv Rotorkreis
+exception;DA_Terrain_PowerPole;Breite/Rechenmass;0;0;-;Quertraeger im Bild, Rechenmass nur der Mast
+exception;DA_Structure_TrenchEndDeep;Breite/Rechenmass;0;0;-;Stirnwand mit Brustwehr ringsum, Rechenmass nur der Grabenkopf (0,8 m)
+exception;DA_Structure_TrenchEndShallow;Breite/Rechenmass;0;0;-;Stirnwand mit Brustwehr ringsum, Rechenmass nur der Grabenkopf (0,8 m)
+exception;DA_Building_Industry;FloorHeight;0;0;-;Industriegeschoss 4,5-6 m (Hallenbau)
+exception;DA_Building_Station;FloorHeight;0;0;-;Bahnhofshalle, Geschoss 4 m
+exception;DA_Building_ChurchTower;FloorHeight;0;0;-;Turmgeschoss 4 m (Glockenstuhl)
+exception;DA_Building_Shelter;HallHeight;0;0;-;Unterstand/Wartehaeuschen 2,3-2,5 m
+exception;DA_Terrain_RockPile;Laenge/Rechenmass;0;0;-;natuerliche Form, Rand des Grundrisses unregelmaessig
+exception;DA_Structure_Cave;Laenge/Rechenmass;0;0;-;Felsdach steht ueber den Eingang hinaus
+exception;DA_Structure_Sandbag;Laenge/Rechenmass;0;0;-;Sackreihe mit Fugen, Rechenmass als geschlossene Wand

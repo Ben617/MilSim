@@ -532,3 +532,15 @@ Grund und Hinweise für spätere Merges mit Claude oder anderen Branches.
   Transportfortschritt und den M8-Test gemeinsam übernehmen. Alte objektbasierte Transaktionsarrays müssen
   weiterhin ladbar bleiben; kompakte Zeilen vor der strengen Bilanzprüfung vollständig expandieren. Keine
   `.uasset`- oder `.umap`-Datei auswählen.
+
+## 2026-11-30 – Kapitel KG (KG-S2), Branch `korrekturen-ortschaft-wasser`
+
+- **Binärdateien verändert:** 61 Fahrzeugdefinitionen `Content/MilSim/Data/**/DA_Vehicle_*.uasset`. Geändert ist nur
+  das Rechenmaß `Dimensions` und, wo eine Höhe sich änderte, `MastHeight` (Sensorhöhe bleibt gleich).
+- **Warum:** Maßstabsprüfung `MilSim.Editor.ScaleCheck`; Rechenmaß auf `Data/Art/Vehicles/models.csv` gesetzt
+  (Benutzer 2026-11-30). Liste mit Vorher/Nachher: `Saved/Reports/VehicleDimensions.csv`, erzeugt von
+  `Scripts/Python/fix_vehicle_dimensions.py`. Die Quelltabellen `Data/Real/vehicles.csv`, `aircraft.csv`,
+  `ships.csv` sind gleich nachgeführt.
+- **Merge-Hinweis:** Bei Konflikt die Assets des anderen Strangs nehmen und `fix_vehicle_dimensions.py` erneut
+  ausführen. Vorher die `pending`-Zeilen mit `MilSim.Editor.ScaleCheck` neu erzeugen lassen, oder
+  `import_real_data.py` mit den nachgeführten CSV-Dateien laufen lassen.

@@ -165,11 +165,13 @@ void UMilPerceptionSubsystem::RefreshGlareSources()
 	}
 	if (const UMilEngineeringSubsystem* Engineering = GetWorld() ? GetWorld()->GetSubsystem<UMilEngineeringSubsystem>() : nullptr)
 	{
-		for (const FMilStructureState& Structure : Engineering->GetStructures())
+		// KG-M6: nur die brennenden (vorher alle Bauwerke je Aufruf - auf 20 x 40 km ueber 160 000, 1,3 ms je Schritt)
+		const TConstArrayView<FMilStructureState> Structures = Engineering->GetStructures();
+		for (const int32 s : Engineering->GetBurning())
 		{
-			if (!Structure.bDestroyed && Structure.Fire > 0.f)
+			if (Structures.IsValidIndex(s) && !Structures[s].bDestroyed && Structures[s].Fire > 0.f)
 			{
-				GlareSources.Add(Structure.Location);
+				GlareSources.Add(Structures[s].Location);
 			}
 		}
 	}

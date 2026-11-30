@@ -43,6 +43,49 @@ Ryzen 5 3600 / 32 GB / RX 9060 XT. Simulation im Lastfall Fight mit 5 000 Soldat
 
 **Testnamen:** `MilSimPerf.Stress.<Fall>_<N>` mit N = 500/1000/2500/**5000** (tatsächlich 5 040 Soldaten) – nicht `_5040`; ein falscher Filter misst nichts, `Scripts/run_perf.sh` zeigt dann die letzten alten Zeilen aus `summary.csv`.
 
+## Kapitel KG abgeschlossen (KG-M6, 2026-11-30)
+
+`MilSimPerf.MapSize` nach allen Abhilfen (Startwert 1; Speicher = Zuwachs, streut):
+
+| Karte | Orte je km² | Aufbau | Generator | Speicher | Komponenten | Spielstand | Schritt |
+|---|---|---|---|---|---|---|---|
+| 8 × 8 km | 0,4 | 14,7 s | 5,1 s | ~0,3 GB | 22 605 | 1,5 MB | 0,8 ms |
+| 12 × 12 km | 0,4 | 16,0 s | 8,1 s | ~0,4 GB | 45 294 | 3,2 MB | 6,2 ms |
+| 20 × 20 km | 0,4 | 28,7 s | 10,0 s | ~0,8 GB | 118 991 | 8,8 MB | 9,2 ms |
+| 20 × 40 km | 0,15 | 26,0 s | 11,5 s | ~2,2 GB | 111 898 | 10,8 MB | 9,6 ms |
+| 20 × 40 km | 0,4 | 51,5 s | 13,1 s | ~2,2 GB | 233 094 | 17,4 MB | 14,9 ms |
+| 20 × 40 km | 2 | 82,2 s | 14,7 s | ~3,2 GB | 525 765 | 21,3 MB | 17,8 ms |
+
+Alle unter dem Ladeziel von 2 Minuten und unter 50 MB Spielstand. Der Schritt ist hier ein kurzer Lauf mit zwei
+Kompanien direkt nach dem Aufbau. Ab 64 km² streamt das Gelände, und die Kacheln entstehen in den ersten Schritten;
+dieser Lauf misst sie mit. Maßgeblich sind die Lastfälle:
+
+| Lastfall | Mittel / p99 ms | Schüsse / Treffer |
+|---|---|---|
+| `MilSimPerf.WorldGenerated.Mech_5000` (erzeugt 20 × 40 km, 0,15) | 8,63 / 17,31 | 5 152 / 132 |
+| `MilSimPerf.WorldGenerated.Fight_5000` | 7,04 / 14,72 | 0 / 0 (wie Brigade, s. u.) |
+| `MilSimPerf.World.Mech_5000` (Brigade-Karte) | 8,13 / 12,39 | 35 537 / 763 bitgleich |
+| `MilSimPerf.World.Fight_5000` (Brigade-Karte) | 5,71 / 8,31 | 0 / 0 |
+
+- **Fight auf den großen Karten** hat keinen Feuerkampf, auch auf `L_World_Brigade` nicht (0 Schüsse). Dort misst
+  er nur die Grundlast der Infanterie; für das Gefecht ist Mech maßgeblich.
+- **Mech auf der erzeugten Karte** liegt im Mittel im Bereich der Brigade-Karte. p99 ist höher (17,3 statt 12,4 ms).
+  Ursache sind Spitzen beim Nachladen von Geländekacheln. Die Anzeige läuft weiter über `MilSimPerf.WorldGenerated`.
+- **Reihenfolge im selben Prozess:** `World.Mech_5000` liefert nach `Stress.Fight` und `Stress.Mech` im selben
+  Lauf 34 974 / 735, allein gestartet bitgleich 35 537 / 763. Bezugswerte deshalb einzeln messen.
+- **Neu seit KG-M1:**
+  - Bauwerke im Spielstand gepackt (`FMilSavedStructureList`, `bStructuresPacked`).
+  - Gelände-Streaming für erzeugte Welten über 64 km².
+  - Sichtweite für Bauwerke 8 km und Geländeobjekte 3 km.
+  - Wärmebild-Blendung nur noch über die brennenden Bauwerke: `RefreshGlareSources` kostete 1,3 ms je Schritt.
+    Dazu wird `Burning` jetzt beim Laden neu aufgebaut; vorher brannte nach dem Laden nichts weiter.
+- **Maßstab (KG-S1/S2):**
+  - Rechenmaß von 61 Fahrzeugen auf `models.csv` gesetzt.
+  - Alle Stress-Lastfälle (24 × 5 000) und World.Mech/Conceal bitgleich zum Stand davor. Die Lastfälle nutzen die
+    allgemeinen Typen, deren Maße schon passten. Die korrigierten Fahrzeuge wirken in Gefechten mit nationalen
+    Kräften.
+- Alle 551 Tests grün.
+
 ## KG-M1 Kartengröße gemessen (2026-11-29)
 
 Test `MilSimPerf.MapSize.<X>x<Y>[_<Orte je km²>]` (neu, `MilMapSizePerfTests.cpp`): erzeugte Welt mit Startwert 1, je

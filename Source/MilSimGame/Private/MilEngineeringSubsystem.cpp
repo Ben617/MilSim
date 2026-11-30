@@ -5726,6 +5726,7 @@ void UMilEngineeringSubsystem::RestoreState(const TArray<FMilSavedStructure>& In
 	}
 	Structures.Reset();
 	StructureGrid.Reset();
+	Burning.Reset();	// KG-M6: wird unten aus dem Stand neu aufgebaut (vorher brannte nach dem Laden nichts weiter)
 	Tunnels.Reset();	// FW-M6
 	Travelers.Reset();
 	TrenchLines.Reset();	// K7-4
@@ -5783,6 +5784,10 @@ void UMilEngineeringSubsystem::RestoreState(const TArray<FMilSavedStructure>& In
 		State.RoomFire = Saved.RoomFire;	// KA-M10
 		State.RoomSmoke = Saved.RoomSmoke;
 		State.bDestroyed = Saved.bDestroyed;
+		if (State.Fire > 0.f && !State.bDestroyed)
+		{
+			Burning.AddUnique(Index);
+		}
 		if (AMilStructureActor* Actor = Cast<AMilStructureActor>(State.Actor.Get()))
 		{
 			for (const FVector& Breach : State.Breaches)

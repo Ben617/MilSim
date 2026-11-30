@@ -331,10 +331,11 @@ TSharedRef<SWidget> SMilMainMenu::BuildGeneratorControls()
 				Button(TEXT("Wuerfeln"), [this]() { Setup.World.Seed = FMath::Rand() % 99999999 + 1; }, 110.f)
 			]
 		]
-		+ SVerticalBox::Slot().AutoHeight().Padding(0, 2)[Row(TEXT("Breite Ost-West (m)"), 1000.f, 8000.f,
-			[this]() { return Setup.World.SizeMetersY; }, [this](float V) { Setup.World.SizeMetersY = V; }, 0)]
-		+ SVerticalBox::Slot().AutoHeight().Padding(0, 2)[Row(TEXT("Tiefe Nord-Sued (m)"), 1000.f, 8000.f,
-			[this]() { return Setup.World.SizeMetersX; }, [this](float V) { Setup.World.SizeMetersX = V; }, 0)]
+		// KG-M5: bis 40 km je Seite, Flaeche hoechstens 20 x 40 km (die jeweils andere Seite wird nachgefuehrt)
+		+ SVerticalBox::Slot().AutoHeight().Padding(0, 2)[Row(TEXT("Breite Ost-West (m)"), MilSim::Scenario::MinWorldSideMeters, MilSim::Scenario::MaxWorldSideMeters,
+			[this]() { return Setup.World.SizeMetersY; }, [this](float V) { Setup.World.SizeMetersY = V; MilSim::Scenario::ClampWorldArea(Setup.World, false); }, 0)]
+		+ SVerticalBox::Slot().AutoHeight().Padding(0, 2)[Row(TEXT("Tiefe Nord-Sued (m)"), MilSim::Scenario::MinWorldSideMeters, MilSim::Scenario::MaxWorldSideMeters,
+			[this]() { return Setup.World.SizeMetersX; }, [this](float V) { Setup.World.SizeMetersX = V; MilSim::Scenario::ClampWorldArea(Setup.World, true); }, 0)]
 		+ SVerticalBox::Slot().AutoHeight().Padding(0, 2)[Row(TEXT("Orte je Quadratkilometer"), 0.f, 2.f,
 			[this]() { return Setup.World.SettlementsPerSqKm; }, [this](float V) { Setup.World.SettlementsPerSqKm = V; }, 2)]
 		+ SVerticalBox::Slot().AutoHeight().Padding(0, 2)[Row(TEXT("Waldanteil"), 0.f, 0.6f,
@@ -350,10 +351,18 @@ TSharedRef<SWidget> SMilMainMenu::BuildGeneratorControls()
 		[
 			SNew(STextBlock).AutoWrapText(true).ColorAndOpacity(DimColor).Text_Lambda([this]()
 			{
-				return FText::FromString(FString::Printf(
+				FString Text = FString::Printf(
 					TEXT("Die Welt entsteht beim Start: Gelaende mit Erosion, Fluesse und Seen, Orte und Strassennetz mit Bruecken, "
 						"Wald und Felder, Aufstellungsraeume und Ziele. %.0f x %.0f m, Startwert %d."),
-					Setup.World.SizeMetersX, Setup.World.SizeMetersY, Setup.World.Seed));
+					Setup.World.SizeMetersX, Setup.World.SizeMetersY, Setup.World.Seed);
+				// KG-M5 (Entscheidung §6.4): bei grossen Karten erwartete Orte, Gebaeude und Aufbauzeit, damit die Wahl bewusst faellt
+				const MilSim::Scenario::FWorldEstimate Estimate = MilSim::Scenario::EstimateWorld(Setup.World);
+				if (Estimate.AreaSqKm > 64.f)
+				{
+					Text += FString::Printf(TEXT("\nGrosse Karte (%.0f km2): etwa %d Orte und %d Gebaeude, Aufbau etwa %.0f s."),
+						Estimate.AreaSqKm, Estimate.Settlements, Estimate.Buildings, Estimate.BuildSeconds);
+				}
+				return FText::FromString(Text);
 			})
 		];
 }

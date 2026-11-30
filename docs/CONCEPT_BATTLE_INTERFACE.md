@@ -184,6 +184,12 @@ GS-M1 bis GS-M5 brauchen die Weltkarte nicht. Sie sind mit den Beispiel-JSONs vo
 **Entscheidungen zu §12** – Vorgaben, bis der Benutzer anders entscheidet:
 1. **Karte:** Hat das Paket ein Kartenpaket, gilt die passende Karte aus `UMilSimSettings::MenuMaps`. Sonst wird
    sie erzeugt: Größe = Durchmesser des Gefechtsraums, 1,5 bis 8 km; Startwert aus dem Paket.
+   **Notiz Kapitel KG (2026-11-30, Gefechtsseite):** Die Gefechtsseite nimmt erzeugte Karten jetzt **bis 40 km je
+   Seite und höchstens 800 km² (20 × 40 km)** an (`MilSim::Scenario::ClampWorldArea` in `UMilBattleGateway`; größere
+   Anfragen werden mit Warnung im Log gekürzt, kleine ab 500 m bleiben wie angefragt). Der Vertrag bleibt unverändert
+   (keine neue Schemaversion, `SizeMetersX/Y` wie bisher). Die Weltkarte begrenzt den Durchmesser heute selbst auf
+   8 km (`MilStrategicBattleRequest.cpp`, `FMath::Clamp(RadiusKm * 2000, 1500, 8000)`); ob und wie weit sie das
+   anhebt, entscheidet der Weltkarten-Strang. Aufbauzeit großer Karten: siehe `docs/PERFORMANCE.md` (KG).
 2. **Zeitlimit:** nur, wenn die Anfrage eines setzt (`timeLimitMinutes > 0`); sonst Siegbedingung bzw. Rückzug.
 3. **Abbruch durch den Spieler:** zählt als Rückzug der Spielerseite (`EMilBattleEndReason::Aborted`). Die Verluste
    bis dahin gelten.

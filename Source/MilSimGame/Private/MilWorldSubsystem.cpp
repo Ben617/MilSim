@@ -1,4 +1,5 @@
 #include "MilWorldSubsystem.h"
+#include "MilLoadProgress.h"
 #include "MilSimSettings.h"
 #include "Misc/ScopeExit.h"
 #include "MilInstancedStructures.h"
@@ -138,6 +139,10 @@ bool UMilWorldSubsystem::Build(const UMilWorldDescription* InDescription, FStrin
 		PhaseStart = Now;
 	};
 
+	// KG-M2: Fortschritt (Anteile siehe MilLoadProgress.h)
+	namespace LP = MilSim::LoadProgress;
+	LP::Report(LP::GeneratorEnd, FText::FromString(TEXT("Gelaende wird aufgebaut")));
+
 	// Gelaende
 	FActorSpawnParameters Params;
 	Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
@@ -181,8 +186,15 @@ bool UMilWorldSubsystem::Build(const UMilWorldDescription* InDescription, FStrin
 		return GetHeightAt(FVector(At.X, At.Y, 0.f));
 	};
 	// Strassen: Punkte folgen dem Gelaende
+	LP::Report(LP::TerrainEnd, FText::FromString(TEXT("Strassen werden gebaut")));
+	int32 RoadNumber = 0;
 	for (const FMilWorldRoad& Road : InDescription->Roads)
 	{
+		if (++RoadNumber % 16 == 0)
+		{
+			LP::ReportWithin(LP::TerrainEnd, FMath::Lerp(LP::TerrainEnd, LP::RoadsEnd, 0.8f), static_cast<float>(RoadNumber) / InDescription->Roads.Num(),
+				FText::FromString(FString::Printf(TEXT("Strassen werden gebaut (%d von %d)"), RoadNumber, InDescription->Roads.Num())));
+		}
 		if (Road.Points.Num() < 2)
 		{
 			continue;
@@ -223,17 +235,25 @@ bool UMilWorldSubsystem::Build(const UMilWorldDescription* InDescription, FStrin
 		Roads.Add(Actor);
 	}
 	// Vegetation (GR-M5): nicht auf den Strassen
+	LP::Report(FMath::Lerp(LP::TerrainEnd, LP::RoadsEnd, 0.8f), FText::FromString(TEXT("Bewuchs wird gesetzt")));
 	if (TerrainActor->Vegetation)
 	{
 		TerrainActor->Vegetation->SetRoads(Roads);
 	}
 	Phase(TEXT("Strassen"));
+	LP::Report(LP::RoadsEnd, FText::FromString(TEXT("Bauwerke werden gesetzt")));
 
 	// Bauwerke: auf dem Gelaende. Gelaendeobjekte mit Daten-Schalter (Hecken) als Instanzen in einem Actor.
 	AMilInstancedStructures* Instanced = World->SpawnActor<AMilInstancedStructures>(AMilInstancedStructures::StaticClass(), FTransform::Identity, Params);
 	InstancedStructures = Instanced;
+	int32 StructureNumber = 0;
 	for (const FMilWorldStructure& Entry : InDescription->Structures)
 	{
+		if (++StructureNumber % 2000 == 0)
+		{
+			LP::ReportWithin(LP::RoadsEnd, LP::StructuresEnd, static_cast<float>(StructureNumber) / InDescription->Structures.Num(),
+				FText::FromString(FString::Printf(TEXT("Bauwerke werden gesetzt (%d von %d)"), StructureNumber, InDescription->Structures.Num())));
+		}
 		const UMilStructureDefinition* Definition = Entry.Definition.LoadSynchronous();
 		if (!Definition)
 		{
@@ -273,6 +293,7 @@ bool UMilWorldSubsystem::Build(const UMilWorldDescription* InDescription, FStrin
 	}
 
 	Phase(TEXT("Bauwerke"));
+	LP::Report(LP::StructuresEnd, FText::FromString(TEXT("Navigation und Gewaesser")));
 
 	// Depots (W-M10): auf dem Gelaende. Aufgeschoben erzeugen wie die Bauwerke - AMilDepotActor meldet sich
 	// in BeginPlay bei der Logistik an und braucht Fraktion und Bestand dafuer VORHER.
@@ -359,6 +380,7 @@ bool UMilWorldSubsystem::Build(const UMilWorldDescription* InDescription, FStrin
 	Phase(TEXT("Navmesh-Rufer"));
 	BuildWaterVolumes(*InDescription);
 	Phase(TEXT("Wasser"));
+	LP::Report(LP::WorldEnd, FText::FromString(TEXT("Kraefte werden aufgestellt")));
 	// Die Minimap richtet sich nach der Spielfeldgroesse - sie muss ihren Ausschnitt jetzt neu bestimmen
 	if (UMilMinimapSubsystem* Minimap = World->GetSubsystem<UMilMinimapSubsystem>())
 	{

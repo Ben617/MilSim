@@ -115,6 +115,16 @@ struct FMilSavedStructure
 	UPROPERTY(SaveGame) TArray<float> RoomSmoke;
 };
 
+// KG-M1: Liste der Bauwerke als eigener Typ, damit sie gepackt abgelegt werden kann wie der Kern (SL-M5). Auf einer
+// erzeugten 20 x 40 km-Karte sind es ueber 160 000 Eintraege (fast nur Hecken), ungepackt 1,5 KB je Eintrag.
+USTRUCT()
+struct FMilSavedStructureList
+{
+	GENERATED_BODY()
+
+	UPROPERTY(SaveGame) TArray<FMilSavedStructure> Items;
+};
+
 // Geraeumte Gasse durch ein Minenfeld
 USTRUCT()
 struct FMilSavedLane
@@ -328,7 +338,11 @@ public:
 	UPROPERTY(SaveGame) int32 WorldRawBytes = 0;
 
 	// --- SL-M3: Subsysteme ---
+	// Bauwerke: gepackt in StructureData (KG-M1, bStructuresPacked); Structures bleibt dann leer. Aeltere Staende
+	// haben nur Structures und laden unveraendert. Lesen ueber UMilSaveSubsystem::GetSavedStructures.
 	UPROPERTY(SaveGame) TArray<FMilSavedStructure> Structures;
+	UPROPERTY(SaveGame) bool bStructuresPacked = false;
+	UPROPERTY(SaveGame) TArray<uint8> StructureData;
 	UPROPERTY(SaveGame) TArray<FMilSavedMinefield> Minefields;
 	UPROPERTY(SaveGame) TArray<FMilSavedIED> IEDs;
 	UPROPERTY(SaveGame) TArray<FMilSavedDepot> Depots;
@@ -384,6 +398,8 @@ public:
 	// Kartenpaket ohne das Praefix der Editor-Vorschau (UEDPIE_0_...), damit ein im Editor gezogener Stand auch
 	// im fertigen Spiel zur Karte passt
 	static FString NormalizeMapPackage(const FString& Package);
+	// Bauwerke eines Spielstands, gepackt oder nicht (KG-M1)
+	static void GetSavedStructures(const UMilSaveGame& Save, TArray<FMilSavedStructure>& Out);
 
 	static bool SlotExists(const FString& SlotName);
 	static bool DeleteSlot(const FString& SlotName);

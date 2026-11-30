@@ -1,6 +1,7 @@
 #include "Misc/AutomationTest.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
+#include "UObject/UObjectIterator.h"
 #include "HAL/PlatformMemory.h"
 #include "HAL/FileManager.h"
 #include "Misc/FileHelper.h"
@@ -138,6 +139,30 @@ bool FMilMapSizePerfTest::RunTest(const FString& Parameters)
 			Top += FString::Printf(TEXT("%s %d; "), *Pair.Key.ToString(), Pair.Value);
 		}
 		AddInfo(FString::Printf(TEXT("Komponenten %s nach Actor/Klasse: %s"), *Parameters, *Top));
+		// Speicher je Objektklasse (Ressourcengroesse exklusiv, ohne Engine-Grundlast nur grob): die groessten
+		{
+			TMap<FName, double> Bytes;
+			double Sum = 0.0;
+			for (TObjectIterator<UObject> It; It; ++It)
+			{
+				const double Size = static_cast<double>(It->GetResourceSizeBytes(EResourceSizeMode::EstimatedTotal));
+				if (Size > 0.0)
+				{
+					Bytes.FindOrAdd(It->GetClass()->GetFName()) += Size;
+					Sum += Size;
+				}
+			}
+			Bytes.ValueSort(TGreater<double>());
+			FString Mem;
+			int32 Count = 0;
+			for (const TPair<FName, double>& Pair : Bytes)
+			{
+				if (Count++ >= 12) { break; }
+				Mem += FString::Printf(TEXT("%s %.0f MB; "), *Pair.Key.ToString(), Pair.Value / 1048576.0);
+			}
+			AddInfo(FString::Printf(TEXT("Speicher %s nach Klasse (gesamt %.0f MB, Prozess %.0f MB): %s"), *Parameters, Sum / 1048576.0,
+				FPlatformMemory::GetStats().UsedPhysical / 1048576.0, *Mem));
+		}
 
 		const double SaveStart = FPlatformTime::Seconds();
 		UMilSaveGame* Save = Saves->CreateSnapshot(TEXT("KG-M1"));
@@ -169,7 +194,9 @@ bool FMilMapSizePerfTest::RunTest(const FString& Parameters)
 			}
 			// Bauwerke im Spielstand nach Art (die haeufigsten)
 			TMap<FString, int32> ByDefinition;
-			for (const FMilSavedStructure& Entry : Save->Structures)
+			TArray<FMilSavedStructure> SavedStructures;
+			UMilSaveSubsystem::GetSavedStructures(*Save, SavedStructures);
+			for (const FMilSavedStructure& Entry : SavedStructures)
 			{
 				++ByDefinition.FindOrAdd(Entry.Definition.GetAssetName());
 			}
@@ -181,7 +208,7 @@ bool FMilMapSizePerfTest::RunTest(const FString& Parameters)
 				if (Listed++ >= 8) { break; }
 				Kinds += FString::Printf(TEXT("%s %d; "), *Pair.Key, Pair.Value);
 			}
-			AddInfo(FString::Printf(TEXT("Spielstand %s: %d Bauwerke, Welt ungepackt %.1f MB; Arten: %s"), *Parameters, Save->Structures.Num(),
+			AddInfo(FString::Printf(TEXT("Spielstand %s: %d Bauwerke, Welt ungepackt %.1f MB; Arten: %s"), *Parameters, SavedStructures.Num(),
 				Save->WorldRawBytes / 1048576.0, *Kinds));
 		}
 

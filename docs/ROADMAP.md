@@ -543,5 +543,8 @@ ZG-M9 (Nachzügler: Trümmer im Spielstand, Leitpfosten und Schilder) umgesetzt 
 
 ## Kapitel KG Größere Karten (Benutzer 2026-11-27)
 
-Konzept `docs/CONCEPT_MAPSIZE.md`, **Entwurf – Entscheidungen in §6 offen** (Zielgröße, Gefechtsschnittstelle,
-Ladezeit, Siedlungsdichte). Meilensteine KG-M1 (Messung) bis KG-M6 (Abschluss).
+Konzept `docs/CONCEPT_MAPSIZE.md`, freigegeben 2026-11-29. Meilensteine KG-M1 (Messung) bis KG-M6 (Abschluss),
+dazu KG-S1/S2 (Maßstab). **Abgeschlossen 2026-11-30**; KG-M4 (Straßen streamen) zurückgestellt. Erzeugte Karten
+bis 20 × 40 km im Menü und aus der Gefechtsschnittstelle, Aufbau 26–82 s mit Fortschrittsanzeige, Spielstand
+11–21 MB. Bericht in `docs/PERFORMANCE.md`. Sichttests offen: Ladebildschirm bzw. Fortschrittsdialog, Menü bei
+großen Karten, Baumhöhen, Maßstabsreihe im Fotostudio.

@@ -4,6 +4,7 @@
 #include "MilSettlement.h"
 #include "MilStructure.h"
 #include "MilSimLog.h"
+#include "MilLoadProgress.h"
 
 namespace MilSim::WorldGen
 {
@@ -1880,9 +1881,21 @@ FMilWorldGenReport UMilWorldGenerator::GenerateLandUseAndZones(UMilWorldDescript
 
 FMilWorldGenReport UMilWorldGenerator::GenerateWorld(UMilWorldDescription* World, const FMilWorldGenParams& Params)
 {
+	// KG-M2: Fortschritt (Anteile der Abschnitte nach der Messung bei 20 x 40 km)
+	namespace LP = MilSim::LoadProgress;
+	LP::Report(LP::GeneratorStart, FText::FromString(TEXT("Relief und Gewaesser werden erzeugt")));
 	FMilWorldGenReport Report = GenerateReliefAndWater(World, Params);
+	LP::Report(FMath::Lerp(LP::GeneratorStart, LP::GeneratorEnd, 0.3f), FText::FromString(TEXT("Orte und Strassennetz werden geplant")));
 	const FMilWorldGenReport Towns = GenerateSettlementsAndRoads(World, Params);
+	LP::Report(FMath::Lerp(LP::GeneratorStart, LP::GeneratorEnd, 0.7f), FText::FromString(TEXT("Wald, Felder und Aufstellungsraeume")));
 	const FMilWorldGenReport Land = GenerateLandUseAndZones(World, Params);
+	// KG-M3 (Messung KG-M1: auf 20 x 40 km lag der Bewuchs aller 800 Kacheln im Speicher, rund 11 GB): Grosse erzeugte
+	// Welten streamen das Gelaende wie die grosse Hand-Karte (W-M3) - voll mit Kollision und Bewuchs nur um die
+	// Interessenpunkte. Bis 8 x 8 km (bisherige Hoechstgroesse) bleibt alles wie bisher.
+	{
+		const FVector2D SizeCm = World->HeightField.SizeCm();
+		World->bStreamTerrain = SizeCm.X * SizeCm.Y / 1e10 > MilSim::WorldGen::StreamTerrainAboveSqKm;
+	}
 	Report.Settlements = Towns.Settlements;
 	Report.Buildings = Towns.Buildings;
 	Report.Roads = Towns.Roads;

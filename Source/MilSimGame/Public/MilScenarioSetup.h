@@ -348,6 +348,27 @@ namespace MilSim::Scenario
 	// Generatorparameter aus den Menueeinstellungen und den Projekteinstellungen (W-M8)
 	MILSIMGAME_API FMilWorldGenParams MakeGenParams(const FMilWorldGenSetup& Setup);
 
+	// Kapitel KG (KG-M5): Grenzen der erzeugten Karte im Menue und aus der Gefechtsschnittstelle. Je Seite 1 bis 40 km,
+	// Flaeche hoechstens 20 x 40 km = 800 km2 (Zielgroesse, CONCEPT_MAPSIZE §6).
+	inline constexpr float MinWorldSideMeters = 1000.f;
+	inline constexpr float MaxWorldSideMeters = 40000.f;
+	inline constexpr float MaxWorldAreaSqKm = 800.f;
+	// Seiten in die Grenzen bringen; ist die Flaeche zu gross, wird die Seite gekuerzt, die nicht eben eingestellt
+	// wurde (bKeepX = X bleibt). Liefert true, wenn sich etwas geaendert hat.
+	MILSIMGAME_API bool ClampWorldArea(FMilWorldGenSetup& Setup, bool bKeepX);
+	// Erwartung fuer die Anzeige im Menue (KG-M5, §6.4), geschaetzt aus der Messung KG-M1
+	struct FWorldEstimate
+	{
+		float AreaSqKm = 0.f;
+		int32 Settlements = 0;
+		int32 Buildings = 0;
+		float BuildSeconds = 0.f;
+	};
+	MILSIMGAME_API FWorldEstimate EstimateWorld(const FMilWorldGenSetup& Setup);
+	// Kennwerte der Schaetzung (Messung MilSimPerf.MapSize; nach Aenderungen am Aufbau nachfuehren)
+	inline constexpr float BuildSecondsPerSqKm = 0.092f;
+	inline constexpr float BuildSecondsPerBuilding = 0.0038f;
+
 	// Rolle einer Seite fuer die Strategiewahl (Kapitel ST, ST-M3): Angreifer ist, wer den Auftrag Angriff
 	// hat - und der Spieler ohne KI-Auftrag, wenn die Gegenseite verteidigt. Eine Stelle fuer Menue und
 	// Strategie-Subsystem, damit sie nicht auseinanderlaufen.

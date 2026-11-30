@@ -282,9 +282,24 @@ UMilSaveGame* UMilSaveSubsystem::CreateSnapshot(const FString& DisplayName) cons
 	}
 
 	// --- SL-M3: Subsysteme ---
+	int32 StructureCount = 0;
 	if (const UMilEngineeringSubsystem* Engineering = World ? World->GetSubsystem<UMilEngineeringSubsystem>() : nullptr)
 	{
-		Engineering->CaptureState(Save->Structures, Save->Minefields, Save->IEDs);
+		FMilSavedStructureList List;
+		Engineering->CaptureState(List.Items, Save->Minefields, Save->IEDs);
+		// KG-M1: gepackt; faellt das Packen aus, ungepackt wie bisher
+		if (WriteStruct(List, Save->StructureData))
+		{
+			Save->bStructuresPacked = true;
+			Save->Structures.Reset();
+		}
+		else
+		{
+			Save->bStructuresPacked = false;
+			Save->StructureData.Reset();
+			Save->Structures = MoveTemp(List.Items);
+		}
+		StructureCount = Save->bStructuresPacked ? List.Items.Num() : Save->Structures.Num();
 		Engineering->CaptureTrenchState(Save->TrenchPosts, Save->TrenchAssaults);	// Kapitel GK
 	}
 	if (const UMilLogisticsSubsystem* Logistics = World ? World->GetSubsystem<UMilLogisticsSubsystem>() : nullptr)
@@ -301,12 +316,24 @@ UMilSaveGame* UMilSaveSubsystem::CreateSnapshot(const FString& DisplayName) cons
 	}
 
 	UE_LOG(LogMilSim, Log, TEXT("Spielstand erstellt: %d Einheiten, %d Fahrzeuge, %d Bauwerke, %d Minenfelder, %d Depots, %d Auftraege, Karte %s, Welt %s, %.1f s Gefecht"),
-		Save->UnitCount, Save->VehicleCount, Save->Structures.Num(), Save->Minefields.Num(), Save->Depots.Num(),
+		Save->UnitCount, Save->VehicleCount, StructureCount, Save->Minefields.Num(), Save->Depots.Num(),
 		Save->Orders.Num(), *Save->MapPackage,
 		Save->bWorldEmbedded ? *FString::Printf(TEXT("eingebettet %d -> %d kB"), Save->WorldRawBytes / 1024, Save->WorldData.Num() / 1024)
 			: (Save->WorldAssetPath.IsEmpty() ? TEXT("aus der Karte") : *Save->WorldAssetPath),
 		Save->Scenario.Elapsed);
 	return Save;
+}
+
+void UMilSaveSubsystem::GetSavedStructures(const UMilSaveGame& Save, TArray<FMilSavedStructure>& Out)
+{
+	if (!Save.bStructuresPacked)
+	{
+		Out = Save.Structures;
+		return;
+	}
+	FMilSavedStructureList List;
+	ReadStruct(Save.StructureData, List, true);
+	Out = MoveTemp(List.Items);
 }
 
 FString UMilSaveSubsystem::NormalizeMapPackage(const FString& Package)
@@ -461,7 +488,9 @@ bool UMilSaveSubsystem::ApplySnapshot(const UMilSaveGame& Save, FString* OutReas
 	}
 	if (UMilEngineeringSubsystem* Engineering = World ? World->GetSubsystem<UMilEngineeringSubsystem>() : nullptr)
 	{
-		Engineering->RestoreState(Save.Structures, Save.Minefields, Save.IEDs);
+		TArray<FMilSavedStructure> SavedStructures;
+		GetSavedStructures(Save, SavedStructures);
+		Engineering->RestoreState(SavedStructures, Save.Minefields, Save.IEDs);
 		Engineering->RestoreTrenchState(Save.TrenchPosts, Save.TrenchAssaults);	// Kapitel GK
 	}
 	if (UMilLogisticsSubsystem* Logistics = World ? World->GetSubsystem<UMilLogisticsSubsystem>() : nullptr)

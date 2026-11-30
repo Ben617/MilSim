@@ -5,6 +5,8 @@
 #include "MilOrgTemplate.h"
 #include "MilSimSettings.h"
 #include "MilWorldGenerator.h"
+#include "MilScenarioSetup.h"
+#include "MilSimLog.h"
 
 namespace MilSim::BattleGateway
 {
@@ -130,6 +132,15 @@ namespace MilSim::BattleGateway
 			Setup.World.Seed = Request.Map.Seed;
 			Setup.World.SizeMetersX = Request.Map.SizeMetersX;
 			Setup.World.SizeMetersY = Request.Map.SizeMetersY;
+			// KG-M5: erlaubter Bereich der Gefechtsseite bis 20 x 40 km (Vertrag ohne Obergrenze, CONCEPT_MAPSIZE §5)
+			// nur nach oben: kleine Karten ab 500 m (Vertrag) bleiben wie angefragt
+			if ((Setup.World.SizeMetersX > MilSim::Scenario::MaxWorldSideMeters || Setup.World.SizeMetersY > MilSim::Scenario::MaxWorldSideMeters
+				|| Setup.World.SizeMetersX * Setup.World.SizeMetersY > MilSim::Scenario::MaxWorldAreaSqKm * 1e6f)
+				&& MilSim::Scenario::ClampWorldArea(Setup.World, true))
+			{
+				UE_LOG(LogMilSim, Warning, TEXT("Gefechtsanfrage: Kartengroesse %.0f x %.0f m auf %.0f x %.0f m begrenzt (hoechstens 40 km je Seite, %.0f km2)"),
+					Request.Map.SizeMetersX, Request.Map.SizeMetersY, Setup.World.SizeMetersX, Setup.World.SizeMetersY, MilSim::Scenario::MaxWorldAreaSqKm);
+			}
 			Setup.World.TerrainKind = TerrainOf(Request.Map.Terrain);
 			Setup.World.SettlementsPerSqKm = Request.Map.SettlementsPerSqKm;
 			Setup.World.ForestFraction = Request.Map.ForestFraction;

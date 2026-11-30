@@ -102,6 +102,37 @@ namespace MilSim::Scenario
 		return Params;
 	}
 
+	bool ClampWorldArea(FMilWorldGenSetup& Setup, bool bKeepX)
+	{
+		const float X0 = Setup.SizeMetersX;
+		const float Y0 = Setup.SizeMetersY;
+		Setup.SizeMetersX = FMath::Clamp(Setup.SizeMetersX, MinWorldSideMeters, MaxWorldSideMeters);
+		Setup.SizeMetersY = FMath::Clamp(Setup.SizeMetersY, MinWorldSideMeters, MaxWorldSideMeters);
+		const float MaxArea = MaxWorldAreaSqKm * 1e6f;
+		if (Setup.SizeMetersX * Setup.SizeMetersY > MaxArea)
+		{
+			float& Other = bKeepX ? Setup.SizeMetersY : Setup.SizeMetersX;
+			const float Kept = bKeepX ? Setup.SizeMetersX : Setup.SizeMetersY;
+			Other = FMath::Max(MinWorldSideMeters, FMath::FloorToFloat(MaxArea / Kept));
+		}
+		return Setup.SizeMetersX != X0 || Setup.SizeMetersY != Y0;
+	}
+
+	FWorldEstimate EstimateWorld(const FMilWorldGenSetup& Setup)
+	{
+		// Aus KG-M1 (Startwert 1, 20 x 40 km): 0,15 Orte/km2 -> 120 Orte / 2 459 Gebaeude, 0,4 -> 320 / 6 358,
+		// 2 -> 503 / 19 756 (der Platz begrenzt: hoechstens rund 0,63 Orte je km2). Gebaeude je Ort 20 bei duenner,
+		// 39 bei dichtester Besiedlung. Aufbauzeit: Flaechen- und Gebaeudeanteil, angepasst an die Messung.
+		FWorldEstimate E;
+		E.AreaSqKm = (Setup.SizeMetersX / 1000.f) * (Setup.SizeMetersY / 1000.f);
+		const float Density = FMath::Max(Setup.SettlementsPerSqKm, 0.f);
+		E.Settlements = FMath::RoundToInt(E.AreaSqKm * FMath::Min(Density, 0.63f));
+		const float PerTown = 20.f + 19.f * FMath::Clamp((Density - 0.4f) / 1.6f, 0.f, 1.f);
+		E.Buildings = FMath::RoundToInt(E.Settlements * PerTown);
+		E.BuildSeconds = 5.f + E.AreaSqKm * MilSim::Scenario::BuildSecondsPerSqKm + E.Buildings * MilSim::Scenario::BuildSecondsPerBuilding;
+		return E;
+	}
+
 	namespace
 	{
 		FString SafeName(const FString& Name)

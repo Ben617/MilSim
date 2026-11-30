@@ -4,6 +4,7 @@
 #include "MilRtsCameraPawn.h"
 #include "MilSaveGame.h"
 #include "MilScenarioSubsystem.h"
+#include "MilLoadingScreen.h"
 #include "MilSimLog.h"
 #include "Engine/World.h"
 
@@ -42,7 +43,19 @@ void AMilGameMode::StartPlay()
 		if (UMilScenarioSubsystem* Scenario = GetWorld()->GetSubsystem<UMilScenarioSubsystem>())
 		{
 			FString Error;
-			if (!Scenario->BuildScenario(GameInstance->GetPendingSetup(), &Error))
+			bool bBuilt = false;
+			const FMilScenarioSetup& Pending = GameInstance->GetPendingSetup();
+			// KG-M2: erzeugte Welten (bis 20 x 40 km, bis 2 Minuten) mit Fortschrittsanzeige
+			if (Pending.bGenerateWorld)
+			{
+				MilSim::LoadingScreen::RunWithProgress(FText::FromString(TEXT("Gefechtsfeld wird erzeugt")),
+					[&]() { bBuilt = Scenario->BuildScenario(Pending, &Error); });
+			}
+			else
+			{
+				bBuilt = Scenario->BuildScenario(Pending, &Error);
+			}
+			if (!bBuilt)
 			{
 				UE_LOG(LogMilSim, Error, TEXT("Gefechtsaufstellung nicht aufgebaut: %s"), *Error);
 			}

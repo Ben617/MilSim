@@ -293,6 +293,8 @@ public:
 
 namespace MilSim::WorldGen
 {
+	// KG-M3: erzeugte Welten ueber dieser Flaeche (km2) streamen das Gelaende (bStreamTerrain)
+	inline constexpr double StreamTerrainAboveSqKm = 64.0;
 	// Wert-Rauschen mit glatter Interpolation (eigene Hash-Funktion: reproduzierbar, unabhaengig von der Engine)
 	MILSIMCORE_API float Noise2D(int32 Seed, float X, float Y);
 	// Mehrlagiges Rauschen (fraktal), Ergebnis in [-1, 1]

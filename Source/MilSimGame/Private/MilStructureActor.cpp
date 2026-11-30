@@ -1,4 +1,5 @@
 #include "MilStructureActor.h"
+#include "Misc/ScopeExit.h"
 #include "MilDebrisSubsystem.h"
 #include "MilTerrainActor.h"
 #include "Components/StaticMeshComponent.h"
@@ -352,6 +353,19 @@ void AMilStructureActor::OnConstruction(const FTransform& Transform)
 
 void AMilStructureActor::UpdateMesh()
 {
+	// KG-M3: Sichtweite der Darstellung (nur Bild; Sicht und Schuss laufen ueber Kollision und sind nicht betroffen).
+	// Auf 20 x 40 km stehen bis 20 000 Gebaeude - ferne wurden bisher alle gezeichnet.
+	ON_SCOPE_EXIT
+	{
+		TInlineComponentArray<UPrimitiveComponent*> Primitives(this);
+		for (UPrimitiveComponent* Primitive : Primitives)
+		{
+			if (Primitive && Primitive->LDMaxDrawDistance != StructureDrawDistanceCm)
+			{
+				Primitive->SetCullDistance(StructureDrawDistanceCm);
+			}
+		}
+	};
 	ApplyVisuals();
 	if (!Definition)
 	{

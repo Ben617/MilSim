@@ -61,6 +61,8 @@ AMilInstancedStructures::FSet* AMilInstancedStructures::FindOrCreateSet(const UM
 	Set.Visual->SetStaticMesh(Model);
 	Set.Visual->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	Set.Visual->SetCanEverAffectNavigation(false);
+	// KG-M3: Gelaendeobjekte (Hecken) nur bis 3 km zeichnen; auf 20 x 40 km sind es bis 480 000 (nur Bild)
+	Set.Visual->SetCullDistances(200000, 300000);
 	Set.Visual->SetupAttachment(RootComponent);
 	Set.Visual->RegisterComponent();
 	Components.Add(Set.Visual);

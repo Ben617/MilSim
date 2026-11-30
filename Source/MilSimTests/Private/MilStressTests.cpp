@@ -1,4 +1,6 @@
 #include "Misc/AutomationTest.h"
+#include "MilScenarioSetup.h"
+#include "NavigationSystem.h"
 #include "Engine/World.h"
 #include "Tests/AutomationCommon.h"
 #include "Tests/AutomationEditorCommon.h"
@@ -293,6 +295,106 @@ bool FMilWorldStressTest::RunTest(const FString& Parameters)
 		const AMilTerrainActor* Terrain = WorldSubsystem->GetTerrain();
 		AddInfo(FString::Printf(TEXT("Grosse Karte: %d Soldaten, Gelaende %d von %d Kacheln aufgebaut, %d Rufer, Bericht %s"),
 			Result.SpawnedSoldiers, Terrain ? Terrain->NumSections : 0, Terrain ? Terrain->NumTiles : 0,
+			WorldSubsystem->NumInvokers(), *Result.ReportPath));
+		TestTrue(TEXT("Streaming laeuft (nicht alles aufgebaut)"), Terrain && Terrain->NumSections < Terrain->NumTiles);
+		return true;
+	}));
+	ADD_LATENT_AUTOMATION_COMMAND(FEndPlayMapCommand());
+	return true;
+}
+
+
+// KG-M6: dieselben Lastfaelle auf einer zur Laufzeit **erzeugten** Karte von 20 x 40 km (Startwert 1, Vorgabe 0,15 Orte
+// je km2, Gelaende-Streaming ab 64 km2) - die Zielgroesse von Kapitel KG im Menue und aus der Gefechtsschnittstelle.
+IMPLEMENT_COMPLEX_AUTOMATION_TEST(FMilWorldGeneratedStressTest, "MilSimPerf.WorldGenerated",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::PerfFilter)
+
+void FMilWorldGeneratedStressTest::GetTests(TArray<FString>& OutBeautifiedNames, TArray<FString>& OutTestCommands) const
+{
+	for (const TCHAR* Scenario : { TEXT("Mech"), TEXT("Fight") })
+	{
+		OutBeautifiedNames.Add(FString::Printf(TEXT("%s_5000"), Scenario));
+		OutTestCommands.Add(FString::Printf(TEXT("%s 5000"), Scenario));
+	}
+	// Hinweis: Fight hat auf den grossen Karten keinen Feuerkampf (auch L_World_Brigade: 0 Schuesse) - er misst dort
+	// die Grundlast der Infanterie; massgeblich fuer das Gefecht ist Mech. Dritter Parameter: Startwert der Karte.
+}
+
+bool FMilWorldGeneratedStressTest::RunTest(const FString& Parameters)
+{
+	TArray<FString> Args;
+	Parameters.ParseIntoArrayWS(Args);
+	FMilBenchmarkConfig Config;
+	if (!TestTrue(TEXT("Parameter gueltig"), Args.Num() >= 2 && UMilBenchmarkSubsystem::ParseScenario(Args[0], Config.Scenario)))
+	{
+		return false;
+	}
+	Config.Soldiers = FCString::Atoi(*Args[1]);
+	const int32 Seed = Args.IsValidIndex(2) ? FCString::Atoi(*Args[2]) : 1;	// Startwert der Karte (dritter Parameter)
+	if (!TestTrue(TEXT("Grundkarte geoeffnet"), AutomationOpenMap(TEXT("/Game/MilSim/Maps/L_World_Runtime"))))
+	{
+		return false;
+	}
+	TSharedRef<double> BuildSecondsShared = MakeShared<double>(0.0);
+	TSharedRef<FMilWorldGenReport> ReportShared = MakeShared<FMilWorldGenReport>();
+	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([this, Config, Seed, BuildSecondsShared, ReportShared]()
+	{
+		UWorld* World = AutomationCommon::GetAnyGameWorld();
+		UMilBenchmarkSubsystem* Bench = World ? World->GetSubsystem<UMilBenchmarkSubsystem>() : nullptr;
+		UMilWorldSubsystem* WorldSubsystem = World ? World->GetSubsystem<UMilWorldSubsystem>() : nullptr;
+		if (!Bench || !WorldSubsystem || !World->GetSubsystem<UMilSimulationSubsystem>())
+		{
+			return false;
+		}
+		FMilWorldGenSetup Gen;
+		Gen.Seed = Seed;
+		Gen.SizeMetersX = 20000.f;
+		Gen.SizeMetersY = 40000.f;
+		Gen.SettlementsPerSqKm = 0.15f;
+		FMilWorldGenReport Report;
+		FString Reason;
+		const double Start = FPlatformTime::Seconds();
+		if (!TestTrue(TEXT("Welt erzeugt"), WorldSubsystem->GenerateAndBuild(MilSim::Scenario::MakeGenParams(Gen), &Report, &Reason)))
+		{
+			AddError(Reason);
+			return true;
+		}
+		*BuildSecondsShared = FPlatformTime::Seconds() - Start;
+		*ReportShared = Report;
+		return true;
+	}));
+	// Navmesh um die Rufer entsteht ueber mehrere Bilder - erst danach messen (wie auf der Brigade-Karte)
+	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([WaitStart = TSharedRef<double>(MakeShared<double>(0.0))]()
+	{
+		if (*WaitStart == 0.0)
+		{
+			*WaitStart = FPlatformTime::Seconds();
+		}
+		UWorld* World = AutomationCommon::GetAnyGameWorld();
+		UNavigationSystemV1* Nav = World ? FNavigationSystem::GetCurrent<UNavigationSystemV1>(World) : nullptr;
+		return FPlatformTime::Seconds() - *WaitStart > 120.0 || (FPlatformTime::Seconds() - *WaitStart > 2.0 && (!Nav || !Nav->IsNavigationBuildInProgress()));
+	}));
+	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([this, Config, BuildSecondsShared, ReportShared, Seed]()
+	{
+		UWorld* World = AutomationCommon::GetAnyGameWorld();
+		UMilBenchmarkSubsystem* Bench = World ? World->GetSubsystem<UMilBenchmarkSubsystem>() : nullptr;
+		UMilWorldSubsystem* WorldSubsystem = World ? World->GetSubsystem<UMilWorldSubsystem>() : nullptr;
+		if (!Bench || !WorldSubsystem)
+		{
+			return true;
+		}
+		const double BuildSeconds = *BuildSecondsShared;
+		const FMilWorldGenReport& Report = *ReportShared;
+		FMilWorldGenSetup Gen;
+		Gen.Seed = Seed;
+		const FMilBenchmarkResult Result = Bench->Run(Config);
+		if (!TestTrue(TEXT("Lauf gueltig"), Result.bValid))
+		{
+			return true;
+		}
+		const AMilTerrainActor* Terrain = WorldSubsystem->GetTerrain();
+		AddInfo(FString::Printf(TEXT("Erzeugte Karte 20 x 40 km (Startwert %d): Aufbau %.1f s, %d Orte, %d Gebaeude; %d Soldaten, Gelaende %d von %d Kacheln, %d Rufer, Bericht %s"),
+			Gen.Seed, BuildSeconds, Report.Settlements, Report.Buildings, Result.SpawnedSoldiers, Terrain ? Terrain->NumSections : 0, Terrain ? Terrain->NumTiles : 0,
 			WorldSubsystem->NumInvokers(), *Result.ReportPath));
 		TestTrue(TEXT("Streaming laeuft (nicht alles aufgebaut)"), Terrain && Terrain->NumSections < Terrain->NumTiles);
 		return true;

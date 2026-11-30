@@ -37,6 +37,9 @@ class MILSIMGAME_API AMilStructureActor : public AActor
 	GENERATED_BODY()
 
 public:
+	// KG-M3: Bauwerke werden bis zu dieser Entfernung von der Kamera gezeichnet (nur Bild)
+	static constexpr float StructureDrawDistanceCm = 800000.f;
+
 	AMilStructureActor();
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Structure")
