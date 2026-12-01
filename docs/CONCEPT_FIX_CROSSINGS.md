@@ -222,6 +222,65 @@ Vorgehen:
   - **Die unsichtbaren Platten unter dem Straßenband sind entfernt**, der Untersuchungsschalter
     `MilSim.Roads.Planes` ebenso.
 
+## 5c. N-4 / FK-5 Straßennetz (2026-12-01)
+
+**Netzprüfung als Test** – `MilSim::RoadNetwork::Analyze` (`MilRoadNetworkCheck.h/.cpp`, Kernmodul, nur Daten),
+Test `MilSim.Core.RoadNetwork`: fünf Welten wie im Menü (Startwerte 1, 7, 42, 1234, 9001). Kennzahlen je Welt:
+
+| Kennzahl | Bedeutung |
+|---|---|
+| Sackgassen | Enden ohne andere Straße (15 m), Ort (Haus in 150 m) oder Kartenrand (100 m) |
+| Wasser ohne Brücke | Straße über Wasser außerhalb des Grundrisses einer Brücke bzw. Furt (plus 40 m) |
+| Gebäude bzw. Hecken auf der Straße | Fahrbahn reicht mehr als 1 m in den Grundriss |
+| Doppelführung | Straßen nah (50 m) und parallel (20°) nebeneinander, ohne Ortsstraßen |
+| Zacken | Knick über 70° zwischen zwei kurzen Abschnitten (unter 40 m) |
+| Teilnetze | zusammenhängende Teile des Netzes |
+| Umweg | Straßenweg zwischen Orten (Gebäudehaufen) durch Luftlinie, 1 bis 5 km |
+
+**Gefunden und behoben** (Generator `UMilWorldGenerator::GenerateSettlementsAndRoads`):
+1. **Straßen am Einzelhaus gekappt:**
+   - „Am ersten Haus abschneiden“ lief von jedem Ende über die **ganze** Straße.
+   - Ein Gehöft mitten auf der Verbindung kappte sie bis dorthin. Das Netz zerfiel (Startwert 42: zwei Teilnetze,
+     21 Ortspaare ohne Verbindung), oder es entstanden Umwege bis 4,3-fach (Startwert 7).
+   - Jetzt wird nur 300 m vom Ende geschnitten (der Ort am Ende).
+2. **Haus mitten auf der Verbindung:**
+   - Die Straße führt seitlich darum herum (flache Knicke, bei Nachbarhäusern weiter ausholend).
+   - Gibt es keinen freien Umweg (dicht bebaut, Wasser), weicht dieses eine Haus.
+   - Gebäude zählen jetzt auch ohne Plätze (Scheune, Gewächshaus).
+   - Geprüft wird mit der halben Straßenbreite statt nur der Mittellinie.
+3. **Getrennte Teilnetze:** Nach dem Anschluss freier Enden wird der Zusammenhang geprüft. Das kürzeste Teilnetz
+   bekommt eine Landstraße über das Kostenfeld zum nächsten Punkt eines anderen, ohne Wasser.
+4. **Spannbaum:** Findet die Wegsuche für eine Verbindung nichts, wird auf die nächste befahrbare Zelle bzw. von
+   Ortsmitte zu Ortsmitte ausgewichen. Bleibt ein Teil getrennt, wird er über die nächstkürzeren Kanten verbunden.
+5. **Hecken:** Auch die Enden eines Heckenstücks halten Abstand zur Straße, vorher nur die Mitte.
+
+**Ergebnis** (5 Welten):
+
+| | vorher | nachher |
+|---|---|---|
+| Teilnetze | Startwert 42: 2 | überall 1 |
+| Ortspaare ohne Verbindung | 21 | 0 |
+| größter Umweg | 4,28 | 1,77 |
+| Wasser ohne Brücke | 2* | 0 |
+| Hecke / Landstraße im Haus | 1 / 2 | 0 / 0 |
+| Sackgassen | 2 | 1 |
+
+\* Die beiden Stellen lagen an einer langen Brücke aus 90-m-Feldern; die Prüfung maß zuerst nur 40 m um die
+Feldmitte. Das war ein Fehler der Prüfung, nicht des Generators.
+
+**Grenzwerte im Test:**
+- Je Welt: ein Netz, kein Ort ohne Verbindung, kein Wasser ohne Brücke, keine Hecke auf der Straße, Umweg
+  höchstens 2,5-fach.
+- Über alle fünf Welten: höchstens 2 Sackgassen, 2 Gebäude auf der Straße und 2 Zacken.
+
+**Bekannte Restbefunde:**
+- Eine Sackgasse (Startwert 1).
+- Ein Ortsbaustein, dessen eigene Ortsstraße ein Haus streift (Datenfehler im Baustein).
+- Eine Zacke von 115° (Startwert 42).
+
+**Offen aus §3:** S1 (Kolonne auf der Straße), S2 bis S4 nach Bildern und dem Sichttest
+(`docs/SIGHT_TEST_2026-12.md`, A3/A4).
+
 ## 6. Fragen an den Benutzer
 
 1. **Straßen:** Was genau sieht falsch aus bzw. verhält sich falsch? Die Liste S1 bis S4 ist eine Vermutung. Am besten

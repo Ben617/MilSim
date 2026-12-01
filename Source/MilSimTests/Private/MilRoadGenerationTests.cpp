@@ -6,6 +6,7 @@
 #include "MilWorldDescription.h"
 #include "MilWorldGenerator.h"
 #include "MilScenarioSetup.h"
+#include "MilRoadNetworkCheck.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
 
@@ -238,6 +239,62 @@ bool FMilGeneratedRoadsTest::RunTest(const FString& Parameters)
 		OnRoad, Checked, Through));
 
 	// Diese Messung beschreibt den Ist-Stand; die Grenzen setzt die Korrektur, nicht dieser Lauf.
+	return true;
+}
+
+// N-4 / FK-5 (docs/CONCEPT_FIX_CROSSINGS.md §3, S5/S6): Netzpruefung je Startwert - Sackgassen, Wasser ohne Bruecke,
+// Gebaeude auf der Strasse, Doppelfuehrung, Zacken, Umweg zwischen Orten. Welten wie im Menue (Vorgaben).
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMilRoadNetworkCheckTest, "MilSim.Core.RoadNetwork",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FMilRoadNetworkCheckTest::RunTest(const FString& Parameters)
+{
+	IAssetRegistry& Registry = FModuleManager::LoadModuleChecked<FAssetRegistryModule>(TEXT("AssetRegistry")).Get();
+	Registry.ScanPathsSynchronous({ TEXT("/Game/MilSim/Data/Settlements") }, true);
+	TArray<FAssetData> Assets;
+	Registry.GetAssetsByPath(TEXT("/Game/MilSim/Data/Settlements"), Assets, true);
+	const int32 Seeds[] = { 1, 7, 42, 1234, 9001 };
+	int32 SumDeadEnds = 0, SumWater = 0, SumBuildings = 0, SumZigzags = 0, SumUnconnected = 0;
+	for (const int32 Seed : Seeds)
+	{
+		FMilWorldGenSetup Setup;
+		Setup.Seed = Seed;
+		FMilWorldGenParams Params = MilSim::Scenario::MakeGenParams(Setup);
+		for (const FAssetData& Asset : Assets)
+		{
+			if (Cast<UMilSettlementBlock>(Asset.GetAsset()) && !Params.SettlementBlocks.ContainsByPredicate(
+				[&](const TSoftObjectPtr<UMilSettlementBlock>& Have) { return Have.ToSoftObjectPath() == Asset.GetSoftObjectPath(); }))
+			{
+				Params.SettlementBlocks.Add(TSoftObjectPtr<UMilSettlementBlock>(Asset.GetSoftObjectPath()));
+			}
+		}
+		UMilWorldDescription* World = NewObject<UMilWorldDescription>();
+		UMilWorldGenerator::GenerateWorld(World, Params);
+		const MilSim::RoadNetwork::FReport Report = MilSim::RoadNetwork::Analyze(*World);
+		AddInfo(FString::Printf(TEXT("Startwert %d: %s"), Seed, *MilSim::RoadNetwork::Summary(Report)));
+		for (const MilSim::RoadNetwork::FFinding& F : Report.Findings)
+		{
+			AddInfo(FString::Printf(TEXT("   %s bei (%.0f, %.0f) m, Wert %.1f"), *F.Kind, F.Location.X / 100.f, F.Location.Y / 100.f, F.Value));
+		}
+		TestTrue(TEXT("Welt hat Strassen"), Report.Roads > 0);
+		// N-4 Grenzwerte (Messung 2026-12-01 nach den Korrekturen am Generator)
+		TestEqual(FString::Printf(TEXT("Startwert %d: ein zusammenhaengendes Netz"), Seed), Report.Networks, 1);
+		TestEqual(FString::Printf(TEXT("Startwert %d: kein Ort ohne Verbindung"), Seed), Report.UnconnectedPairs, 0);
+		TestEqual(FString::Printf(TEXT("Startwert %d: kein Wasser ohne Bruecke"), Seed), Report.UnbridgedCrossings, 0);
+		TestEqual(FString::Printf(TEXT("Startwert %d: keine Hecke auf der Strasse"), Seed), Report.ObstaclesOnRoad, 0);
+		TestTrue(FString::Printf(TEXT("Startwert %d: Umweg zwischen Orten hoechstens 2,5-fach (%.2f)"), Seed, Report.MaxDetour), Report.MaxDetour <= MilSim::RoadNetwork::LongDetourFactor);
+		SumDeadEnds += Report.DeadEnds;
+		SumWater += Report.UnbridgedCrossings;
+		SumBuildings += Report.BuildingsOnRoad;
+		SumZigzags += Report.Zigzags;
+		SumUnconnected += Report.UnconnectedPairs;
+	}
+	AddInfo(FString::Printf(TEXT("Summe ueber %d Startwerte: Sackgassen %d, Wasser ohne Bruecke %d, Gebaeude auf der Strasse %d, Zacken %d, Orte ohne Verbindung %d"),
+		UE_ARRAY_COUNT(Seeds), SumDeadEnds, SumWater, SumBuildings, SumZigzags, SumUnconnected));
+	// Restbefunde (bekannt): eine Sackgasse, ein Ortsbaustein, dessen eigene Strasse ein Haus streift, eine Zacke
+	TestTrue(FString::Printf(TEXT("Sackgassen ueber alle Startwerte hoechstens 2 (%d)"), SumDeadEnds), SumDeadEnds <= 2);
+	TestTrue(FString::Printf(TEXT("Gebaeude auf der Strasse ueber alle Startwerte hoechstens 2 (%d)"), SumBuildings), SumBuildings <= 2);
+	TestTrue(FString::Printf(TEXT("Zacken ueber alle Startwerte hoechstens 2 (%d)"), SumZigzags), SumZigzags <= 2);
 	return true;
 }
 

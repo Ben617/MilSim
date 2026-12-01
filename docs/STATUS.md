@@ -1,4 +1,4 @@
-**In Arbeit: N-4 FK-5 Straßen (`docs/CONCEPT_FIX_CROSSINGS.md` §3), seit 2026-12-01 – Branch `korrekturen-ortschaft-wasser`. N-1 und N-2 abgeschlossen; N-3 wartet auf den Sichttest des Benutzers (`docs/SIGHT_TEST_2026-12.md`).**
+**In Arbeit: N-6 Grundlast (Messung), seit 2026-12-01 – Branch `korrekturen-ortschaft-wasser`. N-1, N-2, N-4 abgeschlossen; N-3 wartet auf den Sichttest (`docs/SIGHT_TEST_2026-12.md`); N-5 als Entwurf `docs/CONCEPT_UI.md`.**
 
 # STATUS.md – Projektstand und Übergabe
 
@@ -577,6 +577,14 @@ zusammengefasst. Build grün, 506/506 Tests grün. Als Nächstes: Gefechtsschnit
   - Panel: „quert Brücke“ in der Zeile Auftrag.
   - Test `BridgeLoad` neu. Test `VehicleCrossing` neu gefasst: Das Ziel lag kürzer als die Kolonne, daher auch
     das „Rätsel“ der unsichtbaren Straßenplatten. Die Platten sind entfernt.
+- **N-4 FK-5 Straßennetz (2026-12-01, `docs/CONCEPT_FIX_CROSSINGS.md` §5c):**
+  - Netzprüfung `MilSim::RoadNetwork::Analyze` mit Test `MilSim.Core.RoadNetwork` über fünf Startwerte.
+  - Generator: Straßen nur noch im Ort am Ende abschneiden (vorher kappte ein Einzelhaus die ganze Verbindung).
+    Häuser auf der Verbindung werden umfahren, sonst weicht das eine Haus. Getrennte Teilnetze werden verbunden.
+    Hecken halten mit beiden Enden Abstand.
+  - Ergebnis: überall ein Netz, keine Orte ohne Verbindung, Umweg höchstens 1,77-fach (vorher 4,28).
+  - Erzeugte Welten sehen damit anders aus als vorher (gleicher Startwert = gleiche Welt gilt weiter innerhalb
+    dieser Fassung; gespeicherte Spielstände tragen ihre Welt selbst).
 - **Gefechtsschnittstelle GS-M3 bis GS-M6 (2026-11-27, `docs/CONCEPT_BATTLE_INTERFACE.md` §14):** auf Wunsch des Benutzers
   hier ohne Zusammenführung gebaut. Neues `UMilBattleSubsystem`:
   - Ist-Stärke nach Personal, Systemen und Kraftstoff, dazu Moral, Erfahrung, Ausbildung und Bereitschaft.
