@@ -8,6 +8,7 @@
 #include "MilStrategicSimulation.h"
 #include "MilStrategicUnitValues.h"
 #include "Misc/FileHelper.h"
+#include "Misc/SecureHash.h"
 
 const FMilCampaignDefinition* FMilCampaignPackage::FindCampaign(FName Id) const
 {
@@ -226,6 +227,8 @@ bool FMilCampaignSessionContract::ValidateBasic(TArray<FString>& OutErrors) cons
 		const bool bInitial = Index == 0;
 		if (Transition.Revision != Index + 1 || Transition.ToChapterId.IsNone()
 			|| Transition.OccurredAt.GetTicks() <= 0 || Transition.Reason.TrimStartAndEnd().IsEmpty()
+			|| (Transition.bWorldStatePreserved ? Transition.WorldStateFingerprint.Len() != 40
+				: !Transition.WorldStateFingerprint.IsEmpty())
 			|| EnteredChapterIds.Contains(Transition.ToChapterId)
 			|| (bInitial ? !Transition.FromChapterId.IsNone() : Transition.FromChapterId != PreviousChapterId)
 			|| (!bInitial && Transition.OccurredAt < PreviousOccurredAt))
@@ -424,6 +427,18 @@ bool MilSim::WorldMap::EvaluateCampaignCondition(const FMilCampaignConditionDefi
 	}
 }
 
+bool MilSim::WorldMap::BuildCampaignWorldStateFingerprint(const FMilWorldMapSession& Session,
+	FString& OutFingerprint, FString* OutError)
+{
+	FMilWorldMapSession WorldState = Session;
+	WorldState.Campaign = FMilCampaignSessionContract();
+	FString Json;
+	if (!WorldState.ToJsonString(Json, OutError)) return false;
+	const FTCHARToUTF8 Utf8(*Json);
+	OutFingerprint = FSHA1::HashBuffer(Utf8.Get(), Utf8.Length()).ToString();
+	return OutFingerprint.Len() == 40;
+}
+
 bool MilSim::WorldMap::TransitionCampaignChapter(const FMilWorldMapDocument& Map,
 	const FMilStrategicForcePackage& Forces, const FMilStrategicPoliticsPackage& Politics,
 	const FMilStrategicLogisticsPackage& Logistics, const FMilStrategicUnitValuesPackage& UnitValues,
@@ -482,6 +497,17 @@ bool MilSim::WorldMap::TransitionCampaignChapter(const FMilWorldMapDocument& Map
 	Transition.Reason = Reason.TrimStartAndEnd();
 	Candidate.Campaign.ActiveChapterId = Next->Id;
 	Candidate.Campaign.ChapterRevision = Transition.Revision;
+	FString BeforeFingerprint;
+	FString AfterFingerprint;
+	FString FingerprintError;
+	if (!BuildCampaignWorldStateFingerprint(Session, BeforeFingerprint, &FingerprintError)
+		|| !BuildCampaignWorldStateFingerprint(Candidate, AfterFingerprint, &FingerprintError))
+		return Fail(FingerprintError.IsEmpty()
+			? TEXT("Weltzustandsfingerabdruck konnte nicht erzeugt werden") : FingerprintError);
+	if (BeforeFingerprint != AfterFingerprint)
+		return Fail(TEXT("Kapiteluebergang wuerde den strategischen Weltzustand veraendern"));
+	Transition.bWorldStatePreserved = true;
+	Transition.WorldStateFingerprint = BeforeFingerprint;
 	Candidate.Campaign.ChapterTransitions.Add(Transition);
 	Errors.Reset();
 	if (!Candidate.Validate(Map, Forces, Politics, Logistics, UnitValues, Operations, Errors))

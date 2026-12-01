@@ -323,3 +323,12 @@ späteren serverautoritativen Multiplayer ermöglichen und welche Systeme dafür
 - Clients können ein erlaubtes Folgeziel anfragen, aber weder Zeitpunkt, Revision noch Begründungsbeleg setzen.
 - Die fortlaufende Revision und eindeutige Zielkapitel verhindern doppelte oder verspätet wiederholte
   Übergangsbefehle.
+
+## WK9-M4 Replizierbarer Erhaltungsbeleg (2026-12-01)
+
+- Der Server berechnet und persistiert den Weltzustandsfingerabdruck innerhalb derselben autoritativen
+  Übergangstransaktion.
+- Clients können den Beleg nachrechnen, aber weder einen abweichenden Hash noch einen angeblich verifizierten
+  Altübergang einspeisen.
+- Da Kampagnenmetadaten aus der Hashsicht entfernt werden, beweist der Beleg genau die unveränderte strategische
+  Welt und bleibt unabhängig von der neuen Kapitel-ID.

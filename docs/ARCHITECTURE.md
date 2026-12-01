@@ -1944,6 +1944,17 @@ Teile und unbekannter Schlüssel liefern `false`, damit der einfache Platzhalter
 - `ChapterRevision` entspricht der Länge der append-only Historie; das aktive Kapitel entspricht stets deren
   letztem Ziel.
 
+## WK9-M4 – Verlustfreie Zustandsübernahme (2026-12-01)
+
+- Der Weltzustandsfingerabdruck ist SHA-1 über das kanonische Session-JSON, nachdem ausschließlich
+  `FMilCampaignSessionContract` auf seinen deaktivierten Standard gesetzt wurde.
+- Damit umfasst die Gleichheitsprüfung automatisch sämtliche bestehenden und später ergänzten strategischen
+  Sessionfelder, ohne eine fehleranfällige manuelle Feldliste zu pflegen.
+- Ein Kapitelwechsel schreibt erst nach identischem Vorher-/Nachher-Fingerabdruck seinen verifizierten Beleg in
+  `FMilCampaignChapterTransition` und führt anschließend die vollständige Sessionvalidierung aus.
+- Alte Format-24-Übergänge bleiben als unverifiziert gekennzeichnet; Migration behauptet keine historische
+  Prüfung, die damals nicht persistiert wurde.
+
 ## GS-M6 – Atomarer End-to-End-Rücklauf (2026-11-26)
 
 - `MilSimWorldMap` bleibt unabhängig von `MilSimGame`. `SMilWorldMenu` im Spielmodul reicht Start- und

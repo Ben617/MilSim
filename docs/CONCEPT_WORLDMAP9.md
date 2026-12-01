@@ -185,3 +185,22 @@ Operationen. Bedingungen und erlaubte Folgekanten steuern reproduzierbare, atoma
 - Zu frühe, unbekannte, nicht erlaubte oder wiederholte Übergänge lassen Session und Ausgabe unverändert.
 - Editor-Build, 3/3 WK9-Tests und 70/70 Weltkarten-Tests sind grün. Keine Binärassets wurden verändert. Als
   Nächstes folgt **WK9-M4 – Zustandsübernahme zwischen Kapiteln**.
+
+## 14. WK9-M4 – umgesetzt am 01.12.2026
+
+Kurzbeschreibung: Kapitelübergänge übernehmen denselben strategischen Weltzustand verlustfrei. Ein persistierter
+Fingerabdruck belegt, dass ausschließlich Kampagnenmetadaten und Übergangshistorie geändert wurden.
+
+- `BuildCampaignWorldStateFingerprint` serialisiert die vollständige Session kanonisch und entfernt nur den
+  Kampagnenvertrag aus der Prüfsicht.
+- `TransitionCampaignChapter` vergleicht den SHA-1-Fingerabdruck vor und nach dem Kandidatenwechsel. Jede
+  unerwartete Änderung an Verbänden, Verlusten, Versorgung, Politik, Infrastruktur, Kontrolle, Fronten,
+  Aufträgen oder sonstigem Sessionzustand verwirft die Transaktion.
+- Erfolgreiche Übergänge speichern `bWorldStatePreserved` und den 40-stelligen Fingerabdruck im append-only
+  Übergangsbeleg.
+- Format 25 übernimmt Format-24-Historien ehrlich als ungeprüft; historische Erhaltungsbelege werden nicht
+  nachträglich erfunden.
+- Save/Load vor und nach der Grenze liefert denselben Weltzustandsfingerabdruck. Der Test prüft zusätzlich die
+  Objekt- und Historienanzahlen der betroffenen Systeme.
+- Editor-Build, 4/4 WK9-Tests und 71/71 Weltkarten-Tests sind grün. Keine Binärassets wurden verändert. Als
+  Nächstes folgt **WK9-M5 – Entscheidungen und Verzweigungen**.

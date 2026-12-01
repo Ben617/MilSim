@@ -677,3 +677,13 @@ Grund und Hinweise für spätere Merges mit Claude oder anderen Branches.
 - **Merge-Hinweis:** `MilStrategicCampaign`, `MilStrategicSimulation`, WK9-JSON und Kampagnentest gemeinsam
   übernehmen. Paketrevision `wk9-m3-chapters-transitions-v1` und Sessionformat 24 gehören zusammen. Keine Dateien
   aus `Saved`, keine `.uasset`- und keine `.umap`-Datei auswählen.
+
+## 2026-12-01 – WK9-M4, Branch `weltkarte`
+
+- **Binärdateien verändert:** keine.
+- **Warum:** Weltzustandsfingerabdruck, persistierter Erhaltungsbeleg, Sessionformat 25, Regressionstest und
+  Dokumentation bestehen ausschließlich aus C++-, JSON- und Markdown-Änderungen.
+- **Merge-Hinweis:** `MilStrategicCampaign`, `MilStrategicSimulation.h`, WK9-JSON und Kampagnentest gemeinsam
+  übernehmen. Paketrevision `wk9-m4-state-preservation-v1` und Format 25 gehören zusammen. Alte Übergänge dürfen
+  beim Merge nicht nachträglich als verifiziert markiert werden. Keine Dateien aus `Saved`, keine `.uasset`- und
+  keine `.umap`-Datei auswählen.

@@ -593,6 +593,12 @@ append-only Historie und verhindern doppelten Eintritt. Format 24 migriert nur d
 Build, 3/3 WK9-Tests und 70/70 Weltkarten-Tests sind grün. Als Nächstes folgt WK9-M4
 „Zustandsübernahme zwischen Kapiteln“.
 
+**Umsetzung 2026-12-01:** WK9-M4 „Zustandsübernahme zwischen Kapiteln“ ist abgeschlossen. Jeder neue
+Kapitelübergang vergleicht einen kanonischen Fingerabdruck des vollständigen Nicht-Kampagnenzustands und wird bei
+jeder unerwarteten Weltzustandsänderung verworfen. Der Erhaltungsbeleg wird persistiert; Format 24 migriert ohne
+erfundene historische Prüfung auf Format 25. Build, 4/4 WK9-Tests und 71/71 Weltkarten-Tests sind grün. Als
+Nächstes folgt WK9-M5 „Entscheidungen und Verzweigungen“.
+
 Die vollständige Vorgabe samt Einordnung des heutigen Standes steht in `docs/VISION_LONGTERM.md`. Die dortigen
 Grundsätze (dauerhafte IDs über alle Ebenen, ein Zustand in mehreren Auflösungen, datengetrieben ohne Sonderwerte im
 Kerncode, See/Luft außerhalb des Gefechtsraums aggregiert, gekennzeichnete Platzhalter) gelten **ab sofort** für

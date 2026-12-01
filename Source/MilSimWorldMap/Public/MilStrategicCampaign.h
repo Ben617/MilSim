@@ -168,6 +168,8 @@ struct MILSIMWORLDMAP_API FMilCampaignChapterTransition
 	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FName ToChapterId;
 	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FDateTime OccurredAt;
 	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FString Reason;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") bool bWorldStatePreserved = false;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FString WorldStateFingerprint;
 };
 
 USTRUCT(BlueprintType)
@@ -237,6 +239,8 @@ namespace MilSim::WorldMap
 		FString* OutError = nullptr);
 	MILSIMWORLDMAP_API bool EvaluateCampaignCondition(const FMilCampaignConditionDefinition& Condition,
 		const FMilWorldMapSession& Session, bool& OutSatisfied, FString& OutExplanation);
+	MILSIMWORLDMAP_API bool BuildCampaignWorldStateFingerprint(const FMilWorldMapSession& Session,
+		FString& OutFingerprint, FString* OutError = nullptr);
 	MILSIMWORLDMAP_API bool TransitionCampaignChapter(const FMilWorldMapDocument& Map,
 		const FMilStrategicForcePackage& Forces, const FMilStrategicPoliticsPackage& Politics,
 		const FMilStrategicLogisticsPackage& Logistics, const FMilStrategicUnitValuesPackage& UnitValues,

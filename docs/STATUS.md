@@ -577,6 +577,13 @@ doppelten Eintritt; Format 24 ergänzt für M2-Sessions nur den belegten initial
 WK9-Tests und 70/70 Weltkarten-Tests sind grün. Keine Binärassets geändert. Nächster Schritt: WK9-M4 –
 Zustandsübernahme zwischen Kapiteln.
 
+**WK9-M4 abgeschlossen 2026-12-01 – Zustandsübernahme zwischen Kapiteln:** Der atomare Übergang bildet vor und
+nach dem Kapitelwechsel einen kanonischen Fingerabdruck der vollständigen Session ohne Kampagnenmetadaten. Nur
+bei identischem Fingerabdruck wird der Übergang samt Erhaltungsbeleg veröffentlicht. Dadurch bleiben Verbände,
+Verluste, Versorgung, Politik, Infrastruktur, Kontrolle, Fronten und offene Aufträge unverändert. Format 25
+erfindet für Format-24-Historien keinen rückwirkenden Beleg. Editor-Build, 4/4 WK9- und 71/71 Weltkarten-Tests
+sind grün. Keine Binärassets geändert. Nächster Schritt: WK9-M5 – Entscheidungen und Verzweigungen.
+
 **Zusammenführung (2026-11-19):** Branch `zusammenfuehrung` = `korrekturen-ortschaft-wasser` + `weltkarte` (bis
 WK7-M8). Konflikte nur in `MilSimGame.Build.cs`, `MilSimTests.Build.cs` (Modullisten vereinigt), `ARCHITECTURE.md`,
 `PERFORMANCE.md` (beide Abschnitte behalten); doppelter Abschnitt `ProjectPackagingSettings` in `DefaultGame.ini`

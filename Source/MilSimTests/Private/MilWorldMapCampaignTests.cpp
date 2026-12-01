@@ -354,4 +354,145 @@ bool FMilWorldMapCampaignChapterTransitionTest::RunTest(const FString& Parameter
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMilWorldMapCampaignStatePreservationTest,
+	"MilSim.WorldMap.WK9.ChapterStatePreservation",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FMilWorldMapCampaignStatePreservationTest::RunTest(const FString& Parameters)
+{
+	const FString Dir = FPaths::ProjectContentDir() / TEXT("MilSim/WorldMap");
+	FMilWorldMapDocument Map;
+	FMilStrategicForcePackage Forces;
+	FMilStrategicPoliticsPackage Politics;
+	FMilStrategicLogisticsPackage Logistics;
+	FMilStrategicUnitValuesPackage UnitValues;
+	FMilStrategicOperationsPackage Operations;
+	FMilFreePlayScenarioPackage FreePlay;
+	FMilCampaignPackage Campaigns;
+	FString Error;
+	TArray<FString> Errors;
+	const bool bLoaded = FMilWorldMapDocument::LoadJsonFile(Dir / TEXT("WK2_CentralEurope.json"), Map, &Error)
+		&& FMilStrategicForcePackage::LoadJsonFile(Dir / TEXT("WK3_CentralEuropeForces.json"), Map, Forces, Errors)
+		&& FMilStrategicPoliticsPackage::LoadJsonFile(Dir / TEXT("WK4_CentralEuropePolitics.json"), Forces, Politics, Errors)
+		&& FMilStrategicLogisticsPackage::LoadJsonFile(Dir / TEXT("WK5_CentralEuropeLogistics.json"), Map, Forces, Logistics, Errors)
+		&& FMilStrategicUnitValuesPackage::LoadJsonFile(Dir / TEXT("WK6_CentralEuropeUnitValues.json"), Map, Forces, Logistics, UnitValues, Errors)
+		&& FMilStrategicOperationsPackage::LoadJsonFile(Dir / TEXT("WK7_CentralEuropeOperations.json"),
+			Map, Forces, Politics, Logistics, UnitValues, Operations, Errors)
+		&& FMilFreePlayScenarioPackage::LoadJsonFile(Dir / TEXT("WK8_CentralEuropeFreePlay.json"), FreePlay, &Error)
+		&& FMilCampaignPackage::LoadJsonFile(Dir / TEXT("WK9_CentralEuropeCampaign.json"), Campaigns, &Error);
+	if (!TestTrue(*FString::Printf(TEXT("WK2-WK9-Pakete fuer Zustandsuebernahme geladen: %s %s"),
+		*Error, *FString::Join(Errors, TEXT("; "))), bLoaded)) return true;
+
+	FMilCampaignNewGameSelection Selection;
+	Selection.CampaignId = TEXT("campaign:regional-exercise-2022");
+	Selection.PlayerActorId = TEXT("actor:exercise:red");
+	Selection.DifficultyId = TEXT("difficulty:normal");
+	Selection.RandomSeed = 9404;
+	FMilWorldMapSession Session;
+	FMilCampaignPrologueView Prologue;
+	TestTrue(TEXT("Kampagne fuer Zustandsuebernahme startet"),
+		MilSim::WorldMap::StartCampaignSession(Map, Forces, Politics, Logistics, UnitValues,
+			Operations, FreePlay, Campaigns, Selection, Session, Prologue, &Error));
+	FMilStrategicStepRecord Step;
+	TestTrue(TEXT("gemeinsamer strategischer Lauf erreicht Kapitelgrenze"),
+		MilSim::WorldMap::AdvanceFreePlayStrategicStep(Map, Forces, Politics, Logistics, UnitValues,
+			Operations, FreePlay, 24.0, Session, Step, &Error));
+
+	FString BeforeJson;
+	FString BeforeFingerprint;
+	FMilWorldMapSession BeforeLoaded;
+	TestTrue(TEXT("Weltzustand vor Uebergang ist speicher- und ladbar"),
+		Session.ToJsonString(BeforeJson, &Error)
+		&& FMilWorldMapSession::FromJsonString(BeforeJson, Map, Forces, Politics, Logistics,
+			UnitValues, Operations, BeforeLoaded, &Error)
+		&& MilSim::WorldMap::BuildCampaignWorldStateFingerprint(Session, BeforeFingerprint, &Error));
+	FString LoadedBeforeFingerprint;
+	TestTrue(TEXT("Save/Load vor Grenze bewahrt Weltzustandsfingerabdruck"),
+		MilSim::WorldMap::BuildCampaignWorldStateFingerprint(BeforeLoaded, LoadedBeforeFingerprint, &Error)
+		&& LoadedBeforeFingerprint == BeforeFingerprint);
+
+	FMilWorldMapSession CampaignOnlyChange = Session;
+	CampaignOnlyChange.Campaign.ActiveChapterId = TEXT("chapter:test:ignored-by-world-fingerprint");
+	FString CampaignOnlyFingerprint;
+	TestTrue(TEXT("Fingerabdruck trennt Kampagnenmetadaten vom Weltzustand"),
+		MilSim::WorldMap::BuildCampaignWorldStateFingerprint(CampaignOnlyChange,
+			CampaignOnlyFingerprint, &Error)
+		&& CampaignOnlyFingerprint == BeforeFingerprint);
+	FMilWorldMapSession ChangedWorld = Session;
+	ChangedWorld.bPaused = !ChangedWorld.bPaused;
+	FString ChangedFingerprint;
+	TestTrue(TEXT("Fingerabdruck erkennt veraenderten Weltzustand"),
+		MilSim::WorldMap::BuildCampaignWorldStateFingerprint(ChangedWorld, ChangedFingerprint, &Error)
+		&& ChangedFingerprint != BeforeFingerprint);
+
+	const int32 FormationCount = Session.Formations.Num();
+	const int32 PersonnelChangeCount = Session.PersonnelChanges.Num();
+	const int32 EquipmentChangeCount = Session.EquipmentChanges.Num();
+	const int32 ReadinessChangeCount = Session.ReadinessChanges.Num();
+	const int32 StockpileCount = Session.StrategicStockpiles.Num();
+	const int32 TransactionCount = Session.ResourceTransactions.Num();
+	const int32 PoliticalChangeCount = Session.DiplomaticRelationChanges.Num()
+		+ Session.DiplomaticAgreementChanges.Num() + Session.PoliticalEvents.Num();
+	const int32 InfrastructureCount = Session.InfrastructureStates.Num();
+	const int32 ControlCount = Session.ControlAreas.Num() + Session.BoundaryRevisions.Num();
+	const int32 FrontCount = Session.FrontSections.Num() + Session.FrontAssignments.Num();
+	const int32 OpenOrderCount = Session.OperationOrders.Num() + Session.SupplyOrders.Num()
+		+ Session.Shipments.Num() + Session.ProductionOrders.Num() + Session.RestorationTasks.Num();
+
+	FMilCampaignChapterTransition Transition;
+	TestTrue(*FString::Printf(TEXT("M4-Kapiteluebergang: %s"), *Error),
+		MilSim::WorldMap::TransitionCampaignChapter(Map, Forces, Politics, Logistics, UnitValues,
+			Operations, FreePlay, Campaigns, TEXT("chapter:regional-exercise:preparation"),
+			TEXT("Zustandsuebernahme geprueft"), Session, Transition, &Error));
+	FString AfterFingerprint;
+	TestTrue(TEXT("Uebergang traegt persistierten Erhaltungsbeleg"),
+		Transition.bWorldStatePreserved && Transition.WorldStateFingerprint.Len() == 40
+		&& Transition.WorldStateFingerprint == BeforeFingerprint
+		&& MilSim::WorldMap::BuildCampaignWorldStateFingerprint(Session, AfterFingerprint, &Error)
+		&& AfterFingerprint == BeforeFingerprint);
+	TestTrue(TEXT("Uebergang erzeugt oder entfernt keine strategischen Objekte"),
+		Session.Formations.Num() == FormationCount
+		&& Session.PersonnelChanges.Num() == PersonnelChangeCount
+		&& Session.EquipmentChanges.Num() == EquipmentChangeCount
+		&& Session.ReadinessChanges.Num() == ReadinessChangeCount
+		&& Session.StrategicStockpiles.Num() == StockpileCount
+		&& Session.ResourceTransactions.Num() == TransactionCount
+		&& Session.DiplomaticRelationChanges.Num() + Session.DiplomaticAgreementChanges.Num()
+			+ Session.PoliticalEvents.Num() == PoliticalChangeCount
+		&& Session.InfrastructureStates.Num() == InfrastructureCount
+		&& Session.ControlAreas.Num() + Session.BoundaryRevisions.Num() == ControlCount
+		&& Session.FrontSections.Num() + Session.FrontAssignments.Num() == FrontCount
+		&& Session.OperationOrders.Num() + Session.SupplyOrders.Num() + Session.Shipments.Num()
+			+ Session.ProductionOrders.Num() + Session.RestorationTasks.Num() == OpenOrderCount);
+
+	FString AfterJson;
+	FMilWorldMapSession AfterLoaded;
+	FString LoadedAfterFingerprint;
+	TestTrue(TEXT("Save/Load nach Grenze bewahrt denselben Weltzustand"),
+		Session.ToJsonString(AfterJson, &Error)
+		&& FMilWorldMapSession::FromJsonString(AfterJson, Map, Forces, Politics, Logistics,
+			UnitValues, Operations, AfterLoaded, &Error)
+		&& MilSim::WorldMap::BuildCampaignWorldStateFingerprint(AfterLoaded,
+			LoadedAfterFingerprint, &Error)
+		&& LoadedAfterFingerprint == BeforeFingerprint
+		&& AfterLoaded.Campaign.ChapterTransitions.Last().bWorldStatePreserved);
+
+	FMilWorldMapSession Format24 = Session;
+	Format24.FormatVersion = 24;
+	for (FMilCampaignChapterTransition& LegacyTransition : Format24.Campaign.ChapterTransitions)
+	{
+		LegacyTransition.bWorldStatePreserved = false;
+		LegacyTransition.WorldStateFingerprint.Reset();
+	}
+	FString Format24Json;
+	FMilWorldMapSession Migrated24;
+	TestTrue(TEXT("Format 24 migriert ohne erfundenen historischen Erhaltungsbeleg"),
+		Format24.ToJsonString(Format24Json, &Error)
+		&& FMilWorldMapSession::FromJsonString(Format24Json, Map, Forces, Politics, Logistics,
+			UnitValues, Operations, Migrated24, &Error)
+		&& Migrated24.FormatVersion == FMilWorldMapSession::LatestFormatVersion
+		&& !Migrated24.Campaign.ChapterTransitions.Last().bWorldStatePreserved);
+	return true;
+}
+
 #endif
