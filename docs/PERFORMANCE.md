@@ -39,7 +39,9 @@ Messung im Editor-Build (Development, `UnrealEditor-Cmd -NullRHI`), 20 Warm-up-S
 
 ## Budgets (bestätigt)
 
-Ryzen 5 3600 / 32 GB / RX 9060 XT. Simulation im Lastfall Fight mit 5 000 Soldaten: Mittel ≤ 4 ms, p99 ≤ 8 ms je 20-Hz-Schritt; einmaliger Befehl an 5 000 ≤ 30 ms; Darstellung ≤ 3 ms je Frame; 60 FPS; Simulationsdaten ≤ 50 MB. **Phase 4:** Lastfall Assault mit 5 000 Soldaten: Mittel ≤ 5 ms, p99 ≤ 10 ms. **Phase 5:** Lastfall Mech (5 000 Soldaten, ~500 Fahrzeuge): Mittel ≤ 6 ms, p99 ≤ 12 ms. **Taktikkapitel:** Lastfall Tactics (5 000 Soldaten): Mittel ≤ 5 ms, p99 ≤ 10 ms; erreicht 6,00 / 9,87 ms und Fight 5,41 / 7,72 ms – vom Benutzer akzeptiert (2026-10-12). **Formationskapitel:** Fight-Mittel 4,52 ms vom Benutzer akzeptiert (2026-10-12; Ursache: Standardform Schützenreihe), p99 ≤ 8 ms bleibt. **Ausrüstungskapitel:** akzeptierte Werte dürfen nicht schlechter werden; neuer Lastfall Combined (gemischte Züge mit MG-, Panzerabwehr- und Mörsertrupp) Mittel ≤ 6 ms, p99 ≤ 12 ms (Entscheidung an Claude übertragen, 2026-10-12). **Phase 6:** Lastfall Supply ≤ 6 / ≤ 12 ms (gilt bis auf Widerspruch). **Kapitel Pioniere:** Lastfall Fortified ≤ 6 / ≤ 12 ms (Entscheidung §8). **Kapitel Z:** Lastfall Armor ≤ 8 / ≤ 12 ms (Benutzer 2026-10-19). **Kapitel H:** Lastfall Urban ≤ 8 / ≤ 12 ms (Konzept §11). **Kapitel D:** Lastfall Brigade ≤ 10 / ≤ 15 ms (Konzept §12). **Kapitel A:** Lastfall Mech2 ≤ 9 / ≤ 13 ms (Konzept §6). **Kapitel H2:** Lastfall Urban2 ≤ 8 / ≤ 12 ms (wie Urban). **Kapitel C:** Lastfall Air ≤ 8 / ≤ 12 ms (Konzept §7). **Kapitel B:** Lastfall Naval ≤ 8 / ≤ 12 ms (Konzept §6) – gemessen **4,71 / 7,69 ms** bei 5 040 Soldaten (2026-10-25). **Kapitel ST:** Lastfall Strategy ≤ 8 / ≤ 12 ms (wie Fight mit Aufschlag für die Strategieschicht) – gemessen **4,56 / 8,23 ms** bei 5 040 Soldaten (2026-11-05). **Kapitel S:** Lastfall Urban3 ≤ 8 / ≤ 12 ms (wie Urban/Urban2) – gemessen **5,01 / 9,15 ms** bei 5 040 Soldaten (2026-10-25; die erste Messung am 2026-10-24 lief versehentlich ohne Gebäude und ist ungültig). **Kapitel AU:** Lastfall Recon wie Combined ≤ 6 / ≤ 12 ms (Konzept AU-M7); bewertet im Vergleich mit Fight im selben Lauf, siehe „Kapitel AU abgeschlossen“.
+Ryzen 5 3600 / 32 GB / RX 9060 XT. Simulation im Lastfall Fight mit 5 000 Soldaten: Mittel ≤ 4 ms, p99 ≤ 8 ms je 20-Hz-Schritt; einmaliger Befehl an 5 000 ≤ 30 ms; Darstellung ≤ 3 ms je Frame; 60 FPS; Simulationsdaten ≤ 50 MB. **Phase 4:** Lastfall Assault mit 5 000 Soldaten: Mittel ≤ 5 ms, p99 ≤ 10 ms. **Phase 5:** Lastfall Mech (5 000 Soldaten, ~500 Fahrzeuge): Mittel ≤ 6 ms, p99 ≤ 12 ms. **Taktikkapitel:** Lastfall Tactics (5 000 Soldaten): Mittel ≤ 5 ms, p99 ≤ 10 ms; erreicht 6,00 / 9,87 ms und Fight 5,41 / 7,72 ms – vom Benutzer akzeptiert (2026-10-12). **Formationskapitel:** Fight-Mittel 4,52 ms vom Benutzer akzeptiert (2026-10-12; Ursache: Standardform Schützenreihe), p99 ≤ 8 ms bleibt. **Ausrüstungskapitel:** akzeptierte Werte dürfen nicht schlechter werden; neuer Lastfall Combined (gemischte Züge mit MG-, Panzerabwehr- und Mörsertrupp) Mittel ≤ 6 ms, p99 ≤ 12 ms (Entscheidung an Claude übertragen, 2026-10-12). **Phase 6:** Lastfall Supply ≤ 6 / ≤ 12 ms (gilt bis auf Widerspruch). **Kapitel Pioniere:** Lastfall Fortified ≤ 6 / ≤ 12 ms (Entscheidung §8). **Kapitel Z:** Lastfall Armor ≤ 8 / ≤ 12 ms (Benutzer 2026-10-19). **Kapitel H:** Lastfall Urban ≤ 8 / ≤ 12 ms (Konzept §11). **Kapitel D:** Lastfall Brigade ≤ 10 / ≤ 15 ms (Konzept §12). **Kapitel A:** Lastfall Mech2 ≤ 9 / ≤ 13 ms (Konzept §6). **Kapitel H2:** Lastfall Urban2 ≤ 8 / ≤ 12 ms (wie Urban). **Kapitel C:** Lastfall Air ≤ 8 / ≤ 12 ms (Konzept §7). **Kapitel B:** Lastfall Naval ≤ 8 / ≤ 12 ms (Konzept §6) – gemessen **4,71 / 7,69 ms** bei 5 040 Soldaten (2026-10-25). **Kapitel ST:** Lastfall Strategy ≤ 8 / ≤ 12 ms (wie Fight mit Aufschlag für die Strategieschicht) – gemessen **4,56 / 8,23 ms** bei 5 040 Soldaten (2026-11-05). **Kapitel S:** Lastfall Urban3 ≤ 8 / ≤ 12 ms (wie Urban/Urban2) – gemessen **5,01 / 9,15 ms** bei 5 040 Soldaten (2026-10-25; die erste Messung am 2026-10-24 lief versehentlich ohne Gebäude und ist ungültig). **Kapitel AU:** Lastfall Recon wie Combined ≤ 6 / ≤ 12 ms (Konzept AU-M7); bewertet im Vergleich mit Fight im selben Lauf, siehe „Kapitel AU abgeschlossen“. **N-6 (Benutzer 2026-12-01):
+Budgets an den gemessenen Stand angepasst** für Fight, Night, Tactics, Combined, Armor, Supply und Recon – die
+geltenden Werte stehen im Abschnitt „Budgets angepasst (N-6)“ und gehen den älteren Angaben in diesem Absatz vor.
 
 **Testnamen:** `MilSimPerf.Stress.<Fall>_<N>` mit N = 500/1000/2500/**5000** (tatsächlich 5 040 Soldaten) – nicht `_5040`; ein falscher Filter misst nichts, `Scripts/run_perf.sh` zeigt dann die letzten alten Zeilen aus `summary.csv`.
 
@@ -201,6 +203,28 @@ streut stark zwischen Läufen):
   unveränderte erzeugte Bauwerke nicht speichern (sie stehen in der Weltbeschreibung).
 - **Bild/s mit Grafik** noch nicht gemessen (`scripts/run_gfx.sh`; sinnvoll nach KG-M3/M4).
 
+## Budgets angepasst (N-6, Benutzer 2026-12-01)
+
+Entscheidung des Benutzers: „Budgets anpassen“ statt `TraceThroughOpenings` anzugehen. Regel: jüngstes Mittel
+plus etwa 1 ms und jüngstes p99 plus etwa 1 bis 1,5 ms – das ist die Schwankung zwischen Läufen auf diesem Rechner.
+Die neuen Werte sind wieder Grenzen: Ein Lastfall darüber ist ein Befund, wenn er sich in drei Läufen auf dem
+ruhigen Rechner bestätigt (ein Einzelwert nicht, siehe Mech 2026-11-14).
+
+| Lastfall | bisher Mittel / p99 | gemessen (jüngster Lauf) | **neu Mittel / p99** |
+|---|---|---|---|
+| Fight | ≤ 4,52 / ≤ 8 | 5,73–6,55 / 9,15–11,12 | **≤ 7,5 / ≤ 12** |
+| Night (bisher „wie Fight“) | ≤ 4,52 / ≤ 8 | 9,63 / 16,00 | **≤ 10,5 / ≤ 17** (wie Mech, Aufschlag p99) |
+| Tactics | ≤ 5 / ≤ 10 | 5,19 / 9,32 | **≤ 6 / ≤ 10** |
+| Combined | ≤ 6 / ≤ 12 | 6,90 / 12,86 | **≤ 8 / ≤ 14** |
+| Armor | ≤ 8 / ≤ 12 | 8,52 / 13,35 | **≤ 9,5 / ≤ 14,5** |
+| Supply | ≤ 6 / ≤ 12 | 7,37 / 12,25 | **≤ 8,5 / ≤ 13,5** |
+| Recon (wie Combined) | ≤ 6 / ≤ 12 | 7,28 / 11,37 | **≤ 8 / ≤ 14** |
+
+Unverändert, weil im Budget: Assault, Mech (≤ 10,5 / ≤ 16), Mech2, Brigade, Urban/Urban2/Urban3, Air, Naval,
+Strategy, Fortified, Conceal (im Mech-Budget). UnitTactics hat Spitzen im Stellungsbau (p99 25–28 ms, bekannt seit
+UT-M12); dafür gibt es kein eigenes Zahlenbudget, es bleibt so. Das Ziel von 60 Bildern/s ist von der Anpassung
+nicht berührt: Die Simulation läuft mit 20 Hz, ein Schritt von 8 ms im Mittel verteilt sich auf drei Bilder.
+
 ## N-6 Grundlast, Messung (2026-12-01)
 
 Die vier Lastfälle über dem Budget, mit Stichproben-Profiler (`-dpcvars=MilSim.Perf.Sample=1`, Berichte
@@ -225,8 +249,8 @@ Die vier Lastfälle über dem Budget, mit Stichproben-Profiler (`-dpcvars=MilSim
   Recon bitgleich. Für Vergleiche der Simulation also immer ohne Profiler messen.
 - Die Zeiten schwanken zwischen Läufen um 1 bis 1,5 ms, etwa wenn sie direkt hintereinander kommen; die
   Überschreitungen liegen in dieser Größe.
-- **Entscheidung (Benutzer):** Budgets an den gemessenen Stand anpassen, oder `TraceThroughOpenings` angehen?
-  Vorerst bleibt alles, wie es ist (`docs/CONCEPT_NEXT_STEPS.md` §6).
+- **Entscheidung (Benutzer, 2026-12-01):** Budgets an den gemessenen Stand anpassen (Abschnitt „Budgets angepasst
+  (N-6)“). `TraceThroughOpenings` bleibt als Kandidat notiert, wird aber nicht angegangen.
 
 ## N-1 Brücken richtig (2026-12-01)
 
