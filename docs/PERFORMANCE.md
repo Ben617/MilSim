@@ -201,12 +201,41 @@ streut stark zwischen Läufen):
   unveränderte erzeugte Bauwerke nicht speichern (sie stehen in der Weltbeschreibung).
 - **Bild/s mit Grafik** noch nicht gemessen (`scripts/run_gfx.sh`; sinnvoll nach KG-M3/M4).
 
+## N-6 Grundlast, Messung (2026-12-01)
+
+Die vier Lastfälle über dem Budget, mit Stichproben-Profiler (`-dpcvars=MilSim.Perf.Sample=1`, Berichte
+`Saved/Benchmarks/Samples_*_20261201_*.md`) und danach ohne Profiler (Mittel / p99 in ms):
+
+| Lastfall | ohne Profiler | Budget | Schüsse / Treffer |
+|---|---|---|---|
+| Combined | 6,90 / 12,86 | ≤ 6 / ≤ 12 | 11 309 / 1 449 |
+| Armor | 8,52 / 13,35 | ≤ 8 / ≤ 12 | 18 803 / 609 |
+| Supply | 7,37 / 12,25 | ≤ 6 / ≤ 12 | 11 565 / 2 176 |
+| Recon | 7,28 / 11,37 | ≤ 6 / ≤ 12 | 12 860 / 2 329 |
+
+- **Profil flach wie in Teil 2 bis 4:** Kein Posten über 10 %.
+  - Größter Posten in Combined: `UMilCombatSubsystem::TraceThroughOpenings` mit 0,82 ms (9,1 %).
+  - Danach folgen `FMilSpatialGrid::QueryRadius` (0,48), `UpdateTargets` (0,44), `FollowStep` (0,42),
+    `QueryRadiusInGroups` (0,37) und `GetClearRadius` (0,37).
+  - In Armor liegt `QueryRadius` vorn (0,58 ms, 6,1 %).
+- **Kandidat für eine Einsparung:** `TraceThroughOpenings` (Schuss durch Türen und Fenster). Ein Zwischenspeicher
+  je Schütze und Gebäude könnte die Hälfte sparen. Es bleibt aber das Risiko, das Gefecht zu verändern (wie bei der
+  Streuung je Schuss, Teil 4).
+- **Befund:** Der Lauf **mit** Profiler veränderte Recon (12 545 / 2 189 statt 12 860 / 2 329). Ohne Profiler ist
+  Recon bitgleich. Für Vergleiche der Simulation also immer ohne Profiler messen.
+- Die Zeiten schwanken zwischen Läufen um 1 bis 1,5 ms, etwa wenn sie direkt hintereinander kommen; die
+  Überschreitungen liegen in dieser Größe.
+- **Entscheidung (Benutzer):** Budgets an den gemessenen Stand anpassen, oder `TraceThroughOpenings` angehen?
+  Vorerst bleibt alles, wie es ist (`docs/CONCEPT_NEXT_STEPS.md` §6).
+
 ## N-1 Brücken richtig (2026-12-01)
 
 - Fight und Stress.Mech bitgleich (11 984 / 2 313; 26 224 / 1 163). Zeiten 7,64 bzw. 9,54 ms im Mittel – bei
   gleicher Simulation Rechnerzustand (Läufe direkt hintereinander), nicht der Code.
 - `World.Mech_5000`: mit Deckkosten 1,01 verändert (34 974 / 735), mit Kosten wie die Straße wieder bitgleich
   (35 537 / 763). Gegenprobe `MilSim.Bridges.DeckNav=0` ebenso bitgleich.
+- Eintrittskosten des Decks: Mit 1 cm sind Fight, Mech, World.Mech und Recon bitgleich. Ein Versuch mit 0,001 cm
+  veränderte Fight (12 151 / 2 343). Es bleibt bei 1 cm.
 
 ## ZG-M9 Trümmer im Spielstand und Straßenausstattung (2026-11-27)
 

@@ -92,7 +92,7 @@ Ohne diese Rückmeldung bauen die nächsten Kapitel auf ungeprüftem Bild auf.
 | **N-3 Korrekturen aus dem Sichttest** | Befunde als Liste K8-1 … abarbeiten (wie Spieltest K6/K7) | nach Befund | je Befund Test bzw. Bild |
 | **N-4 FK-5 Straßen** – Netzprüfung und Generator-Korrekturen umgesetzt 2026-12-01 (`docs/CONCEPT_FIX_CROSSINGS.md` §5c) | Netzprüfung als Test, Generator-Korrekturen, S1–S4 nach Bildern und Sichttest; FK-6 Abschluss | 2–3 Meilensteine | Kennzahlen je Startwert |
 | **N-5 Oberfläche (Block D)** – Entwurf `docs/CONCEPT_UI.md` 2026-12-01, wartet auf die Befunde des Sichttests | eigenes Konzept nach den Befunden aus N-2: Menüs, Gefechtsoberfläche, Rückmeldungen | eigenes Kapitel | Sichttest |
-| **N-6 Grundlast Teil 5** | nur, wenn die Budgets bleiben sollen: Profil Combined/Armor, sonst Budgets an den gemessenen Stand anpassen (Entscheidung §6) | 1 Meilenstein | Lastfälle |
+| **N-6 Grundlast Teil 5** – Messung 2026-12-01 (`docs/PERFORMANCE.md`, „N-6“), Entscheidung offen | nur, wenn die Budgets bleiben sollen: Profil Combined/Armor, sonst Budgets an den gemessenen Stand anpassen (Entscheidung §6) | 1 Meilenstein | Lastfälle |
 
 Begründung: Zuerst kommt der echte Simulationsfehler (N-1). Dann holt der Sichttest den Rückstau ein (N-2/N-3),
 damit Straßen (N-4) und Oberfläche (N-5) auf geprüftem Stand aufbauen. Die Oberfläche kommt nach dem Sichttest,

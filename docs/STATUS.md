@@ -1,4 +1,4 @@
-**In Arbeit: N-6 Grundlast (Messung), seit 2026-12-01 – Branch `korrekturen-ortschaft-wasser`. N-1, N-2, N-4 abgeschlossen; N-3 wartet auf den Sichttest (`docs/SIGHT_TEST_2026-12.md`); N-5 als Entwurf `docs/CONCEPT_UI.md`.**
+**Stand N (2026-12-01):** N-1, N-2, N-4 abgeschlossen; N-6 gemessen (Entscheidung Budgets offen); N-3 wartet auf den Sichttest des Benutzers (`docs/SIGHT_TEST_2026-12.md`); N-5 als Entwurf `docs/CONCEPT_UI.md`. Keine Instanz in Arbeit.
 
 # STATUS.md – Projektstand und Übergabe
 
