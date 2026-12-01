@@ -3,6 +3,7 @@
 #include "CoreMinimal.h"
 
 class UMilWorldDescription;
+struct FMilWorldRoad;
 
 // N-4 / FK-5 (docs/CONCEPT_FIX_CROSSINGS.md §3, S5/S6): Prüfung eines Straßennetzes in einer Weltbeschreibung - reine
 // Daten, ohne Spielwelt. Liefert Kennzahlen, an denen sich "sinnlose Führung" und "Fehler" messen lassen.
@@ -59,5 +60,7 @@ namespace MilSim::RoadNetwork
 	inline constexpr float LongDetourFactor = 2.5f;
 
 	MILSIMCORE_API FReport Analyze(const UMilWorldDescription& World);
+	// Halbe Breite einer Strasse (eigene Breite oder Vorgabe der Klasse); der Weltbauer haelt damit Haeuser frei
+	MILSIMCORE_API float HalfWidthOf(const FMilWorldRoad& Road);
 	MILSIMCORE_API FString Summary(const FReport& Report);
 }

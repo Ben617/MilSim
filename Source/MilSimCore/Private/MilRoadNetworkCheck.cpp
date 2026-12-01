@@ -5,22 +5,23 @@
 
 namespace MilSim::RoadNetwork
 {
+	float HalfWidthOf(const FMilWorldRoad& Road)
+	{
+		if (Road.Width > 0.f)
+		{
+			return Road.Width * 0.5f;
+		}
+		switch (Road.RoadClass)
+		{
+		case 0: return 600.f;
+		case 1: return 350.f;
+		case 2: return 300.f;
+		default: return 200.f;
+		}
+	}
+
 	namespace
 	{
-		float HalfWidthOf(const FMilWorldRoad& Road)
-		{
-			if (Road.Width > 0.f)
-			{
-				return Road.Width * 0.5f;
-			}
-			switch (Road.RoadClass)
-			{
-			case 0: return 600.f;
-			case 1: return 350.f;
-			case 2: return 300.f;
-			default: return 200.f;
-			}
-		}
 
 		struct FSeg { int32 Road; int32 P; FVector2D A; FVector2D B; };
 

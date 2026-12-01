@@ -271,12 +271,25 @@ Feldmitte. Das war ein Fehler der Prüfung, nicht des Generators.
 **Grenzwerte im Test:**
 - Je Welt: ein Netz, kein Ort ohne Verbindung, kein Wasser ohne Brücke, keine Hecke auf der Straße, Umweg
   höchstens 2,5-fach.
-- Über alle fünf Welten: höchstens 2 Sackgassen, 2 Gebäude auf der Straße und 2 Zacken.
+- Über alle fünf Welten: keine Sackgasse, kein Gebäude auf der Straße, keine Zacke (seit den Restkorrekturen unten).
 
-**Bekannte Restbefunde:**
-- Eine Sackgasse (Startwert 1).
-- Ein Ortsbaustein, dessen eigene Ortsstraße ein Haus streift (Datenfehler im Baustein).
-- Eine Zacke von 115° (Startwert 42).
+**Restkorrekturen (Benutzer „mache die Straßenmängel“, 2026-12-01):** Die drei Restbefunde hatten andere Ursachen
+als vermutet. Gefunden mit einer vorübergehenden Ausgabe der Straßenpunkte um jeden Befund.
+- **Sackgasse (Startwert 1):** Das Abschneiden am ersten Haus warf den ganzen getroffenen Abschnitt weg. Bei einem
+  langen Abschnitt der Wegsuche endete die Straße dadurch 260 m vor dem Ort, zu weit für das Anschlussstück (150 m).
+  Jetzt endet sie am freien Prüfpunkt auf der Außenseite des äußersten Hauses in diesem Abschnitt.
+- **Haus auf der Straße (Startwert 9001):** Kein Fehler im Ortsbaustein. Das Anschlussstück einer 9 m breiten
+  Ortsstraße prüfte die Häuser nur mit 2 m Rand und streifte ein Gehöft. Abschneiden und Anschließen halten jetzt die
+  halbe Fahrbahnbreite Abstand (`MilSim::RoadNetwork::HalfWidthOf`, jetzt öffentlich).
+- **Teilnetze an den Häusern vorbei:** Nach der ersten Korrektur lief bei Startwert 42 die Verbindung zweier Teilnetze
+  (Schritt 7) mitten durch eine Halle. Sie prüft jetzt bis zu 24 Paare nach Abstand und nimmt das erste, dessen Weg
+  frei ist.
+- **Zacke (Startwert 42):** Ein Haken am Anschluss (die Wegsuche lief am Anschlusspunkt vorbei und zurück). Er
+  verschwand schon mit der neuen Abschneideregel. Zusätzlich glättet Schritt 8 solche Haken: Ein Punkt mit mehr als
+  70° Knick zwischen zwei Stücken unter 40 m fällt weg, wenn die Abkürzung frei ist und er kein Knoten einer anderen
+  Straße ist. In den fünf Testwelten greift das derzeit nicht. Es ist eine Absicherung.
+- **Ergebnis über die fünf Welten:** Sackgassen, Gebäude auf der Straße und Zacken alle 0. Der mittlere Umweg bei
+  Startwert 1 fiel von 1,69 auf 1,26, weil die Landstraße wieder bis in den Ort reicht.
 
 **Offen aus §3:** S1 (Kolonne auf der Straße), S2 bis S4 nach Bildern und dem Sichttest
 (`docs/SIGHT_TEST_2026-12.md`, A3/A4).

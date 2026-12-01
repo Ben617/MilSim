@@ -1,6 +1,7 @@
 #include "MilWorldGenerator.h"
 #include "MilWorldDescription.h"
 #include "MilGridPath.h"
+#include "MilRoadNetworkCheck.h"
 #include "MilSettlement.h"
 #include "MilStructure.h"
 #include "MilSimLog.h"
@@ -1235,15 +1236,16 @@ FMilWorldGenReport UMilWorldGenerator::GenerateSettlementsAndRoads(UMilWorldDesc
 	//    Ergebnis der Wegsuche. Er wird gezaehlt und gemeldet, aber hier nicht verbogen - geaendert gehoert
 	//    der Baustein (wie beim Reihenhaus-Versatz, der so gefunden wurde).
 	{
-		auto InsideAnyBuilding = [&StructureCells](const FVector2D& At)
+		// Rand in jede Richtung (Vorgabe 200 cm, N-4: beim Abschneiden und Anschliessen die halbe Strassenbreite,
+		// sonst ragt die Fahrbahn in den Grundriss); der Ort liegt hoechstens Rand x Wurzel 2 vom Umkreis
+		auto InsideAnyBuilding = [&StructureCells](const FVector2D& At, float Margin = 200.f)
 		{
-			// Rand 200 cm in jede Richtung: der Ort liegt hoechstens 200 x Wurzel 2 vom Umkreis des Grundrisses
-			return StructureCells.AnyNear(At, 200.f * UE_SQRT_2, [&At](const FMilWorldStructure& Entry)
+			return StructureCells.AnyNear(At, Margin * UE_SQRT_2, [&At, Margin](const FMilWorldStructure& Entry)
 			{
 				const UMilStructureDefinition* Definition = Entry.Definition.Get();
 				// nur Gebaeude (besetzbar oder mit Geschossen, N-4); durch Hecken und Zaeune darf die Strasse
 				return Definition && (!Definition->GetSlots().IsEmpty() || Definition->Floors > 0) && MilSim::Structure::Contains(FVector(Entry.Location.X, Entry.Location.Y, 0.f),
-					Entry.Yaw, Definition->HalfExtent, FVector(At.X, At.Y, 0.f), 200.f);
+					Entry.Yaw, Definition->HalfExtent, FVector(At.X, At.Y, 0.f), Margin);
 			});
 		};
 		int32 Trimmed = 0;
@@ -1271,43 +1273,68 @@ FMilWorldGenReport UMilWorldGenerator::GenerateSettlementsAndRoads(UMilWorldDesc
 			// Haus mitten auf der Verbindung (Gehoeft) kappte sie bis dorthin, und das Netz zerfiel in Teilnetze
 			// (Netzpruefung MilSim.Core.RoadNetwork, Startwert 42).
 			constexpr float TrimReachCm = 30000.f;
+			// N-4 Rest (2026-12-01): Abstand nach der Fahrbahnbreite, und abgeschnitten wird am letzten freien
+			// Pruefpunkt vor dem Haus - vorher fiel der ganze getroffene Abschnitt weg, bei einem langen Abschnitt
+			// endete die Strasse 260 m vor dem Ort als Sackgasse (Netzpruefung, Startwert 1)
+			const float HouseMargin = FMath::Max(200.f, MilSim::RoadNetwork::HalfWidthOf(Road));
 			for (int32 Side = 0; Side < 2; ++Side)
 			{
-				int32 Cut = INDEX_NONE;
 				const int32 Count = Road.Points.Num();
 				float Walked = 0.f;
 				for (int32 n = 0; n + 1 < Count && Walked < TrimReachCm; ++n)
 				{
 					const int32 k = Side == 0 ? n : Count - 2 - n;
-					const FVector2D& A = Road.Points[k];
-					const FVector2D& B = Road.Points[k + 1];
+					const FVector2D A = Road.Points[k];
+					const FVector2D B = Road.Points[k + 1];
 					const float Length = static_cast<float>(FVector2D::Distance(A, B));
 					Walked += Length;
 					const int32 Steps = FMath::Max(1, FMath::CeilToInt(Length / 300.f));	// alle 3 m
-					bool bHit = false;
-					for (int32 j = 0; j <= Steps && !bHit; ++j)
+					// vom Ende her nach innen pruefen: Seite 0 von A nach B, Seite 1 von B nach A
+					auto AlphaOf = [Side, Steps](int32 j) { const float T = static_cast<float>(j) / Steps; return Side == 0 ? T : 1.f - T; };
+					int32 HitAt = INDEX_NONE;
+					for (int32 j = 0; j <= Steps && HitAt == INDEX_NONE; ++j)
 					{
-						bHit = InsideAnyBuilding(FMath::Lerp(A, B, static_cast<float>(j) / Steps));
+						if (InsideAnyBuilding(FMath::Lerp(A, B, AlphaOf(j)), HouseMargin))
+						{
+							HitAt = j;
+						}
 					}
-					if (bHit)
+					if (HitAt == INDEX_NONE)
 					{
-						Cut = Side == 0 ? k : k + 1;
-						break;
+						continue;
 					}
+					// Seite 0 behaelt B und alles danach, Seite 1 A und alles davor. Das Ende liegt im Ort, der Lauf
+					// geht also von innen nach aussen: Behalten wird der freie Punkt auf der Aussenseite des
+					// aeussersten Hauses in diesem Abschnitt - von der fernen Seite her gesucht.
+					int32 FarHit = INDEX_NONE;
+					for (int32 j = Steps; j >= 0 && FarHit == INDEX_NONE; --j)
+					{
+						if (InsideAnyBuilding(FMath::Lerp(A, B, AlphaOf(j)), HouseMargin))
+						{
+							FarHit = j;
+						}
+					}
+					const bool bKeep = FarHit < Steps;
+					const FVector2D Keep = FMath::Lerp(A, B, AlphaOf(FMath::Min(FarHit + 1, Steps)));
+					if (Side == 0)
+					{
+						Road.Points.RemoveAt(0, k + 1, EAllowShrinking::No);
+						if (bKeep)
+						{
+							Road.Points.Insert(Keep, 0);
+						}
+					}
+					else
+					{
+						Road.Points.SetNum(k + 1, EAllowShrinking::No);
+						if (bKeep)
+						{
+							Road.Points.Add(Keep);
+						}
+					}
+					++Trimmed;
+					break;
 				}
-				if (Cut == INDEX_NONE)
-				{
-					continue;
-				}
-				if (Side == 0)
-				{
-					Road.Points.RemoveAt(0, Cut + 1, EAllowShrinking::No);
-				}
-				else
-				{
-					Road.Points.SetNum(Cut, EAllowShrinking::No);
-				}
-				++Trimmed;
 			}
 			// N-4 (FK-5): Einzelnes Haus mitten auf der Verbindung (ausserhalb der Orte an den Enden) - die
 			// Strasse fuehrt seitlich darum herum, auf der Seite, die frei ist
@@ -1469,7 +1496,9 @@ FMilWorldGenReport UMilWorldGenerator::GenerateSettlementsAndRoads(UMilWorldDesc
 					for (int32 j = 0; j <= Steps && !bBlocked; ++j)
 					{
 						const FVector2D At = FMath::Lerp(End, Candidate.Point, static_cast<float>(j) / Steps);
-						bBlocked = InsideAnyBuilding(At)
+						// N-4 Rest: Abstand nach der Fahrbahnbreite (Startwert 9001: das Anschlussstueck einer 9 m
+						// breiten Ortsstrasse streifte ein Gehoeft)
+						bBlocked = InsideAnyBuilding(At, FMath::Max(200.f, MilSim::RoadNetwork::HalfWidthOf(World->Roads[r])))
 							|| (Water.IsValid() && World->SurfaceAt(FVector(At.X, At.Y, 0.f)) == Water);
 					}
 					if (!bBlocked)
@@ -1578,8 +1607,10 @@ FMilWorldGenReport UMilWorldGenerator::GenerateSettlementsAndRoads(UMilWorldDesc
 					Smallest = N.Key;
 				}
 			}
-			double Best = TNumericLimits<double>::Max();
-			FVector2D From = FVector2D::ZeroVector, To = FVector2D::ZeroVector;
+			// Paare nach Abstand; N-4 Rest (2026-12-01): das naechste, dessen Verbindung an den Haeusern vorbei
+			// fuehrt (Startwert 42: die kuerzeste lief mitten durch eine Halle). Ohne freies Paar das naechste.
+			struct FPair { double D; FVector2D From; FVector2D To; };
+			TArray<FPair> Pairs;
 			for (int32 a = 0; a < NumRoads; ++a)
 			{
 				if (FindNet(a) != Smallest) { continue; }
@@ -1590,32 +1621,123 @@ FMilWorldGenReport UMilWorldGenerator::GenerateSettlementsAndRoads(UMilWorldDesc
 						if (FindNet(b) == Smallest) { continue; }
 						for (const FVector2D& PB : World->Roads[b].Points)
 						{
-							const double D = FVector2D::DistSquared(PA, PB);
-							if (D < Best) { Best = D; From = PA; To = PB; }
+							Pairs.Add({ FVector2D::DistSquared(PA, PB), PA, PB });
 						}
 					}
 				}
 			}
-			TArray<FIntPoint> Cells;
-			if (Best == TNumericLimits<double>::Max()
-				|| !MilSim::GridPath::FindPathWeighted(CellOf(From), CellOf(To), DryCost, CoarsePathMaxNodesRoads, Cells) || Cells.Num() < 2)
+			Pairs.Sort([](const FPair& A, const FPair& B) { return A.D < B.D; });
+			const float JoinMargin = 350.f;	// halbe Landstrasse (Klasse 1, 700 cm)
+			auto PathOf = [&](const FPair& Pair, TArray<FVector2D>& OutPoints)
+			{
+				TArray<FIntPoint> Cells;
+				if (!MilSim::GridPath::FindPathWeighted(CellOf(Pair.From), CellOf(Pair.To), DryCost, CoarsePathMaxNodesRoads, Cells) || Cells.Num() < 2)
+				{
+					return false;
+				}
+				OutPoints = { Pair.From };
+				for (int32 k = 1; k + 1 < Cells.Num(); ++k)
+				{
+					if (Cells[k] - Cells[k - 1] != Cells[k + 1] - Cells[k])
+					{
+						const FVector Center = CenterOf(Cells[k]);
+						OutPoints.Add(FVector2D(Center.X, Center.Y));
+					}
+				}
+				OutPoints.Add(Pair.To);
+				return true;
+			};
+			auto PathFree = [&](const TArray<FVector2D>& Path)
+			{
+				for (int32 k = 0; k + 1 < Path.Num(); ++k)
+				{
+					const int32 Steps = FMath::Max(1, FMath::CeilToInt(FVector2D::Distance(Path[k], Path[k + 1]) / 300.f));
+					for (int32 j = 0; j <= Steps; ++j)
+					{
+						if (InsideAnyBuilding(FMath::Lerp(Path[k], Path[k + 1], static_cast<float>(j) / Steps), JoinMargin))
+						{
+							return false;
+						}
+					}
+				}
+				return true;
+			};
+			TArray<FVector2D> Points;
+			double Best = TNumericLimits<double>::Max();
+			FVector2D From = Pairs.IsEmpty() ? FVector2D::ZeroVector : Pairs[0].From;
+			constexpr int32 MaxPairTries = 24;
+			for (int32 i = 0; i < Pairs.Num() && i < MaxPairTries && Best == TNumericLimits<double>::Max(); ++i)
+			{
+				TArray<FVector2D> Path;
+				if (PathOf(Pairs[i], Path) && PathFree(Path))
+				{
+					Points = MoveTemp(Path);
+					Best = Pairs[i].D;
+				}
+			}
+			if (Best == TNumericLimits<double>::Max() && !Pairs.IsEmpty() && PathOf(Pairs[0], Points))
+			{
+				Best = Pairs[0].D;
+				UE_LOG(LogMilSim, Log, TEXT("Weltbauer: Teilnetz bei %s nur durch Bebauung anschliessbar"), *From.ToString());
+			}
+			if (Best == TNumericLimits<double>::Max())
 			{
 				UE_LOG(LogMilSim, Log, TEXT("Weltbauer: Teilnetz bei %s laesst sich nicht anschliessen"), *From.ToString());
 				break;
 			}
-			TArray<FVector2D> Points = { From };
-			for (int32 k = 1; k + 1 < Cells.Num(); ++k)
-			{
-				if (Cells[k] - Cells[k - 1] != Cells[k + 1] - Cells[k])
-				{
-					const FVector Center = CenterOf(Cells[k]);
-					Points.Add(FVector2D(Center.X, Center.Y));
-				}
-			}
-			Points.Add(To);
 			World->AddRoad(Points, 1, 700.f, true);
 			++Report.Roads;
 			UE_LOG(LogMilSim, Log, TEXT("Weltbauer: Teilnetz angeschlossen (%.0f m Luftlinie, %d Punkte)"), FMath::Sqrt(Best) / 100.0, Points.Num());
+		}
+		// 8. N-4 Rest (2026-12-01): Haken glaetten. Wo die Wegsuche erst am Anschluss vorbei und dann zurueck
+		// fuehrt (Startwert 42: 116 Grad auf 30 m), faellt der Punkt in der Spitze weg - wenn die Abkuerzung
+		// frei ist und der Punkt kein Knoten einer anderen Strasse ist. Schwellen wie in der Netzpruefung.
+		{
+			const float CosHook = FMath::Cos(FMath::DegreesToRadians(MilSim::RoadNetwork::ZigzagDegrees));
+			int32 Smoothed = 0;
+			for (int32 r = 0; r < World->Roads.Num(); ++r)
+			{
+				FMilWorldRoad& Road = World->Roads[r];
+				if (Road.RoadClass == 2)
+				{
+					continue;	// Ortsstrassen gehoeren dem Baustein
+				}
+				const float Margin = FMath::Max(200.f, MilSim::RoadNetwork::HalfWidthOf(Road));
+				for (int32 k = 1; k + 1 < Road.Points.Num(); )
+				{
+					const FVector2D In = Road.Points[k] - Road.Points[k - 1], Out = Road.Points[k + 1] - Road.Points[k];
+					bool bDrop = In.Size() < MilSim::RoadNetwork::ZigzagSegmentCm && Out.Size() < MilSim::RoadNetwork::ZigzagSegmentCm
+						&& FVector2D::DotProduct(In.GetSafeNormal(), Out.GetSafeNormal()) < CosHook;
+					for (int32 o = 0; o < World->Roads.Num() && bDrop; ++o)
+					{
+						for (const FVector2D& Q : World->Roads[o].Points)
+						{
+							bDrop = bDrop && (o == r || FVector2D::Distance(Q, Road.Points[k]) > 100.f);
+						}
+					}
+					const FVector2D A = Road.Points[k - 1], B = Road.Points[k + 1];
+					const int32 Steps = FMath::Max(1, FMath::CeilToInt(FVector2D::Distance(A, B) / 300.f));
+					for (int32 j = 1; j < Steps && bDrop; ++j)
+					{
+						const FVector2D At = FMath::Lerp(A, B, static_cast<float>(j) / Steps);
+						bDrop = !InsideAnyBuilding(At, Margin) && !(Water.IsValid() && World->SurfaceAt(FVector(At.X, At.Y, 0.f)) == Water);
+					}
+					if (bDrop)
+					{
+						Road.Points.RemoveAt(k);
+						++Smoothed;
+						k = FMath::Max(1, k - 1);
+					}
+					else
+					{
+						++k;
+					}
+				}
+			}
+			if (Smoothed > 0)
+			{
+				UE_LOG(LogMilSim, Log, TEXT("Weltbauer: %d Haken in Strassen geglaettet"), Smoothed);
+			}
 		}
 		// Haeuser ohne freien Umweg entfernen (hoechster Index zuerst, damit die anderen gueltig bleiben)
 		if (!RemovedHouses.IsEmpty())

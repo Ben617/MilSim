@@ -291,10 +291,11 @@ bool FMilRoadNetworkCheckTest::RunTest(const FString& Parameters)
 	}
 	AddInfo(FString::Printf(TEXT("Summe ueber %d Startwerte: Sackgassen %d, Wasser ohne Bruecke %d, Gebaeude auf der Strasse %d, Zacken %d, Orte ohne Verbindung %d"),
 		UE_ARRAY_COUNT(Seeds), SumDeadEnds, SumWater, SumBuildings, SumZigzags, SumUnconnected));
-	// Restbefunde (bekannt): eine Sackgasse, ein Ortsbaustein, dessen eigene Strasse ein Haus streift, eine Zacke
-	TestTrue(FString::Printf(TEXT("Sackgassen ueber alle Startwerte hoechstens 2 (%d)"), SumDeadEnds), SumDeadEnds <= 2);
-	TestTrue(FString::Printf(TEXT("Gebaeude auf der Strasse ueber alle Startwerte hoechstens 2 (%d)"), SumBuildings), SumBuildings <= 2);
-	TestTrue(FString::Printf(TEXT("Zacken ueber alle Startwerte hoechstens 2 (%d)"), SumZigzags), SumZigzags <= 2);
+	// N-4 Rest (2026-12-01): keine Restbefunde mehr - Abschneiden am freien Punkt vor dem Haus, Abstand nach der
+	// Fahrbahnbreite beim Anschliessen, Teilnetze an den Haeusern vorbei
+	TestEqual(TEXT("keine Sackgasse ueber alle Startwerte"), SumDeadEnds, 0);
+	TestEqual(TEXT("kein Gebaeude auf der Strasse ueber alle Startwerte"), SumBuildings, 0);
+	TestEqual(TEXT("keine Zacke ueber alle Startwerte"), SumZigzags, 0);
 	return true;
 }
 
