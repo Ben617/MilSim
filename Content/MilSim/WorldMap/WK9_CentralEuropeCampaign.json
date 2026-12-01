@@ -1,7 +1,7 @@
 {
   "formatVersion": 1,
   "packageId": "campaign-package:central-europe-pilot",
-  "packageRevision": "wk9-m2-atomic-start-prologue-v1",
+  "packageRevision": "wk9-m3-chapters-transitions-v1",
   "mapPackageId": "package:central-europe-pilot",
   "mapPackageRevision": "wk2-m5-natural-earth-ca96624a-tol-0.015",
   "forcePackageId": "force-package:central-europe-pilot",
@@ -57,6 +57,118 @@
         "difficulty:hard"
       ],
       "defaultDifficultyId": "difficulty:normal",
+      "chapters": [
+        {
+          "id": "chapter:regional-exercise:prologue",
+          "displayName": "Lageaufnahme",
+          "description": "Der gemeinsame Ausgangszustand wird erklärt und die erste operative Lage bestätigt.",
+          "phase": "Prologue",
+          "startsAt": "2022-01-01T06:00:00.000Z",
+          "endsAt": "2022-01-03T06:00:00.000Z",
+          "objectives": [
+            {
+              "id": "objective:regional-exercise:confirm-situation",
+              "displayName": "Lage bestätigen",
+              "description": "Eigene Kräfte, Versorgung und bekannte Frontabschnitte prüfen.",
+              "bRequired": true
+            }
+          ],
+          "entryConditions": [
+            {
+              "id": "condition:regional-exercise:prologue-entry",
+              "type": "Always",
+              "description": "Kampagnenstart ist bestätigt"
+            }
+          ],
+          "completionConditions": [
+            {
+              "id": "condition:regional-exercise:prologue-complete",
+              "type": "AtOrAfterTime",
+              "thresholdTime": "2022-01-02T06:00:00.000Z",
+              "description": "Erster strategischer Tag ist erreicht"
+            }
+          ],
+          "allowedNextChapterIds": [
+            "chapter:regional-exercise:preparation"
+          ],
+          "bTerminal": false,
+          "dataQuality": "Fictional",
+          "sourceId": "source:wk9-fictional-regional-campaign"
+        },
+        {
+          "id": "chapter:regional-exercise:preparation",
+          "displayName": "Kräfteansatz",
+          "description": "Mobilisierung, Versorgung und erste operative Zuweisungen werden vorbereitet.",
+          "phase": "Preparation",
+          "startsAt": "2022-01-02T06:00:00.000Z",
+          "endsAt": "2022-01-10T06:00:00.000Z",
+          "objectives": [
+            {
+              "id": "objective:regional-exercise:prepare-forces",
+              "displayName": "Kräfte vorbereiten",
+              "description": "Eigene Reserven und Nachschubwege für die Operationsphase vorbereiten.",
+              "bRequired": true
+            }
+          ],
+          "entryConditions": [
+            {
+              "id": "condition:regional-exercise:preparation-entry",
+              "type": "AtOrAfterTime",
+              "thresholdTime": "2022-01-02T06:00:00.000Z",
+              "description": "Lageaufnahmezeitraum ist abgeschlossen"
+            }
+          ],
+          "completionConditions": [
+            {
+              "id": "condition:regional-exercise:preparation-complete",
+              "type": "AtOrAfterTime",
+              "thresholdTime": "2022-01-05T06:00:00.000Z",
+              "description": "Vorbereitungszeitraum ist abgeschlossen"
+            }
+          ],
+          "allowedNextChapterIds": [
+            "chapter:regional-exercise:operations"
+          ],
+          "bTerminal": false,
+          "dataQuality": "Fictional",
+          "sourceId": "source:wk9-fictional-regional-campaign"
+        },
+        {
+          "id": "chapter:regional-exercise:operations",
+          "displayName": "Operationsphase",
+          "description": "Der durchgehende strategische Zustand wird bis zum Kampagnenabschluss fortgeführt.",
+          "phase": "Operations",
+          "startsAt": "2022-01-05T06:00:00.000Z",
+          "endsAt": "2022-01-31T06:00:00.000Z",
+          "objectives": [
+            {
+              "id": "objective:regional-exercise:conduct-operations",
+              "displayName": "Operationen führen",
+              "description": "Die eigenen strategischen Ziele im regionalen Übungsraum verfolgen.",
+              "bRequired": true
+            }
+          ],
+          "entryConditions": [
+            {
+              "id": "condition:regional-exercise:operations-entry",
+              "type": "AtOrAfterTime",
+              "thresholdTime": "2022-01-05T06:00:00.000Z",
+              "description": "Operationszeitraum ist erreicht"
+            }
+          ],
+          "completionConditions": [
+            {
+              "id": "condition:regional-exercise:operations-complete",
+              "type": "FreePlayCompleted",
+              "description": "Gebundenes strategisches Szenario ist abgeschlossen"
+            }
+          ],
+          "allowedNextChapterIds": [],
+          "bTerminal": true,
+          "dataQuality": "Fictional",
+          "sourceId": "source:wk9-fictional-regional-campaign"
+        }
+      ],
       "dataQuality": "Fictional",
       "sourceId": "source:wk9-fictional-regional-campaign"
     }

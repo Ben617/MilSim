@@ -2524,6 +2524,21 @@ bool FMilWorldMapSession::MigrateToLatest(const FMilWorldMapDocument& Map,
 		// WK9-M1: Eine WK8-Session bleibt nach Migration kampagnenlos. Auswahl und Fortschritt werden nie erfunden.
 		Campaign = FMilCampaignSessionContract();
 	}
+	if (FormatVersion <= 23 && Campaign.bEnabled
+		&& (Campaign.Lifecycle == EMilCampaignLifecycle::Running
+			|| Campaign.Lifecycle == EMilCampaignLifecycle::Completed)
+		&& Campaign.ChapterTransitions.IsEmpty() && !Campaign.ActiveChapterId.IsNone())
+	{
+		// WK9-M3: Format 23 belegt bereits den einmaligen Eintritt in sein aktives Startkapitel.
+		// Die Migration materialisiert nur diesen vorhandenen Beleg und erfindet keinen Folgeuebergang.
+		FMilCampaignChapterTransition InitialEntry;
+		InitialEntry.Revision = 1;
+		InitialEntry.ToChapterId = Campaign.ActiveChapterId;
+		InitialEntry.OccurredAt = Campaign.StartedAt;
+		InitialEntry.Reason = TEXT("WK9-M3 Migration: vorhandener initialer Kapiteleintritt");
+		Campaign.ChapterRevision = 1;
+		Campaign.ChapterTransitions.Add(MoveTemp(InitialEntry));
+	}
 	FormatVersion = LatestFormatVersion;
 	return true;
 }

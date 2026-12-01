@@ -14,6 +14,11 @@ const FMilCampaignDefinition* FMilCampaignPackage::FindCampaign(FName Id) const
 	return Campaigns.FindByPredicate([Id](const auto& Campaign) { return Campaign.Id == Id; });
 }
 
+const FMilCampaignChapterDefinition* FMilCampaignDefinition::FindChapter(FName ChapterId) const
+{
+	return Chapters.FindByPredicate([ChapterId](const auto& Chapter) { return Chapter.Id == ChapterId; });
+}
+
 bool FMilCampaignPackage::Validate(const FMilWorldMapDocument& Map,
 	const FMilStrategicForcePackage& Forces, const FMilStrategicPoliticsPackage& Politics,
 	const FMilStrategicLogisticsPackage& Logistics, const FMilStrategicUnitValuesPackage& UnitValues,
@@ -50,6 +55,9 @@ bool FMilCampaignPackage::Validate(const FMilWorldMapDocument& Map,
 	TSet<FName> CampaignIds;
 	TSet<FName> PrologueIds;
 	TSet<FName> InitialChapterIds;
+	TSet<FName> AllChapterIds;
+	TSet<FName> AllObjectiveIds;
+	TSet<FName> AllConditionIds;
 	for (const FMilCampaignDefinition& Campaign : Campaigns)
 	{
 		const FMilFreePlayScenarioDefinition* Scenario = FreePlay.FindScenario(Campaign.InitialScenarioId);
@@ -85,6 +93,58 @@ bool FMilCampaignPackage::Validate(const FMilWorldMapDocument& Map,
 		}
 		for (const FString& BriefingLine : Campaign.Prologue.BriefingLines)
 			bValid &= !BriefingLine.TrimStartAndEnd().IsEmpty();
+
+		TSet<FName> CampaignChapterIds;
+		for (const FMilCampaignChapterDefinition& Chapter : Campaign.Chapters)
+		{
+			bValid &= !Chapter.Id.IsNone() && !CampaignChapterIds.Contains(Chapter.Id)
+				&& !AllChapterIds.Contains(Chapter.Id);
+			CampaignChapterIds.Add(Chapter.Id);
+			AllChapterIds.Add(Chapter.Id);
+		}
+		bValid &= !Campaign.Chapters.IsEmpty() && CampaignChapterIds.Contains(Campaign.InitialChapterId);
+		const FMilCampaignChapterDefinition* InitialChapter = Campaign.FindChapter(Campaign.InitialChapterId);
+		bValid &= InitialChapter && InitialChapter->Phase == EMilCampaignChapterPhase::Prologue
+			&& InitialChapter->StartsAt == Campaign.StartsAt;
+		for (const FMilCampaignChapterDefinition& Chapter : Campaign.Chapters)
+		{
+			bValid &= !Chapter.DisplayName.TrimStartAndEnd().IsEmpty()
+				&& !Chapter.Description.TrimStartAndEnd().IsEmpty()
+				&& Chapter.StartsAt >= Campaign.StartsAt && Chapter.EndsAt <= Campaign.EndsAt
+				&& Chapter.EndsAt > Chapter.StartsAt && !Chapter.Objectives.IsEmpty()
+				&& !Chapter.EntryConditions.IsEmpty() && !Chapter.CompletionConditions.IsEmpty()
+				&& SourceIds.Contains(Chapter.SourceId)
+				&& (Chapter.bTerminal ? Chapter.AllowedNextChapterIds.IsEmpty()
+					: !Chapter.AllowedNextChapterIds.IsEmpty());
+			TSet<FName> NextIds;
+			for (FName NextId : Chapter.AllowedNextChapterIds)
+			{
+				bValid &= NextId != Chapter.Id && CampaignChapterIds.Contains(NextId)
+					&& !NextIds.Contains(NextId);
+				NextIds.Add(NextId);
+			}
+			for (const FMilCampaignObjectiveDefinition& Objective : Chapter.Objectives)
+			{
+				bValid &= !Objective.Id.IsNone() && !AllObjectiveIds.Contains(Objective.Id)
+					&& !Objective.DisplayName.TrimStartAndEnd().IsEmpty()
+					&& !Objective.Description.TrimStartAndEnd().IsEmpty();
+				AllObjectiveIds.Add(Objective.Id);
+			}
+			auto ValidateCondition = [&bValid, &AllConditionIds](const FMilCampaignConditionDefinition& Condition)
+			{
+				bValid &= !Condition.Id.IsNone() && !AllConditionIds.Contains(Condition.Id)
+					&& !Condition.Description.TrimStartAndEnd().IsEmpty();
+				if (Condition.Type == EMilCampaignConditionType::AtOrAfterTime)
+					bValid &= Condition.ThresholdTime.GetTicks() > 0;
+				if (Condition.Type == EMilCampaignConditionType::StrategicStepRevisionAtLeast)
+					bValid &= Condition.ThresholdRevision > 0;
+				AllConditionIds.Add(Condition.Id);
+			};
+			for (const FMilCampaignConditionDefinition& Condition : Chapter.EntryConditions)
+				ValidateCondition(Condition);
+			for (const FMilCampaignConditionDefinition& Condition : Chapter.CompletionConditions)
+				ValidateCondition(Condition);
+		}
 		if (!bValid)
 			OutErrors.Add(FString::Printf(TEXT("Ungueltige Kampagnendefinition: %s"), *Campaign.Id.ToString()));
 		CampaignIds.Add(Campaign.Id);
@@ -141,7 +201,7 @@ bool FMilCampaignSessionContract::ValidateBasic(TArray<FString>& OutErrors) cons
 			|| !PlayerActorId.IsNone() || !DifficultyId.IsNone() || RandomSeed != 0
 			|| StartsAt.GetTicks() > 0 || EndsAt.GetTicks() > 0 || !PrologueId.IsNone()
 			|| StartedAt.GetTicks() > 0 || !ActiveChapterId.IsNone()
-			|| ChapterRevision != 0)
+			|| ChapterRevision != 0 || !ChapterTransitions.IsEmpty())
 			OutErrors.Add(TEXT("Deaktivierter Kampagnenvertrag enthaelt aktive Daten"));
 		return OutErrors.IsEmpty();
 	}
@@ -151,12 +211,31 @@ bool FMilCampaignSessionContract::ValidateBasic(TArray<FString>& OutErrors) cons
 		OutErrors.Add(TEXT("Aktiver Kampagnenvertrag ist unvollstaendig"));
 	if (Lifecycle == EMilCampaignLifecycle::Configured
 		&& (!PrologueId.IsNone() || StartedAt.GetTicks() > 0 || !ActiveChapterId.IsNone()
-			|| ChapterRevision != 0))
+			|| ChapterRevision != 0 || !ChapterTransitions.IsEmpty()))
 		OutErrors.Add(TEXT("Konfigurierte Kampagne besitzt bereits Kapitelfortschritt"));
 	if ((Lifecycle == EMilCampaignLifecycle::Running || Lifecycle == EMilCampaignLifecycle::Completed)
 		&& (PrologueId.IsNone() || StartedAt != StartsAt || ActiveChapterId.IsNone()
-			|| ChapterRevision < 1))
+			|| ChapterRevision < 1 || ChapterRevision != ChapterTransitions.Num()))
 		OutErrors.Add(TEXT("Gestartete Kampagne besitzt keinen vollstaendigen Prolog- und Kapitelbeleg"));
+	FName PreviousChapterId;
+	FDateTime PreviousOccurredAt;
+	TSet<FName> EnteredChapterIds;
+	for (int32 Index = 0; Index < ChapterTransitions.Num(); ++Index)
+	{
+		const FMilCampaignChapterTransition& Transition = ChapterTransitions[Index];
+		const bool bInitial = Index == 0;
+		if (Transition.Revision != Index + 1 || Transition.ToChapterId.IsNone()
+			|| Transition.OccurredAt.GetTicks() <= 0 || Transition.Reason.TrimStartAndEnd().IsEmpty()
+			|| EnteredChapterIds.Contains(Transition.ToChapterId)
+			|| (bInitial ? !Transition.FromChapterId.IsNone() : Transition.FromChapterId != PreviousChapterId)
+			|| (!bInitial && Transition.OccurredAt < PreviousOccurredAt))
+			OutErrors.Add(FString::Printf(TEXT("Ungueltiger Kampagnen-Kapiteluebergang %d"), Index + 1));
+		EnteredChapterIds.Add(Transition.ToChapterId);
+		PreviousChapterId = Transition.ToChapterId;
+		PreviousOccurredAt = Transition.OccurredAt;
+	}
+	if (!ChapterTransitions.IsEmpty() && ActiveChapterId != ChapterTransitions.Last().ToChapterId)
+		OutErrors.Add(TEXT("Aktives Kampagnenkapitel stimmt nicht mit der Uebergangshistorie ueberein"));
 	return OutErrors.IsEmpty();
 }
 
@@ -215,8 +294,7 @@ bool MilSim::WorldMap::BuildCampaignPrologueView(const FMilCampaignPackage& Pack
 	const FMilFreePlayScenarioDefinition* Scenario = Campaign
 		? FreePlay.FindScenario(Campaign->InitialScenarioId) : nullptr;
 	if (!Campaign || !Actor || !Difficulty || !Scenario
-		|| Contract.PrologueId != Campaign->Prologue.Id
-		|| Contract.ActiveChapterId != Campaign->InitialChapterId)
+		|| Contract.PrologueId != Campaign->Prologue.Id)
 		return Fail(TEXT("Prologreferenzen koennen nicht aus den gebundenen Paketen aufgeloest werden"));
 
 	FMilCampaignPrologueView Prologue;
@@ -280,6 +358,12 @@ bool MilSim::WorldMap::StartCampaignSession(const FMilWorldMapDocument& Map,
 	Contract.StartedAt = Campaign->StartsAt;
 	Contract.ActiveChapterId = Campaign->InitialChapterId;
 	Contract.ChapterRevision = 1;
+	FMilCampaignChapterTransition InitialEntry;
+	InitialEntry.Revision = 1;
+	InitialEntry.ToChapterId = Campaign->InitialChapterId;
+	InitialEntry.OccurredAt = Campaign->StartsAt;
+	InitialEntry.Reason = TEXT("Kampagnenstart: initiales Kapitel betreten");
+	Contract.ChapterTransitions.Add(MoveTemp(InitialEntry));
 	Candidate.Campaign = Contract;
 	Errors.Reset();
 	if (!Candidate.Validate(Map, Forces, Politics, Logistics, UnitValues, Operations, Errors))
@@ -290,5 +374,119 @@ bool MilSim::WorldMap::StartCampaignSession(const FMilWorldMapDocument& Map,
 
 	OutSession = MoveTemp(Candidate);
 	OutPrologue = MoveTemp(Prologue);
+	return true;
+}
+
+bool MilSim::WorldMap::EvaluateCampaignCondition(const FMilCampaignConditionDefinition& Condition,
+	const FMilWorldMapSession& Session, bool& OutSatisfied, FString& OutExplanation)
+{
+	if (Condition.Id.IsNone() || Condition.Description.TrimStartAndEnd().IsEmpty())
+	{
+		OutExplanation = TEXT("Kapitelbedingung ist unvollstaendig");
+		return false;
+	}
+	switch (Condition.Type)
+	{
+	case EMilCampaignConditionType::Always:
+		OutSatisfied = true;
+		OutExplanation = Condition.Description + TEXT(": erfuellt");
+		return true;
+	case EMilCampaignConditionType::AtOrAfterTime:
+		if (Condition.ThresholdTime.GetTicks() <= 0)
+		{
+			OutExplanation = TEXT("Zeitbedingung besitzt keinen gueltigen Schwellwert");
+			return false;
+		}
+		OutSatisfied = Session.GetCurrentTime() >= Condition.ThresholdTime;
+		OutExplanation = FString::Printf(TEXT("%s: %s (aktuell %s, ab %s)"),
+			*Condition.Description, OutSatisfied ? TEXT("erfuellt") : TEXT("offen"),
+			*Session.GetCurrentTime().ToIso8601(), *Condition.ThresholdTime.ToIso8601());
+		return true;
+	case EMilCampaignConditionType::StrategicStepRevisionAtLeast:
+		if (Condition.ThresholdRevision <= 0)
+		{
+			OutExplanation = TEXT("Revisionsbedingung besitzt keinen gueltigen Schwellwert");
+			return false;
+		}
+		OutSatisfied = Session.StrategicStepRevision >= Condition.ThresholdRevision;
+		OutExplanation = FString::Printf(TEXT("%s: %s (Revision %d von %d)"),
+			*Condition.Description, OutSatisfied ? TEXT("erfuellt") : TEXT("offen"),
+			Session.StrategicStepRevision, Condition.ThresholdRevision);
+		return true;
+	case EMilCampaignConditionType::FreePlayCompleted:
+		OutSatisfied = Session.FreePlay.bEnabled
+			&& Session.FreePlay.Lifecycle == EMilFreePlayLifecycle::Completed;
+		OutExplanation = Condition.Description + (OutSatisfied ? TEXT(": erfuellt") : TEXT(": offen"));
+		return true;
+	default:
+		OutExplanation = TEXT("Unbekannter Kapitelbedingungstyp");
+		return false;
+	}
+}
+
+bool MilSim::WorldMap::TransitionCampaignChapter(const FMilWorldMapDocument& Map,
+	const FMilStrategicForcePackage& Forces, const FMilStrategicPoliticsPackage& Politics,
+	const FMilStrategicLogisticsPackage& Logistics, const FMilStrategicUnitValuesPackage& UnitValues,
+	const FMilStrategicOperationsPackage& Operations, const FMilFreePlayScenarioPackage& FreePlay,
+	const FMilCampaignPackage& Campaigns, FName NextChapterId, const FString& Reason,
+	FMilWorldMapSession& Session, FMilCampaignChapterTransition& OutTransition, FString* OutError)
+{
+	auto Fail = [OutError](const FString& Message)
+	{
+		if (OutError) *OutError = Message;
+		return false;
+	};
+	TArray<FString> Errors;
+	if (!Campaigns.Validate(Map, Forces, Politics, Logistics, UnitValues, Operations, FreePlay, Errors))
+		return Fail(FString::Join(Errors, TEXT("; ")));
+	if (!Session.Campaign.bEnabled || Session.Campaign.Lifecycle != EMilCampaignLifecycle::Running
+		|| Session.Campaign.CampaignPackageId != Campaigns.PackageId
+		|| Session.Campaign.CampaignPackageRevision != Campaigns.PackageRevision)
+		return Fail(TEXT("Session besitzt keinen passenden laufenden Kampagnenvertrag"));
+	if (NextChapterId.IsNone() || Reason.TrimStartAndEnd().IsEmpty())
+		return Fail(TEXT("Kapitelziel und Uebergangsgrund muessen gesetzt sein"));
+	const FMilCampaignDefinition* Campaign = Campaigns.FindCampaign(Session.Campaign.CampaignId);
+	const FMilCampaignChapterDefinition* Current = Campaign
+		? Campaign->FindChapter(Session.Campaign.ActiveChapterId) : nullptr;
+	const FMilCampaignChapterDefinition* Next = Campaign ? Campaign->FindChapter(NextChapterId) : nullptr;
+	if (!Campaign || !Current || !Next)
+		return Fail(TEXT("Aktuelles oder angefordertes Kampagnenkapitel fehlt"));
+	if (!Current->AllowedNextChapterIds.Contains(NextChapterId))
+		return Fail(TEXT("Angefordertes Folgekapitel ist fuer das aktive Kapitel nicht erlaubt"));
+	if (Session.Campaign.ChapterTransitions.ContainsByPredicate([NextChapterId](const auto& Transition)
+		{ return Transition.ToChapterId == NextChapterId; }))
+		return Fail(TEXT("Kampagnenkapitel wurde bereits betreten"));
+	if (Session.GetCurrentTime() < Next->StartsAt || Session.GetCurrentTime() > Next->EndsAt)
+		return Fail(TEXT("Folgekapitel liegt ausserhalb seines erlaubten Zeitraums"));
+	auto ConditionsSatisfied = [&Session, &Fail](const TArray<FMilCampaignConditionDefinition>& Conditions)
+	{
+		for (const FMilCampaignConditionDefinition& Condition : Conditions)
+		{
+			bool bSatisfied = false;
+			FString Explanation;
+			if (!EvaluateCampaignCondition(Condition, Session, bSatisfied, Explanation))
+				return Fail(Explanation);
+			if (!bSatisfied) return Fail(Explanation);
+		}
+		return true;
+	};
+	if (!ConditionsSatisfied(Current->CompletionConditions)
+		|| !ConditionsSatisfied(Next->EntryConditions)) return false;
+
+	FMilWorldMapSession Candidate = Session;
+	FMilCampaignChapterTransition Transition;
+	Transition.Revision = Candidate.Campaign.ChapterRevision + 1;
+	Transition.FromChapterId = Current->Id;
+	Transition.ToChapterId = Next->Id;
+	Transition.OccurredAt = Candidate.GetCurrentTime();
+	Transition.Reason = Reason.TrimStartAndEnd();
+	Candidate.Campaign.ActiveChapterId = Next->Id;
+	Candidate.Campaign.ChapterRevision = Transition.Revision;
+	Candidate.Campaign.ChapterTransitions.Add(Transition);
+	Errors.Reset();
+	if (!Candidate.Validate(Map, Forces, Politics, Logistics, UnitValues, Operations, Errors))
+		return Fail(FString::Join(Errors, TEXT("; ")));
+	Session = MoveTemp(Candidate);
+	OutTransition = MoveTemp(Transition);
 	return true;
 }

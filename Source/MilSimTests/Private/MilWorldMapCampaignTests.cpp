@@ -179,6 +179,10 @@ bool FMilWorldMapCampaignStartTest::RunTest(const FString& Parameters)
 	TestEqual(TEXT("Prolog aktiviert erstes Kapitel"), FirstStart.Campaign.ActiveChapterId,
 		FName(TEXT("chapter:regional-exercise:prologue")));
 	TestEqual(TEXT("erster Kapiteleintritt besitzt Revision eins"), FirstStart.Campaign.ChapterRevision, 1);
+	TestTrue(TEXT("Kampagnenstart protokolliert initialen Eintritt genau einmal"),
+		FirstStart.Campaign.ChapterTransitions.Num() == 1
+		&& FirstStart.Campaign.ChapterTransitions[0].FromChapterId.IsNone()
+		&& FirstStart.Campaign.ChapterTransitions[0].ToChapterId == FirstStart.Campaign.ActiveChapterId);
 	TestEqual(TEXT("Kampagnenstart verwendet Szenariobeginn"), FirstStart.GetCurrentTime(),
 		FDateTime(2022, 1, 1, 6, 0));
 	TestTrue(TEXT("Prolog ist datengetrieben und erklaert die Auswahl"),
@@ -215,6 +219,138 @@ bool FMilWorldMapCampaignStartTest::RunTest(const FString& Parameters)
 		FirstStart.ToJsonString(AfterInvalidJson, &Error)
 		&& AfterInvalidJson == BeforeInvalidJson
 		&& FirstPrologue.PrologueId == BeforeInvalidPrologue);
+
+	FMilWorldMapSession Format23 = RepeatedStart;
+	Format23.FormatVersion = 23;
+	Format23.Campaign.ChapterTransitions.Reset();
+	FString Format23Json;
+	FMilWorldMapSession Migrated23;
+	TestTrue(TEXT("Format 23 materialisiert nur den belegten initialen Kapiteleintritt"),
+		Format23.ToJsonString(Format23Json, &Error)
+		&& FMilWorldMapSession::FromJsonString(Format23Json, Map, Forces, Politics, Logistics,
+			UnitValues, Operations, Migrated23, &Error)
+		&& Migrated23.FormatVersion == FMilWorldMapSession::LatestFormatVersion
+		&& Migrated23.Campaign.ChapterTransitions.Num() == 1
+		&& Migrated23.Campaign.ChapterTransitions[0].ToChapterId
+			== RepeatedStart.Campaign.ActiveChapterId);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMilWorldMapCampaignChapterTransitionTest,
+	"MilSim.WorldMap.WK9.ChaptersPhasesAndTransitions",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FMilWorldMapCampaignChapterTransitionTest::RunTest(const FString& Parameters)
+{
+	const FString Dir = FPaths::ProjectContentDir() / TEXT("MilSim/WorldMap");
+	FMilWorldMapDocument Map;
+	FMilStrategicForcePackage Forces;
+	FMilStrategicPoliticsPackage Politics;
+	FMilStrategicLogisticsPackage Logistics;
+	FMilStrategicUnitValuesPackage UnitValues;
+	FMilStrategicOperationsPackage Operations;
+	FMilFreePlayScenarioPackage FreePlay;
+	FMilCampaignPackage Campaigns;
+	FString Error;
+	TArray<FString> Errors;
+	const bool bLoaded = FMilWorldMapDocument::LoadJsonFile(Dir / TEXT("WK2_CentralEurope.json"), Map, &Error)
+		&& FMilStrategicForcePackage::LoadJsonFile(Dir / TEXT("WK3_CentralEuropeForces.json"), Map, Forces, Errors)
+		&& FMilStrategicPoliticsPackage::LoadJsonFile(Dir / TEXT("WK4_CentralEuropePolitics.json"), Forces, Politics, Errors)
+		&& FMilStrategicLogisticsPackage::LoadJsonFile(Dir / TEXT("WK5_CentralEuropeLogistics.json"), Map, Forces, Logistics, Errors)
+		&& FMilStrategicUnitValuesPackage::LoadJsonFile(Dir / TEXT("WK6_CentralEuropeUnitValues.json"), Map, Forces, Logistics, UnitValues, Errors)
+		&& FMilStrategicOperationsPackage::LoadJsonFile(Dir / TEXT("WK7_CentralEuropeOperations.json"),
+			Map, Forces, Politics, Logistics, UnitValues, Operations, Errors)
+		&& FMilFreePlayScenarioPackage::LoadJsonFile(Dir / TEXT("WK8_CentralEuropeFreePlay.json"), FreePlay, &Error)
+		&& FMilCampaignPackage::LoadJsonFile(Dir / TEXT("WK9_CentralEuropeCampaign.json"), Campaigns, &Error);
+	if (!TestTrue(*FString::Printf(TEXT("WK2-WK9-Pakete fuer Kapiteltest geladen: %s %s"),
+		*Error, *FString::Join(Errors, TEXT("; "))), bLoaded)) return true;
+	Errors.Reset();
+	TestTrue(*FString::Printf(TEXT("Kapitelgraph ist gueltig: %s"), *FString::Join(Errors, TEXT("; "))),
+		Campaigns.Validate(Map, Forces, Politics, Logistics, UnitValues, Operations, FreePlay, Errors));
+	const FMilCampaignDefinition* Campaign = Campaigns.FindCampaign(TEXT("campaign:regional-exercise-2022"));
+	TestTrue(TEXT("Pilot besitzt drei datengetriebene Kapitel"), Campaign && Campaign->Chapters.Num() == 3);
+
+	FMilCampaignNewGameSelection Selection;
+	Selection.CampaignId = TEXT("campaign:regional-exercise-2022");
+	Selection.PlayerActorId = TEXT("actor:exercise:blue");
+	Selection.DifficultyId = TEXT("difficulty:normal");
+	Selection.RandomSeed = 7003;
+	FMilWorldMapSession SessionA;
+	FMilWorldMapSession SessionB;
+	FMilCampaignPrologueView PrologueA;
+	FMilCampaignPrologueView PrologueB;
+	TestTrue(TEXT("Kampagnenstart A fuer Kapiteltest"),
+		MilSim::WorldMap::StartCampaignSession(Map, Forces, Politics, Logistics, UnitValues,
+			Operations, FreePlay, Campaigns, Selection, SessionA, PrologueA, &Error));
+	TestTrue(TEXT("Kampagnenstart B fuer Kapiteltest"),
+		MilSim::WorldMap::StartCampaignSession(Map, Forces, Politics, Logistics, UnitValues,
+			Operations, FreePlay, Campaigns, Selection, SessionB, PrologueB, &Error));
+
+	FString BeforeEarlyJson;
+	SessionA.ToJsonString(BeforeEarlyJson, &Error);
+	FMilCampaignChapterTransition TransitionA;
+	TransitionA.Revision = 77;
+	TestFalse(TEXT("zu frueher Kapiteluebergang wird abgelehnt"),
+		MilSim::WorldMap::TransitionCampaignChapter(Map, Forces, Politics, Logistics, UnitValues,
+			Operations, FreePlay, Campaigns, TEXT("chapter:regional-exercise:preparation"),
+			TEXT("zu frueh"), SessionA, TransitionA, &Error));
+	FString AfterEarlyJson;
+	TestTrue(TEXT("abgelehnter Uebergang veraendert Session und Ausgabe nicht"),
+		SessionA.ToJsonString(AfterEarlyJson, &Error) && AfterEarlyJson == BeforeEarlyJson
+		&& TransitionA.Revision == 77);
+
+	FMilStrategicStepRecord StepA;
+	FMilStrategicStepRecord StepB;
+	TestTrue(TEXT("strategischer Lauf A erreicht die Kapitelgrenze"),
+		MilSim::WorldMap::AdvanceFreePlayStrategicStep(Map, Forces, Politics, Logistics, UnitValues,
+			Operations, FreePlay, 24.0, SessionA, StepA, &Error));
+	TestTrue(TEXT("strategischer Lauf B erreicht die Kapitelgrenze"),
+		MilSim::WorldMap::AdvanceFreePlayStrategicStep(Map, Forces, Politics, Logistics, UnitValues,
+			Operations, FreePlay, 24.0, SessionB, StepB, &Error));
+	TestEqual(TEXT("beide Laeufe erreichen denselben Zeitpunkt"), SessionA.GetCurrentTime(),
+		FDateTime(2022, 1, 2, 6, 0));
+	FString BeforeTransitionJson;
+	FMilWorldMapSession BeforeTransitionLoaded;
+	TestTrue(TEXT("Save/Load unmittelbar vor Kapitelgrenze"),
+		SessionA.ToJsonString(BeforeTransitionJson, &Error)
+		&& FMilWorldMapSession::FromJsonString(BeforeTransitionJson, Map, Forces, Politics, Logistics,
+			UnitValues, Operations, BeforeTransitionLoaded, &Error));
+	FMilCampaignChapterTransition TransitionB;
+	TestTrue(*FString::Printf(TEXT("erlaubter Kapiteluebergang A: %s"), *Error),
+		MilSim::WorldMap::TransitionCampaignChapter(Map, Forces, Politics, Logistics, UnitValues,
+			Operations, FreePlay, Campaigns, TEXT("chapter:regional-exercise:preparation"),
+			TEXT("Lageaufnahme abgeschlossen"), SessionA, TransitionA, &Error));
+	TestTrue(TEXT("identischer Kapiteluebergang B"),
+		MilSim::WorldMap::TransitionCampaignChapter(Map, Forces, Politics, Logistics, UnitValues,
+			Operations, FreePlay, Campaigns, TEXT("chapter:regional-exercise:preparation"),
+			TEXT("Lageaufnahme abgeschlossen"), SessionB, TransitionB, &Error));
+	TestTrue(TEXT("Kapitel wird genau einmal abgeschlossen und betreten"),
+		SessionA.Campaign.ActiveChapterId == FName(TEXT("chapter:regional-exercise:preparation"))
+		&& SessionA.Campaign.ChapterRevision == 2
+		&& SessionA.Campaign.ChapterTransitions.Num() == 2
+		&& TransitionA.Revision == 2
+		&& TransitionA.FromChapterId == FName(TEXT("chapter:regional-exercise:prologue"))
+		&& TransitionA.ToChapterId == SessionA.Campaign.ActiveChapterId);
+	FString TransitionJsonA;
+	FString TransitionJsonB;
+	TestTrue(TEXT("identischer Zustand erzeugt bytegleichen Uebergang"),
+		SessionA.ToJsonString(TransitionJsonA, &Error)
+		&& SessionB.ToJsonString(TransitionJsonB, &Error)
+		&& TransitionJsonA == TransitionJsonB);
+	FMilWorldMapSession AfterTransitionLoaded;
+	TestTrue(TEXT("Save/Load unmittelbar nach Kapitelgrenze"),
+		FMilWorldMapSession::FromJsonString(TransitionJsonA, Map, Forces, Politics, Logistics,
+			UnitValues, Operations, AfterTransitionLoaded, &Error)
+		&& AfterTransitionLoaded.Campaign.ChapterTransitions.Num() == 2);
+
+	const FString BeforeReplayJson = TransitionJsonA;
+	TestFalse(TEXT("wiederholter Eintritt in dasselbe Kapitel wird abgelehnt"),
+		MilSim::WorldMap::TransitionCampaignChapter(Map, Forces, Politics, Logistics, UnitValues,
+			Operations, FreePlay, Campaigns, TEXT("chapter:regional-exercise:preparation"),
+			TEXT("Wiederholung"), SessionA, TransitionA, &Error));
+	FString AfterReplayJson;
+	TestTrue(TEXT("abgelehnte Wiederholung ist atomar"),
+		SessionA.ToJsonString(AfterReplayJson, &Error) && AfterReplayJson == BeforeReplayJson);
 	return true;
 }
 

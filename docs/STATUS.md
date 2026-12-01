@@ -570,6 +570,13 @@ Paket und ist nach Save/Load aus stabilen IDs rekonstruierbar. Identische Auswah
 Fehler lassen bestehende Ausgaben unverändert. Sessionformat 23, Editor-Build, 2/2 WK9- und 69/69
 Weltkarten-Tests sind grün. Keine Binärassets geändert. Nächster Schritt: WK9-M3 – Kapitel, Phasen und Übergänge.
 
+**WK9-M3 abgeschlossen 2026-12-01 – Kapitel, Phasen und Übergänge:** Das WK9-Paket enthält drei fiktive Kapitel
+mit Phase, Zeitraum, Zielen, Bedingungen und erlaubten Folgekanten. `TransitionCampaignChapter` wertet den
+bestätigten Zustand aus und veröffentlicht erst nach Gesamtvalidierung. Die append-only Historie verhindert
+doppelten Eintritt; Format 24 ergänzt für M2-Sessions nur den belegten initialen Eintritt. Editor-Build, 3/3
+WK9-Tests und 70/70 Weltkarten-Tests sind grün. Keine Binärassets geändert. Nächster Schritt: WK9-M4 –
+Zustandsübernahme zwischen Kapiteln.
+
 **Zusammenführung (2026-11-19):** Branch `zusammenfuehrung` = `korrekturen-ortschaft-wasser` + `weltkarte` (bis
 WK7-M8). Konflikte nur in `MilSimGame.Build.cs`, `MilSimTests.Build.cs` (Modullisten vereinigt), `ARCHITECTURE.md`,
 `PERFORMANCE.md` (beide Abschnitte behalten); doppelter Abschnitt `ProjectPackagingSettings` in `DefaultGame.ini`

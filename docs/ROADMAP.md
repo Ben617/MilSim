@@ -587,6 +587,12 @@ validierten WK8-Ausgangszustand, aktiviert Prolog und erstes Kapitel atomar und 
 dem revisionsgebundenen Paket. Format 23 bewahrt konfigurierte Format-22-Auswahlen. Build, 2/2 WK9-Tests und
 69/69 Weltkarten-Tests sind grün. Als Nächstes folgt WK9-M3 „Kapitel, Phasen und Übergänge“.
 
+**Umsetzung 2026-12-01:** WK9-M3 „Kapitel, Phasen und Übergänge“ ist abgeschlossen. Drei datengetriebene Kapitel
+besitzen Phasen, Zeiträume, Ziele, Bedingungen und erlaubte Folgekanten. Atomare Übergänge schreiben eine
+append-only Historie und verhindern doppelten Eintritt. Format 24 migriert nur den bereits belegten M2-Ersteintritt.
+Build, 3/3 WK9-Tests und 70/70 Weltkarten-Tests sind grün. Als Nächstes folgt WK9-M4
+„Zustandsübernahme zwischen Kapiteln“.
+
 Die vollständige Vorgabe samt Einordnung des heutigen Standes steht in `docs/VISION_LONGTERM.md`. Die dortigen
 Grundsätze (dauerhafte IDs über alle Ebenen, ein Zustand in mehreren Auflösungen, datengetrieben ohne Sonderwerte im
 Kerncode, See/Luft außerhalb des Gefechtsraums aggregiert, gekennzeichnete Platzhalter) gelten **ab sofort** für

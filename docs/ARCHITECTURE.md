@@ -1933,6 +1933,17 @@ Teile und unbekannter Schlüssel liefern `false`, damit der einfache Platzhalter
   werden deterministisch aus Paket, Akteur, Schwierigkeit und Szenario abgeleitet.
 - Format 23 ist additiv zu M1: Format 22 darf eine konfigurierte Auswahl bewahren, aber keinen Start erfinden.
 
+## WK9-M3 – Kapitelgraph und Übergangshistorie (2026-12-01)
+
+- `FMilCampaignChapterDefinition` hält Phase, Zeitraum, Ziele, Bedingungen und ausschließlich paketgebundene
+  Folge-IDs. Paketvalidierung prüft eindeutige IDs und geschlossene Referenzen.
+- `EvaluateCampaignCondition` wertet Zeit, strategische Schrittrevision oder WK8-Abschluss ohne verdeckte
+  Gegnerdaten aus und liefert eine Erklärung.
+- `TransitionCampaignChapter` kopiert die Session, prüft Abschluss und Eintritt, hängt genau einen
+  `FMilCampaignChapterTransition` an und veröffentlicht erst nach vollständiger Sessionvalidierung.
+- `ChapterRevision` entspricht der Länge der append-only Historie; das aktive Kapitel entspricht stets deren
+  letztem Ziel.
+
 ## GS-M6 – Atomarer End-to-End-Rücklauf (2026-11-26)
 
 - `MilSimWorldMap` bleibt unabhängig von `MilSimGame`. `SMilWorldMenu` im Spielmodul reicht Start- und

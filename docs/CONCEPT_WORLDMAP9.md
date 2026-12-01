@@ -169,3 +169,19 @@ gebundene WK8-Szenario, aktiviert den Kampagnenvertrag und liefert einen datenge
   vorhandenen Spielstand noch Prologausgabe.
 - Editor-Build, 2/2 WK9-Tests und 69/69 Weltkarten-Tests sind grün. Keine Binärassets wurden verändert. Als
   Nächstes folgt **WK9-M3 – Kapitel, Phasen und Übergänge**.
+
+## 13. WK9-M3 – umgesetzt am 01.12.2026
+
+Kurzbeschreibung: Drei datengetriebene Kapitel strukturieren den Kampagnenlauf in Prolog, Vorbereitung und
+Operationen. Bedingungen und erlaubte Folgekanten steuern reproduzierbare, atomare Übergänge.
+
+- Kapitel definieren Phase, Zeitraum, Ziele, Eintritts- und Abschlussbedingungen sowie erlaubte Folgekapitel.
+- `TransitionCampaignChapter` wertet ausschließlich den bestätigten Sessionzustand aus und arbeitet als
+  Copy-validate-commit-Transaktion.
+- Die append-only `ChapterTransitions`-Historie bindet Revision, Quell- und Zielkapitel, Zeitpunkt und Begründung.
+  Ein Kapitel kann dadurch nur einmal betreten werden.
+- Format 24 materialisiert für laufende Format-23-Sessions ausschließlich den bereits belegten initialen Eintritt;
+  kein Folgekapitel wird erfunden.
+- Zu frühe, unbekannte, nicht erlaubte oder wiederholte Übergänge lassen Session und Ausgabe unverändert.
+- Editor-Build, 3/3 WK9-Tests und 70/70 Weltkarten-Tests sind grün. Keine Binärassets wurden verändert. Als
+  Nächstes folgt **WK9-M4 – Zustandsübernahme zwischen Kapiteln**.

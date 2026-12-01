@@ -22,6 +22,67 @@ enum class EMilCampaignLifecycle : uint8
 	Completed
 };
 
+UENUM(BlueprintType)
+enum class EMilCampaignChapterPhase : uint8
+{
+	Prologue,
+	Preparation,
+	Operations,
+	Resolution
+};
+
+UENUM(BlueprintType)
+enum class EMilCampaignConditionType : uint8
+{
+	Always,
+	AtOrAfterTime,
+	StrategicStepRevisionAtLeast,
+	FreePlayCompleted
+};
+
+USTRUCT(BlueprintType)
+struct MILSIMWORLDMAP_API FMilCampaignConditionDefinition
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") FName Id;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") EMilCampaignConditionType Type = EMilCampaignConditionType::Always;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") FDateTime ThresholdTime;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") int32 ThresholdRevision = 0;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") FString Description;
+};
+
+USTRUCT(BlueprintType)
+struct MILSIMWORLDMAP_API FMilCampaignObjectiveDefinition
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") FName Id;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") FString DisplayName;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") FString Description;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") bool bRequired = true;
+};
+
+USTRUCT(BlueprintType)
+struct MILSIMWORLDMAP_API FMilCampaignChapterDefinition
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") FName Id;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") FString DisplayName;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") FString Description;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") EMilCampaignChapterPhase Phase = EMilCampaignChapterPhase::Prologue;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") FDateTime StartsAt;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") FDateTime EndsAt;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") TArray<FMilCampaignObjectiveDefinition> Objectives;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") TArray<FMilCampaignConditionDefinition> EntryConditions;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") TArray<FMilCampaignConditionDefinition> CompletionConditions;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") TArray<FName> AllowedNextChapterIds;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") bool bTerminal = false;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") EMilStrategicDataQuality DataQuality = EMilStrategicDataQuality::Fictional;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") FName SourceId;
+};
+
 USTRUCT(BlueprintType)
 struct MILSIMWORLDMAP_API FMilCampaignPrologueDefinition
 {
@@ -51,8 +112,11 @@ struct MILSIMWORLDMAP_API FMilCampaignDefinition
 	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") FName DefaultPlayerActorId;
 	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") TArray<FName> DifficultyIds;
 	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") FName DefaultDifficultyId;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") TArray<FMilCampaignChapterDefinition> Chapters;
 	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") EMilStrategicDataQuality DataQuality = EMilStrategicDataQuality::Fictional;
 	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") FName SourceId;
+
+	const FMilCampaignChapterDefinition* FindChapter(FName ChapterId) const;
 };
 
 USTRUCT(BlueprintType)
@@ -95,6 +159,18 @@ struct MILSIMWORLDMAP_API FMilCampaignPackage
 };
 
 USTRUCT(BlueprintType)
+struct MILSIMWORLDMAP_API FMilCampaignChapterTransition
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") int32 Revision = 0;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FName FromChapterId;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FName ToChapterId;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FDateTime OccurredAt;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FString Reason;
+};
+
+USTRUCT(BlueprintType)
 struct MILSIMWORLDMAP_API FMilCampaignSessionContract
 {
 	GENERATED_BODY()
@@ -114,6 +190,7 @@ struct MILSIMWORLDMAP_API FMilCampaignSessionContract
 	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FDateTime StartedAt;
 	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FName ActiveChapterId;
 	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") int32 ChapterRevision = 0;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") TArray<FMilCampaignChapterTransition> ChapterTransitions;
 
 	bool ValidateBasic(TArray<FString>& OutErrors) const;
 };
@@ -157,5 +234,14 @@ namespace MilSim::WorldMap
 		const FMilStrategicOperationsPackage& Operations, const FMilFreePlayScenarioPackage& FreePlay,
 		const FMilCampaignPackage& Campaigns, const FMilCampaignNewGameSelection& Selection,
 		FMilWorldMapSession& OutSession, FMilCampaignPrologueView& OutPrologue,
+		FString* OutError = nullptr);
+	MILSIMWORLDMAP_API bool EvaluateCampaignCondition(const FMilCampaignConditionDefinition& Condition,
+		const FMilWorldMapSession& Session, bool& OutSatisfied, FString& OutExplanation);
+	MILSIMWORLDMAP_API bool TransitionCampaignChapter(const FMilWorldMapDocument& Map,
+		const FMilStrategicForcePackage& Forces, const FMilStrategicPoliticsPackage& Politics,
+		const FMilStrategicLogisticsPackage& Logistics, const FMilStrategicUnitValuesPackage& UnitValues,
+		const FMilStrategicOperationsPackage& Operations, const FMilFreePlayScenarioPackage& FreePlay,
+		const FMilCampaignPackage& Campaigns, FName NextChapterId, const FString& Reason,
+		FMilWorldMapSession& Session, FMilCampaignChapterTransition& OutTransition,
 		FString* OutError = nullptr);
 }

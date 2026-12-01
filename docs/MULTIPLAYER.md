@@ -315,3 +315,11 @@ späteren serverautoritativen Multiplayer ermöglichen und welche Systeme dafür
   kein Client einen teilweise initialisierten Prolog- oder Kapitelzustand beobachten.
 - Prologtexte sind Paketdaten. Der replizierbare Vertrag enthält nur stabile Referenzen und verhindert, dass
   lokalisierte Clienttexte Teil des autoritativen Simulationszustands werden.
+
+## WK9-M3 Autoritative Kapitelübergänge (2026-12-01)
+
+- Nur der Server wertet Kapitelbedingungen gegen den bestätigten strategischen Zustand aus und hängt einen
+  Übergang an die Historie an.
+- Clients können ein erlaubtes Folgeziel anfragen, aber weder Zeitpunkt, Revision noch Begründungsbeleg setzen.
+- Die fortlaufende Revision und eindeutige Zielkapitel verhindern doppelte oder verspätet wiederholte
+  Übergangsbefehle.

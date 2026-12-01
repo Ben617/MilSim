@@ -668,3 +668,12 @@ Grund und Hinweise für spätere Merges mit Claude oder anderen Branches.
   übernehmen. Paketrevision `wk9-m2-atomic-start-prologue-v1` ist bindend. Format 22 bewahrt nur konfigurierte
   Auswahl; Texte gehören nicht in den Save. Keine Dateien aus `Saved`, keine `.uasset`- und keine `.umap`-Datei
   auswählen.
+
+## 2026-12-01 – WK9-M3, Branch `weltkarte`
+
+- **Binärdateien verändert:** keine.
+- **Warum:** Kapiteldefinitionen, Bedingungsauswertung, Übergangshistorie, Format-24-Migration, Tests und
+  Dokumentation bestehen ausschließlich aus C++-, JSON- und Markdown-Änderungen.
+- **Merge-Hinweis:** `MilStrategicCampaign`, `MilStrategicSimulation`, WK9-JSON und Kampagnentest gemeinsam
+  übernehmen. Paketrevision `wk9-m3-chapters-transitions-v1` und Sessionformat 24 gehören zusammen. Keine Dateien
+  aus `Saved`, keine `.uasset`- und keine `.umap`-Datei auswählen.
