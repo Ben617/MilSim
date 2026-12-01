@@ -677,4 +677,175 @@ bool FMilTrenchAttachTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+// Abzweig (Benutzer 2026-12-01: "bei den Graeben will ich Abzweigungen machen koennen"): Eine Grabenlinie, die an
+// einem vorhandenen Graben beginnt bzw. endet, rastet an dessen Wand ein, hat dort keine Stirnwand, und der vorhandene
+// Graben bekommt eine Oeffnung auf dieser Seite. Verbindungsgraben zwischen zwei Graeben: beide Enden Abzweig.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMilTrenchBranchTest, "MilSim.Game.Integration.TrenchBranch",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FMilTrenchBranchTest::RunTest(const FString& Parameters)
+{
+	MilTest::SetCombatEnabled(false);
+	MilTest::SetAIEnabled(false);
+	if (!TestTrue(TEXT("Talkarte geoeffnet"), AutomationOpenMap(TEXT("/Game/MilSim/Maps/L_World_Valley"))))
+	{
+		return false;
+	}
+	// Das Navmesh der Talkarte entsteht nach dem Laden - bis zu 90 s auf einen begehbaren Platz warten
+	TSharedRef<double> Started = MakeShared<double>(0.0);
+	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([this, Started]()
+	{
+		UWorld* World = AutomationCommon::GetAnyGameWorld();
+		UMilWorldSubsystem* WorldSubsystem = World ? World->GetSubsystem<UMilWorldSubsystem>() : nullptr;
+		UMilEngineeringSubsystem* Engineering = World ? World->GetSubsystem<UMilEngineeringSubsystem>() : nullptr;
+		const UMilWorldDescription* Description = WorldSubsystem ? WorldSubsystem->GetDescription() : nullptr;
+		if (!Description || !WorldSubsystem->GetTerrain() || !Engineering)
+		{
+			return false;
+		}
+		const UMilStructureDefinition* Deep = Engineering->FindDefinition(FGameplayTag::RequestGameplayTag(TEXT("MilSim.Structure.TrenchDeep"), false));
+		if (!TestNotNull(TEXT("Tiefer Graben"), Deep) || !TestNotNull(TEXT("Stirnwand"), Deep->LineEnd.Get()))
+		{
+			return true;
+		}
+		const FGameplayTag Blue = FGameplayTag::RequestGameplayTag(TEXT("MilSim.Faction.Blue"));
+		// Navmesh gibt es auf der Talkarte nur um Einheiten (Rufer): ein Schuetze in der Mitte des Platzes
+		UMilUnitSubsystem* Units = World->GetSubsystem<UMilUnitSubsystem>();
+		const UMilUnitDefinition* Rifleman = LoadObject<UMilUnitDefinition>(nullptr, TEXT("/Game/MilSim/Data/Units/DA_Unit_Rifleman.DA_Unit_Rifleman"));
+		if (*Started <= 0.0 && Units && Rifleman)
+		{
+			FMilUnitSpawnParams Params;
+			Params.Faction = Blue;
+			const FVector2D Mid = Description->Center + FVector2D(-2000.f, -2500.f);
+			Params.Location = FVector(Mid.X, Mid.Y, Description->HeightAt(FVector(Mid, 0.f)));
+			Units->CreateUnit(*Rifleman, Params);
+		}
+		// trockener, begehbarer Platz fuer zwei Graeben im Abstand von 20 m samt Abzweig - nahe am Ort von TrenchAttach
+		// (Navmesh gibt es nur um die Rufer)
+		FVector2D C = FVector2D::ZeroVector;
+		bool bSite = false;
+		for (int32 Ring = 0; Ring <= 3 && !bSite; ++Ring)
+		{
+			for (int32 X = -Ring; X <= Ring && !bSite; ++X)
+			{
+				for (int32 Y = -Ring; Y <= Ring && !bSite; ++Y)
+				{
+					if (FMath::Max(FMath::Abs(X), FMath::Abs(Y)) != Ring)
+					{
+						continue;
+					}
+					const FVector2D Probe = Description->Center + FVector2D(-3000.f + X * 1000.f, -2500.f + Y * 1000.f);
+					auto At = [Description, &Probe](float DX, float DY) { return FVector(Probe.X + DX, Probe.Y + DY, Description->HeightAt(FVector(Probe.X + DX, Probe.Y + DY, 0.f))); };
+					// alle Stuecke der beiden Graeben und einer Querlinie dazwischen muessen sich bauen lassen
+					bool bAll = true;
+					for (const TArray<FVector>& Test : { TArray<FVector>{ At(0.f, -1000.f), At(0.f, 1000.f) }, TArray<FVector>{ At(2000.f, -1000.f), At(2000.f, 1000.f) },
+						TArray<FVector>{ At(0.f, 0.f), At(2000.f, 0.f) } })
+					{
+						TArray<FMilLineSegment> Probing;
+						Engineering->PlanStructureLine(*Deep, Test, At(-3000.f, 0.f), false, Probing);
+						for (const FMilLineSegment& Segment : Probing)
+						{
+							bAll = bAll && Segment.bValid;
+						}
+					}
+					if (bAll)
+					{
+						C = Probe;
+						bSite = true;
+					}
+				}
+			}
+		}
+		if (*Started <= 0.0)
+		{
+			*Started = FPlatformTime::Seconds();
+		}
+		if (!bSite && FPlatformTime::Seconds() - *Started < 90.0)
+		{
+			return false;	// weiter warten
+		}
+		AddInfo(FString::Printf(TEXT("Platz nach %.1f s"), FPlatformTime::Seconds() - *Started));
+		if (!TestTrue(TEXT("trockener Platz gefunden"), bSite))
+		{
+			return true;
+		}
+		auto Ground = [Description](float X, float Y) { return FVector(X, Y, Description->HeightAt(FVector(X, Y, 0.f))); };
+		const FVector From = Ground(C.X - 3000.f, C.Y);
+		// zwei parallele Graeben laengs Y, 20 m Abstand
+		const TArray<FVector> MainA = { Ground(C.X, C.Y - 1000.f), Ground(C.X, C.Y + 1000.f) };
+		const TArray<FVector> MainB = { Ground(C.X + 2000.f, C.Y - 1000.f), Ground(C.X + 2000.f, C.Y + 1000.f) };
+		// Gesamtlauf: die Karte kann Graeben frueherer Tests enthalten - Nummern relativ dazu
+		const int32 Base = Engineering->GetTrenchLines().Num();
+		Engineering->PlaceFinishedLine(*Deep, MainA, From, false, Blue);
+		Engineering->PlaceFinishedLine(*Deep, MainB, From, false, Blue);
+		if (!TestEqual(TEXT("zwei Graeben"), Engineering->GetTrenchLines().Num(), Base + 2))
+		{
+			return true;
+		}
+		const float PitHalf = Engineering->GetTrenchLines()[Base].Profile.PitHalf;
+
+		// kein Abzweig: am Graben entlang gezeichnet, und am Grabenende (dort ist die Stirnwand)
+		FVector Along = Ground(C.X + 50.f, C.Y);
+		TestEqual(TEXT("entlang: kein Abzweig"), Engineering->SnapTrenchBranch(Along, Ground(C.X + 50.f, C.Y + 800.f)), static_cast<int32>(INDEX_NONE));
+		FVector AtEnd = MainA[1];
+		TestEqual(TEXT("am Grabenende: kein Abzweig"), Engineering->SnapTrenchBranch(AtEnd, Ground(C.X - 2000.f, C.Y + 1000.f)), static_cast<int32>(INDEX_NONE));
+
+		// 1) Abzweig nach Osten aus der Mitte von A, 10 m lang (Anfang 1 m neben der Achse gezeichnet)
+		const TArray<FVector> West = { Ground(C.X + 100.f, C.Y), Ground(C.X + 1000.f, C.Y) };
+		TArray<FMilLineSegment> Plan;
+		Engineering->PlanStructureLine(*Deep, West, From, false, Plan);
+		int32 Ends = 0, Invalid = 0;
+		for (const FMilLineSegment& Segment : Plan)
+		{
+			Ends += Segment.bEnd ? 1 : 0;
+			Invalid += Segment.bValid ? 0 : 1;
+			if (!Segment.bValid)
+			{
+				AddInfo(FString::Printf(TEXT("ungueltig bei %s: %s"), *Segment.Location.ToString(), *Segment.Reason));
+			}
+		}
+		TestEqual(TEXT("Abzweig: nur eine Stirnwand (am freien Ende)"), Ends, 1);
+		TestEqual(TEXT("Abzweig: alle Stuecke gueltig (Ueberlappung mit dem Graben zaehlt nicht)"), Invalid, 0);
+		Engineering->PlaceFinishedLine(*Deep, West, From, false, Blue);
+		if (!TestEqual(TEXT("Abzweig: neue Linie"), Engineering->GetTrenchLines().Num(), Base + 3))
+		{
+			return true;
+		}
+		const FMilTrenchLineState& Branch = Engineering->GetTrenchLines()[Base + 2];
+		TestEqual(TEXT("Abzweig: Anfang an der Wand von A"), static_cast<float>(FMath::Abs(Branch.RawPoints[0].X - C.X)), PitHalf, 2.f);
+		TestTrue(TEXT("Abzweig: Anfang auf der Ostseite"), Branch.RawPoints[0].X > C.X);
+		TestTrue(TEXT("Abzweig: Linie ohne Stirnwand am Anfang"), FVector::Dist2D(Branch.Line->Points[0], Branch.RawPoints[0]) < 1.0);
+		const MilSim::TrenchMesh::FLine& LineA = *Engineering->GetTrenchLines()[Base].Line;
+		if (TestEqual(TEXT("A: eine Oeffnung"), LineA.Branches.Num(), 1))
+		{
+			const MilSim::TrenchMesh::FOpening& O = LineA.Branches[0];
+			TestEqual(TEXT("A: Oeffnung an der Abzweigstelle"), O.S, LineA.Project(Ground(C.X, C.Y)), 5.f);
+			FVector2D Pos, Tangent, Front;
+			float Scale = 1.f;
+			LineA.Frame(O.S, Pos, Tangent, Front, Scale);
+			TestTrue(TEXT("A: Oeffnung auf der Seite des Abzweigs"), Front.X * O.Side > 0.f);
+		}
+		// Grube durchgehend: im Abzweig gleich hinter der Wand von A auf Grabentiefe
+		TestTrue(FString::Printf(TEXT("Abzweig: Sohle hinter der Wand (%.0f cm)"), Engineering->GetFloorDropAt(Ground(C.X + PitHalf + 60.f, C.Y))),
+			Engineering->GetFloorDropAt(Ground(C.X + PitHalf + 60.f, C.Y)) > Deep->DigDepth * 0.9f);
+
+		// 2) Verbindungsgraben von A nach B: beide Enden Abzweig, keine Stirnwand
+		const TArray<FVector> Link = { Ground(C.X + 80.f, C.Y + 600.f), Ground(C.X + 1900.f, C.Y + 600.f) };
+		Engineering->PlanStructureLine(*Deep, Link, From, false, Plan);
+		Ends = 0;
+		for (const FMilLineSegment& Segment : Plan)
+		{
+			Ends += Segment.bEnd ? 1 : 0;
+		}
+		TestEqual(TEXT("Verbindung: keine Stirnwand"), Ends, 0);
+		Engineering->PlaceFinishedLine(*Deep, Link, From, false, Blue);
+		TestEqual(TEXT("Verbindung: A hat zwei Oeffnungen"), Engineering->GetTrenchLines()[Base].Line->Branches.Num(), 2);
+		TestEqual(TEXT("Verbindung: B hat eine Oeffnung"), Engineering->GetTrenchLines()[Base + 1].Line->Branches.Num(), 1);
+		const FMilTrenchLineState& LinkState = Engineering->GetTrenchLines().Last();
+		TestEqual(TEXT("Verbindung: Ende an der Wand von B"), static_cast<float>(FMath::Abs(LinkState.RawPoints.Last().X - (C.X + 2000.f))), PitHalf, 2.f);
+		return true;
+	}));
+	return true;
+}
+
 #endif

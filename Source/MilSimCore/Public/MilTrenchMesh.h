@@ -23,25 +23,28 @@ namespace MilSim::TrenchMesh
 		bool bDeep = false;			// Schuetzenauftritt und Sandsaecke auf der Brustwehr
 	};
 
+	struct FOpening
+	{
+		float S = 0.f;		// Mitte der Oeffnung (Bogenlaenge)
+		int32 Side = 1;		// +1 Front (Brustwehr), -1 hinten
+		float Half = 68.f;	// halbe Breite
+	};
+
 	// Linie der Grabenmitte (Weltpunkte, Z beliebig) mit Bogenlaenge
 	struct MILSIMCORE_API FLine
 	{
 		TArray<FVector> Points;
 		float FrontSign = 1.f;		// +1: Front links der Laufrichtung, -1 rechts
 		TArray<float> Arc;
+		// Benutzer 2026-12-01: Abzweige anderer Grabenlinien (Oeffnung in der Wand an der Bogenlaenge, je Stueck
+		// beim Zeichnen beruecksichtigt)
+		TArray<FOpening> Branches;
 		void Finish();				// Bogenlaengen aus Points
 		float Length() const { return Arc.IsEmpty() ? 0.f : Arc.Last(); }
 		// Bogenlaenge des naechsten Linienpunkts (2D)
 		float Project(const FVector& P) const;
 		// Ort (2D, Z = 0) und Richtung zur Front an der Bogenlaenge; Scale > 1 an Knicken (Gehrung)
 		void Frame(float S, FVector2D& OutPosition, FVector2D& OutTangent, FVector2D& OutFront, float& OutScale) const;
-	};
-
-	struct FOpening
-	{
-		float S = 0.f;		// Mitte der Oeffnung (Bogenlaenge)
-		int32 Side = 1;		// +1 Front (Brustwehr), -1 hinten
-		float Half = 68.f;	// halbe Breite
 	};
 
 	struct FMesh

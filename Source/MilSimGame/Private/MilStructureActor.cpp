@@ -166,6 +166,14 @@ bool AMilStructureActor::ShowSlice()
 			O.S = Slice.SCenter;
 			O.Side = TrenchVariant == 2 ? 1 : -1;
 		}
+		// Benutzer 2026-12-01: abzweigende Grabenlinien, soweit ihre Oeffnung in dieses Stueck reicht
+		for (const FOpening& Branch : Slice.Line->Branches)
+		{
+			if (Branch.S + Branch.Half > Slice.S0 && Branch.S - Branch.Half < Slice.S1)
+			{
+				Open.Add(Branch);
+			}
+		}
 		FMesh Out;
 		auto Ground = [WorldSubsystem](const FVector2D& P) { return WorldSubsystem->GetHeightAt(FVector(P, 0.f)); };
 		// Bereiche: ganz, bzw. beim Ueberbauen (K7-5) die Teile ausserhalb des Bauwerks
@@ -691,6 +699,15 @@ void AMilStructureActor::SetGapBlocked(bool bBlocked)
 		ApplyNavigation(true);	// eine Bruecke ohne Sperrwirkung bleibt dabei aus
 	}
 	FNavigationSystem::UpdateComponentData(*NavBox);
+}
+
+void AMilStructureActor::RefreshTrenchSlice()
+{
+	if (Slice.Line.IsValid())
+	{
+		bSliceBuilt = false;
+		UpdateMesh();
+	}
 }
 
 void AMilStructureActor::SetTrenchVariant(uint8 Variant)

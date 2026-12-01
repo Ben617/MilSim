@@ -61,6 +61,9 @@ struct FMilTrenchLineState
 	MilSim::TrenchMesh::FProfile Profile;
 	TArray<int32> Pieces;
 	TArray<FVector> RawPoints;	// Zeichnung (gespeichert)
+	// Bogenlaengen der Zeichnung ohne die Stirnwaende an den Enden (Abzweige nur dazwischen)
+	float DrawnS0 = 0.f;
+	float DrawnS1 = 0.f;
 	// GK-M3: Grabenkampf abschnittsweise - Besitzer je Abschnitt (TrenchSectionLength) und abgeriegelte Abschnitte
 	TArray<FGameplayTag> SectionOwner;
 	TArray<uint8> SectionBlocked;
@@ -634,6 +637,17 @@ public:
 	void PlanEntrance(const UMilStructureDefinition& Definition, const FVector& Location, float Yaw, TArray<FMilLineSegment>& OutSegments) const;
 	int32 PlaceFinishedLine(const UMilStructureDefinition& Definition, TConstArrayView<FVector> Points, const FVector& From, bool bFlip,
 		const FGameplayTag& Faction);
+	// Abzweig (Benutzer 2026-12-01: "bei den Graeben will ich Abzweigungen machen koennen"): Beginnt oder endet eine
+	// gezeichnete Grabenlinie an einem vorhandenen Graben (Achse naeher als BranchSnapCm), rastet das Ende an dessen
+	// Wand ein (Seite zur Zeichnung hin). Dort gibt es keine Stirnwand, der vorhandene Graben bekommt eine Oeffnung.
+	// End wird verschoben; liefert die Grabenlinie (INDEX_NONE = kein Abzweig). ExcludeLine: diese Linie nicht.
+	int32 SnapTrenchBranch(FVector& End, const FVector& Toward, float* OutS = nullptr, int32* OutSide = nullptr, int32 ExcludeLine = INDEX_NONE) const;
+	static constexpr float BranchSnapCm = 300.f;
+	// Abzweige einer Linie (Anfang, Ende) - fuer Anzeige und Test
+	bool IsTrenchBranchLine(const UMilStructureDefinition& Definition) const
+	{
+		return IsTrenchWork(Definition) && Definition.LineCorner && !Definition.bTunnel;
+	}
 	// Bauwerksarten aus den Einstellungen; Suche nach Tag
 	TConstArrayView<const UMilStructureDefinition*> GetBuildableDefinitions() const;
 	const UMilStructureDefinition* FindDefinition(const FGameplayTag& StructureType) const;

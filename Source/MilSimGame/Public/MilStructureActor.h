@@ -58,6 +58,8 @@ public:
 	void SetTrenchVariant(uint8 Variant);
 	// K7-4: Grabenabschnitt als Stueck des durchgehenden Grabennetzes zeichnen (statt des festen Modells)
 	void SetTrenchSlice(const FMilTrenchSlice& InSlice);
+	// Benutzer 2026-12-01: Stueck neu zeichnen (ein Abzweig der Linie hat sich geaendert)
+	void RefreshTrenchSlice();
 	bool HasTrenchSlice() const { return Slice.Line.IsValid(); }
 	int32 GetSliceTriangles() const { return SliceTriangles; }
 	bool IsSliceShown() const;

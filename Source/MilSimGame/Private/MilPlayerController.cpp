@@ -1157,11 +1157,30 @@ void AMilPlayerController::UpdateContextPreview()
 		ContextPreview = TEXT("kein gueltiges Ziel");
 		return;
 	}
+	// Abzweig (Benutzer 2026-12-01): beim Zeichnen eines Grabens nennen, wo er an einen vorhandenen anschliesst
+	FString TrenchBranchHint;
+	ON_SCOPE_EXIT
+	{
+		if (!TrenchBranchHint.IsEmpty())
+		{
+			ContextPreview = ContextPreview.IsEmpty() ? TrenchBranchHint : ContextPreview + TEXT("  |  ") + TrenchBranchHint;
+		}
+	};
 	// GK-M5: Tunnel zeichnen - woran die Enden einrasten bzw. warum es nicht geht
 	if (ArmedCommand == MilSimTags::Command_Build && bLineDrawing && LinePoints.Num() >= 1)
 	{
 		const UMilEngineeringSubsystem* Eng = GetWorld()->GetSubsystem<UMilEngineeringSubsystem>();
 		const UMilStructureDefinition* Def = Eng ? Eng->FindDefinition(ArmedTactic) : nullptr;
+		if (Def && Eng->IsTrenchBranchLine(*Def))
+		{
+			FVector Start = LinePoints[0];
+			FVector End = Location;
+			const FVector TowardStart = LinePoints.Num() > 1 ? LinePoints[1] : Location;
+			const bool bStart = Eng->SnapTrenchBranch(Start, TowardStart) != INDEX_NONE;
+			const bool bEnd = FVector::Dist2D(Location, LinePoints.Last()) > 1.0 && Eng->SnapTrenchBranch(End, LinePoints.Last()) != INDEX_NONE;
+			TrenchBranchHint = bStart && bEnd ? TEXT("Verbindungsgraben: Abzweig an beiden Enden")
+				: bStart ? TEXT("Abzweig vom vorhandenen Graben") : bEnd ? TEXT("muendet als Abzweig in den Graben") : TEXT("");
+		}
 		if (Def && Def->bTunnel)
 		{
 			TArray<FVector> Points(LinePoints);

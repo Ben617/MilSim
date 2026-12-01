@@ -220,3 +220,27 @@ Reihenfolge: **FU-M1 → GK-M1 → GK-M4 → GK-M5 → GK-M2 → GK-M3**.
 - **Grenzen:** Gebäudebesetzer werden weiterhin nicht gespeichert (älter, nicht Teil von GK); das Stürmen durch die
   KI ist nur über die Abfrage abgedeckt, nicht durch einen eigenen Test.
 
+**Abzweige (Benutzer 2026-12-01: „bei den Gräben will ich Abzweigungen machen können“):**
+
+- **Bedienung:** Einen Graben wie bisher zeichnen und dabei am vorhandenen Graben beginnen bzw. enden (höchstens 3 m
+  neben dessen Achse, `BranchSnapCm`). Der Hinweis am Mauszeiger nennt „Abzweig vom vorhandenen Graben“, „mündet als
+  Abzweig in den Graben“ oder „Verbindungsgraben: Abzweig an beiden Enden“.
+- **Was geschieht** (`UMilEngineeringSubsystem::SnapTrenchBranch`, in `PlanStructureLine` und `RegisterTrenchLine`):
+  - Das Ende rastet an der Wand des vorhandenen Grabens ein, auf der Seite, zu der die Zeichnung führt.
+  - Dort gibt es keine Stirnwand, und die Linie wird an diesem Ende nicht verlängert.
+  - Der vorhandene Graben bekommt an der Stelle eine Öffnung in Brust- bzw. Rückenwehr. Die Öffnungen stehen als
+    `FLine::Branches` in der Grabenlinie, die Stücke dort werden neu gezeichnet (`RefreshTrenchSlice`).
+  - Die ersten Stücke am Abzweig dürfen den vorhandenen Graben überlappen.
+  - Die Grube geht durch: Gleich hinter der Wand liegt die Sohle auf Grabentiefe.
+- **Grenzen:**
+  - Am Ende eines Grabens gibt es keinen Abzweig, weil dort die Stirnwand steht. Wer dort weiterzeichnet, legt wie
+    bisher einen eigenen Graben an.
+  - Eine Zeichnung, die nur am Graben entlang führt (weniger als 1 m quer weg), ist kein Abzweig.
+  - Beim Laden werden die Abzweige aus der gespeicherten Zeichnung neu bestimmt. Dafür muss der Hauptgraben vor dem
+    Abzweig angemeldet werden, was der Reihenfolge des Bauens entspricht.
+  - Besetzen und Grabenkampf arbeiten weiter je Linie: Ein Trupp im Abzweig besetzt den Abzweig, nicht den
+    Hauptgraben.
+- **Test:** `MilSim.Game.Integration.TrenchBranch`. Er setzt einen Schützen, weil das Navmesh der Talkarte nur um
+  Einheiten entsteht. Geprüft werden alle Stücke gültig, eine Stirnwand, Anfang an der Wand, Öffnung an der Stelle
+  und auf der richtigen Seite, Sohle hinter der Wand, sowie ein Verbindungsgraben mit Öffnungen in beiden Gräben.
+- **Sichttest:** `docs/SIGHT_TEST_2026-12.md` A11.

@@ -1568,6 +1568,17 @@ void UMilEngineeringSubsystem::PlanStructureLine(const UMilStructureDefinition& 
 			return;
 		}
 	}
+	// Abzweig (Benutzer 2026-12-01): Enden an einem vorhandenen Graben rasten an dessen Wand ein
+	bool bBranch0 = false, bBranch1 = false;
+	if (IsTrenchBranchLine(Definition))
+	{
+		bBranch0 = SnapTrenchBranch(P[0], P[1]) != INDEX_NONE;
+		bBranch1 = SnapTrenchBranch(P.Last(), P[P.Num() - 2]) != INDEX_NONE;
+		if (FVector::DistSquared2D(P[0], P.Last()) < FMath::Square(100.0))
+		{
+			return;
+		}
+	}
 	const double Piece = FMath::Max(static_cast<double>(Definition.GetLineSegmentLength()), 100.0);
 	const UMilStructureDefinition* Corner = Definition.LineCorner;
 	auto Add = [&](const FVector& Location, const FVector& Along, const UMilStructureDefinition* Def, bool bCorner)
@@ -1646,11 +1657,17 @@ void UMilEngineeringSubsystem::PlanStructureLine(const UMilStructureDefinition& 
 		Away += FVector::DotProduct(Front, (Segment.Location - From) * FVector(1.f, 1.f, 0.f)) >= 0.0 ? Segment.HalfExtent.Y : -Segment.HalfExtent.Y;
 	}
 	const bool bTurn = (Away < 0.0) != bFlip;
+	// Am Abzweig ueberlappen die ersten Stuecke den vorhandenen Graben - dort zaehlen Grabenstuecke nicht
+	const double BranchReach = 2.0 * Definition.HalfExtent.X + Piece * 0.5 + 100.0;
+	auto NearBranch = [&](const FVector& At)
+	{
+		return (bBranch0 && FVector::Dist2D(At, P[0]) < BranchReach) || (bBranch1 && FVector::Dist2D(At, P.Last()) < BranchReach);
+	};
 	for (FMilLineSegment& Segment : OutSegments)
 	{
 		Segment.Yaw = FRotator::NormalizeAxis(Segment.Yaw + (bTurn ? 180.f : 0.f));
 		const UMilStructureDefinition& Def = Segment.Definition ? *Segment.Definition : Definition;
-		Segment.bValid = CanPlaceStructure(Def, Segment.Location, Segment.Yaw, &Segment.Reason);
+		Segment.bValid = CanPlaceStructure(Def, Segment.Location, Segment.Yaw, &Segment.Reason, NearBranch(Segment.Location));
 	}
 	// FW-M6: ein Tunnel braucht an beiden Enden ein eingegrabenes Bauwerk bzw. einen Graben (verschiedene)
 	if (Definition.bTunnel)
@@ -1686,8 +1703,15 @@ void UMilEngineeringSubsystem::PlanStructureLine(const UMilStructureDefinition& 
 			Segment.bEnd = true;
 			Segment.bValid = CanPlaceStructure(*End, Segment.Location, Segment.Yaw, &Segment.Reason);
 		};
-		AddEnd(P[0], -(P[1] - P[0]).GetSafeNormal2D());
-		AddEnd(P.Last(), (P.Last() - P[P.Num() - 2]).GetSafeNormal2D());
+		// am Abzweig keine Stirnwand - dort geht es in den vorhandenen Graben
+		if (!bBranch0)
+		{
+			AddEnd(P[0], -(P[1] - P[0]).GetSafeNormal2D());
+		}
+		if (!bBranch1)
+		{
+			AddEnd(P.Last(), (P.Last() - P[P.Num() - 2]).GetSafeNormal2D());
+		}
 	}
 }
 
@@ -6514,19 +6538,35 @@ int32 UMilEngineeringSubsystem::RegisterTrenchLine(const UMilStructureDefinition
 	{
 		return INDEX_NONE;
 	}
+	// Abzweig (Benutzer 2026-12-01): wie beim Planen an die Wand des vorhandenen Grabens einrasten (die gespeicherte
+	// Zeichnung liegt schon dort - das Einrasten aendert sie dann nicht mehr)
+	int32 BranchLine[2] = { INDEX_NONE, INDEX_NONE };
+	float BranchS[2] = { 0.f, 0.f };
+	int32 BranchSide[2] = { 1, 1 };
+	if (IsTrenchBranchLine(Definition))
+	{
+		BranchLine[0] = SnapTrenchBranch(P[0], P[1], &BranchS[0], &BranchSide[0]);
+		BranchLine[1] = SnapTrenchBranch(P.Last(), P[P.Num() - 2], &BranchS[1], &BranchSide[1]);
+	}
 	FMilTrenchLineState State;
 	State.RawPoints = P;
 	State.Pieces = Pieces;
 	TSharedPtr<FLine> Line = MakeShared<FLine>();
-	// Enden verlaengert um die Stirnwandstuecke (sie liegen vor dem ersten bzw. hinter dem letzten Zeichenpunkt)
+	// Enden verlaengert um die Stirnwandstuecke (sie liegen vor dem ersten bzw. hinter dem letzten Zeichenpunkt);
+	// am Abzweig gibt es keine
 	const float EndLength = Definition.LineEnd ? 2.f * Definition.LineEnd->HalfExtent.Y : 0.f;
 	Line->Points = P;
-	if (EndLength > 0.f)
+	if (EndLength > 0.f && BranchLine[0] == INDEX_NONE)
 	{
 		Line->Points.Insert(P[0] - (P[1] - P[0]).GetSafeNormal2D() * EndLength, 0);
+	}
+	if (EndLength > 0.f && BranchLine[1] == INDEX_NONE)
+	{
 		Line->Points.Add(P.Last() + (P.Last() - P[P.Num() - 2]).GetSafeNormal2D() * EndLength);
 	}
 	Line->Finish();
+	State.DrawnS0 = BranchLine[0] == INDEX_NONE ? EndLength : 0.f;
+	State.DrawnS1 = Line->Length() - (BranchLine[1] == INDEX_NONE ? EndLength : 0.f);
 	// Front der Linie aus einem Abschnitt (einheitliche Front, FW-M1)
 	// Spieltest 2026-11-14: frei gezeichnete Graeben bestehen fast nur aus Eckstuecken - dann bestimmt das erste Eckstueck
 	// die Front (vorher blieb sie ohne geraden Abschnitt immer links der Zeichnung)
@@ -6611,8 +6651,88 @@ int32 UMilEngineeringSubsystem::RegisterTrenchLine(const UMilStructureDefinition
 			Actor->SetTrenchSlice(Slice);
 		}
 	}
+	// Abzweig: Oeffnung in der Wand des vorhandenen Grabens, dessen Stuecke dort neu zeichnen
+	for (int32 e = 0; e < 2; ++e)
+	{
+		if (!TrenchLines.IsValidIndex(BranchLine[e]) || !TrenchLines[BranchLine[e]].Line.IsValid())
+		{
+			continue;
+		}
+		FMilTrenchLineState& Other = TrenchLines[BranchLine[e]];
+		FOpening Opening;
+		Opening.S = BranchS[e];
+		Opening.Side = BranchSide[e];
+		Opening.Half = TrenchLines[Index].Profile.PitHalf + 8.f;
+		Other.Line->Branches.Add(Opening);
+		for (const int32 s : Other.Pieces)
+		{
+			const FMilStructureState& Piece = Structures[s];
+			if (Piece.LineS1 > Opening.S - Opening.Half && Piece.LineS0 < Opening.S + Opening.Half)
+			{
+				if (AMilStructureActor* Actor = Cast<AMilStructureActor>(Piece.Actor.Get()))
+				{
+					Actor->RefreshTrenchSlice();
+				}
+			}
+		}
+		UE_LOG(LogMilSim, Log, TEXT("Grabenlinie %d zweigt %s von Linie %d ab (%.1f m, %s)"), Index, e == 0 ? TEXT("am Anfang") : TEXT("am Ende"),
+			BranchLine[e], Opening.S / 100.f, Opening.Side > 0 ? TEXT("vorn") : TEXT("hinten"));
+	}
 	UE_LOG(LogMilSim, Log, TEXT("Grabenlinie %d: %d Stuecke, %.0f m, Front %+.0f"), Index, Items.Num(), Line->Length() / 100.f, Line->FrontSign);
 	return Index;
+}
+
+int32 UMilEngineeringSubsystem::SnapTrenchBranch(FVector& End, const FVector& Toward, float* OutS, int32* OutSide, int32 ExcludeLine) const
+{
+	using namespace MilSim::TrenchMesh;
+	int32 Best = INDEX_NONE;
+	float BestDistance = BranchSnapCm;
+	float BestS = 0.f;
+	FVector2D BestPos = FVector2D::ZeroVector, BestFront = FVector2D::ZeroVector;
+	for (int32 l = 0; l < TrenchLines.Num(); ++l)
+	{
+		const FMilTrenchLineState& State = TrenchLines[l];
+		if (l == ExcludeLine || !State.Line.IsValid())
+		{
+			continue;
+		}
+		const FLine& Line = *State.Line;
+		const float S = Line.Project(End);
+		// nur zwischen den Stirnwaenden (am Ende waere es eine Verlaengerung durch die Stirnwand)
+		const float Margin = State.Profile.PitHalf + 30.f;
+		if (S < State.DrawnS0 + Margin || S > State.DrawnS1 - Margin)
+		{
+			continue;
+		}
+		FVector2D Pos, Tangent, Front;
+		float Scale = 1.f;
+		Line.Frame(S, Pos, Tangent, Front, Scale);
+		const float Distance = static_cast<float>(FVector2D::Distance(Pos, FVector2D(End)));
+		if (Distance < BestDistance)
+		{
+			BestDistance = Distance;
+			Best = l;
+			BestS = S;
+			BestPos = Pos;
+			BestFront = Front.GetSafeNormal();
+		}
+	}
+	if (Best == INDEX_NONE)
+	{
+		return INDEX_NONE;
+	}
+	// Seite: wohin die Zeichnung vom Graben weg fuehrt; laeuft sie nur am Graben entlang, ist es kein Abzweig
+	const float Lateral = static_cast<float>(FVector2D::DotProduct(FVector2D(Toward) - BestPos, BestFront));
+	const float Wall = TrenchLines[Best].Profile.PitHalf;
+	if (FMath::Abs(Lateral) < Wall + 100.f)
+	{
+		return INDEX_NONE;
+	}
+	const int32 Side = Lateral >= 0.f ? 1 : -1;
+	End = FVector(BestPos + BestFront * (Side * Wall), End.Z);
+	if (OutS) { *OutS = BestS; }
+	if (OutSide) { *OutSide = Side; }
+	return Best;
 }
 
 // ---------------------------------------------------------------- GK-M1: Graben als Bauwerk

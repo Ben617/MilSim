@@ -38,6 +38,7 @@ Im Editor `L_World_Valley` öffnen und **Play**.
 | A8 | Fahrzeugspuren (ZG-M4) | Kettenfahrzeug und Radfahrzeug über Wiese fahren lassen | Spuren nach Art (Kette, Reifen), nicht auf Straße und Wasser | ☐ |
 | A9 | Brücke zerstören (BR, ZG-M2) | Brücke mit `J` beschießen bzw. Pioniere sprengen lassen | Die Felder fallen als Stücke ins Tal bzw. in den Fluss; eingestürztes Modell. Fahrzeuge planen um. Instandsetzen mit Pionieren | ☐ |
 | A10 | Panel J (Feuerunterstützung) | Panel öffnen, Feuer anfordern, einstellen | **Kein Flackern** mehr | ☐ |
+| A11 | Grabenabzweig (2026-12-01) | Pioniere einen tiefen Graben ziehen lassen, danach einen zweiten Graben zeichnen, der am ersten beginnt (seitlich, nicht am Ende). Dazu einen Verbindungsgraben zwischen zwei Gräben | Der Hinweis nennt „Abzweig“. Die Wand des ersten Grabens hat an der Stelle eine Öffnung, ohne Stirnwand dazwischen, und die Grube geht durch. Ein Soldat kann vom einen Graben in den anderen gehen | ☐ |
 
 ## Sitzung B – Ortschaft (Einsturz, Spielstand)
 
