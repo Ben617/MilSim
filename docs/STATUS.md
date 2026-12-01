@@ -1,4 +1,4 @@
-**In Arbeit: N-2 Sichttest-Leitfaden (`docs/CONCEPT_NEXT_STEPS.md`), seit 2026-12-01 – Branch `korrekturen-ortschaft-wasser`. N-1 abgeschlossen.**
+**In Arbeit: N-4 FK-5 Straßen (`docs/CONCEPT_FIX_CROSSINGS.md` §3), seit 2026-12-01 – Branch `korrekturen-ortschaft-wasser`. N-1 und N-2 abgeschlossen; N-3 wartet auf den Sichttest des Benutzers (`docs/SIGHT_TEST_2026-12.md`).**
 
 # STATUS.md – Projektstand und Übergabe
 

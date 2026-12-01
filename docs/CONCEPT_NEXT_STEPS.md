@@ -88,7 +88,7 @@ Ohne diese Rückmeldung bauen die nächsten Kapitel auf ungeprüftem Bild auf.
 | Schritt | Inhalt | Umfang | Prüfung |
 |---|---|---|---|
 | **N-1 Brücken richtig** – umgesetzt 2026-12-01 (`docs/CONCEPT_FIX_CROSSINGS.md` §5b) | Traglast sperrt zu schwere Fahrzeuge (Weg um die Brücke herum oder Halt mit Meldung „Brücke trägt nicht“); Panel-Rückmeldung „quert Brücke“; `VehicleCrossing` mit leichten Fahrzeugen bzw. passender Brücke neu fassen; Platten-Rätsel mit dem neuen Test erneut prüfen (Zeitgrenze) | 1 Meilenstein | Test Traglast; Fight/Mech bitgleich |
-| **N-2 Sichttest-Leitfaden** | Eine Datei `docs/SIGHT_TEST_2026-12.md`: für jeden offenen Sichttest die Karte bzw. Konsole, wie man hinkommt, worauf man achtet, und Platz für Befunde. Dazu, wo nötig, Konsolenbefehle zum direkten Hinspringen | klein | Benutzer testet in einer Sitzung |
+| **N-2 Sichttest-Leitfaden** – umgesetzt 2026-12-01 (`docs/SIGHT_TEST_2026-12.md`) | Eine Datei `docs/SIGHT_TEST_2026-12.md`: für jeden offenen Sichttest die Karte bzw. Konsole, wie man hinkommt, worauf man achtet, und Platz für Befunde. Dazu, wo nötig, Konsolenbefehle zum direkten Hinspringen | klein | Benutzer testet in einer Sitzung |
 | **N-3 Korrekturen aus dem Sichttest** | Befunde als Liste K8-1 … abarbeiten (wie Spieltest K6/K7) | nach Befund | je Befund Test bzw. Bild |
 | **N-4 FK-5 Straßen** | Netzprüfung als Test, Generator-Korrekturen, S1–S4 nach Bildern und Sichttest; FK-6 Abschluss | 2–3 Meilensteine | Kennzahlen je Startwert |
 | **N-5 Oberfläche (Block D)** | eigenes Konzept nach den Befunden aus N-2: Menüs, Gefechtsoberfläche, Rückmeldungen | eigenes Kapitel | Sichttest |
