@@ -1,4 +1,4 @@
-**Stand N (2026-12-01):** Straßenmängel behoben (Netzprüfung ohne Restbefunde, `docs/CONCEPT_FIX_CROSSINGS.md` §5c); Grabenabzweige (Benutzer: Graben am vorhandenen Graben beginnen/enden, Öffnung in der Wand, `docs/CONCEPT_TRENCHWARFARE.md`, Sichttest A11). N-1, N-2, N-4 abgeschlossen; N-6 abgeschlossen (Budgets an den gemessenen Stand angepasst, `docs/PERFORMANCE.md`); N-3 wartet auf den Sichttest des Benutzers (`docs/SIGHT_TEST_2026-12.md`); N-5 als Entwurf `docs/CONCEPT_UI.md`. Keine Instanz in Arbeit.
+**Stand N (2026-12-01):** Straßenmängel behoben (Netzprüfung ohne Restbefunde, `docs/CONCEPT_FIX_CROSSINGS.md` §5c); Grabenabzweige (Benutzer: Graben am vorhandenen Graben beginnen/enden, Abzweige überstehen Speichern und Laden, Öffnung in der Wand, `docs/CONCEPT_TRENCHWARFARE.md`, Sichttest A11). N-1, N-2, N-4 abgeschlossen; N-6 abgeschlossen (Budgets an den gemessenen Stand angepasst, `docs/PERFORMANCE.md`); N-3 wartet auf den Sichttest des Benutzers (`docs/SIGHT_TEST_2026-12.md`); N-5 als Entwurf `docs/CONCEPT_UI.md`. Keine Instanz in Arbeit.
 
 # STATUS.md – Projektstand und Übergabe
 

@@ -243,4 +243,7 @@ Reihenfolge: **FU-M1 → GK-M1 → GK-M4 → GK-M5 → GK-M2 → GK-M3**.
 - **Test:** `MilSim.Game.Integration.TrenchBranch`. Er setzt einen Schützen, weil das Navmesh der Talkarte nur um
   Einheiten entsteht. Geprüft werden alle Stücke gültig, eine Stirnwand, Anfang an der Wand, Öffnung an der Stelle
   und auf der richtigen Seite, Sohle hinter der Wand, sowie ein Verbindungsgraben mit Öffnungen in beiden Gräben.
+  Danach Speichern und Laden (`CaptureState`/`RestoreState`): Alle vier Linien liegen wieder an derselben Stelle,
+  jede hat dieselben Öffnungen an Stelle und Seite, der Abzweig ist am Anfang nicht verlängert, und die Sohle hinter
+  der Wand liegt weiter auf Grabentiefe.
 - **Sichttest:** `docs/SIGHT_TEST_2026-12.md` A11.

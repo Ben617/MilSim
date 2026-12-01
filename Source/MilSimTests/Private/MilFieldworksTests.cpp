@@ -12,6 +12,7 @@
 #include "Tests/AutomationEditorCommon.h"
 #include "UnrealClient.h"
 #include "MilEngineeringSubsystem.h"
+#include "MilSaveGame.h"
 #include "MilGraphicsProbeSubsystem.h"
 #include "MilRtsCameraPawn.h"
 #include "MilTerrainActor.h"
@@ -843,6 +844,58 @@ bool FMilTrenchBranchTest::RunTest(const FString& Parameters)
 		TestEqual(TEXT("Verbindung: B hat eine Oeffnung"), Engineering->GetTrenchLines()[Base + 1].Line->Branches.Num(), 1);
 		const FMilTrenchLineState& LinkState = Engineering->GetTrenchLines().Last();
 		TestEqual(TEXT("Verbindung: Ende an der Wand von B"), static_cast<float>(FMath::Abs(LinkState.RawPoints.Last().X - (C.X + 2000.f))), PitHalf, 2.f);
+
+		// 3) Speichern und Laden: die Abzweige werden aus der gespeicherten Zeichnung neu bestimmt
+		auto Openings = [Engineering, Base]()
+		{
+			TArray<TArray<float>> Result;
+			for (int32 l = Base; l < Base + 4; ++l)
+			{
+				TArray<float> S;
+				for (const MilSim::TrenchMesh::FOpening& O : Engineering->GetTrenchLines()[l].Line->Branches)
+				{
+					S.Add(O.S * O.Side);
+				}
+				S.Sort();
+				Result.Add(S);
+			}
+			return Result;
+		};
+		const TArray<TArray<float>> Before = Openings();
+		TArray<FVector> FirstPoints;
+		for (int32 l = Base; l < Base + 4; ++l)
+		{
+			FirstPoints.Add(Engineering->GetTrenchLines()[l].Line->Points[0]);
+		}
+		TArray<FMilSavedStructure> Saved;
+		TArray<FMilSavedMinefield> Fields;
+		TArray<FMilSavedIED> IEDs;
+		Engineering->CaptureState(Saved, Fields, IEDs);
+		Engineering->RestoreState(Saved, Fields, IEDs);
+		if (!TestEqual(TEXT("geladen: alle Grabenlinien"), Engineering->GetTrenchLines().Num(), Base + 4))
+		{
+			return true;
+		}
+		const TArray<TArray<float>> After = Openings();
+		const TCHAR* Names[] = { TEXT("A"), TEXT("B"), TEXT("Abzweig"), TEXT("Verbindung") };
+		for (int32 k = 0; k < 4; ++k)
+		{
+			TestTrue(FString::Printf(TEXT("geladen: %s an derselben Stelle"), Names[k]),
+				FVector::Dist2D(Engineering->GetTrenchLines()[Base + k].Line->Points[0], FirstPoints[k]) < 1.0);
+			if (TestEqual(FString::Printf(TEXT("geladen: %s gleich viele Oeffnungen"), Names[k]), After[k].Num(), Before[k].Num()))
+			{
+				for (int32 i = 0; i < After[k].Num(); ++i)
+				{
+					TestEqual(FString::Printf(TEXT("geladen: %s Oeffnung %d an Stelle und Seite"), Names[k], i), After[k][i], Before[k][i], 2.f);
+				}
+			}
+		}
+		TestEqual(TEXT("geladen: A hat zwei Oeffnungen"), After[0].Num(), 2);
+		TestEqual(TEXT("geladen: B hat eine Oeffnung"), After[1].Num(), 1);
+		TestTrue(TEXT("geladen: Abzweig ohne Verlaengerung am Anfang"),
+			FVector::Dist2D(Engineering->GetTrenchLines()[Base + 2].Line->Points[0], Engineering->GetTrenchLines()[Base + 2].RawPoints[0]) < 1.0);
+		TestTrue(FString::Printf(TEXT("geladen: Sohle hinter der Wand (%.0f cm)"), Engineering->GetFloorDropAt(Ground(C.X + PitHalf + 60.f, C.Y))),
+			Engineering->GetFloorDropAt(Ground(C.X + PitHalf + 60.f, C.Y)) > Deep->DigDepth * 0.9f);
 		return true;
 	}));
 	return true;
