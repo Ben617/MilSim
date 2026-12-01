@@ -74,6 +74,16 @@ Automatisierte Tests headless (alle Tests liegen unter `MilSim.*`; der Punkt im 
 - Nach jedem abgeschlossenen, kompilierenden Meilenstein einen Commit vorschlagen bzw. erstellen (nach Freigabe).
 - `.gitignore` muss mindestens `Binaries/`, `Intermediate/`, `Saved/`, `DerivedDataCache/` und IDE-Dateien ausschließen.
 
+### Mehrere Claude-Instanzen (Benutzer 2026-12-01, `docs/CONCEPT_NEXT_STEPS.md` §5)
+
+- Ein Branch, eine Instanz zur Zeit. Eine zweite Instanz arbeitet in einem eigenen Arbeitsordner (git worktree) mit
+  eigenem Branch.
+- Vor jedem Meilenstein `git log` und `git status` prüfen; sind fremde Commits dazugekommen, zuerst `docs/STATUS.md`
+  lesen.
+- Belegt-Vermerk: Ganz oben in `docs/STATUS.md` steht während der Arbeit eine Zeile „In Arbeit: <Kapitel>, seit
+  <Datum>“; sie wird mit dem Commit des Meilensteins wieder entfernt bzw. fortgeschrieben.
+- Lastfälle nur messen, wenn keine andere Instanz baut oder testet (sonst misst man den Rechner).
+
 ## Assets und Editor-Schritte
 
 - `.uasset`-Dateien (Data Assets, Input Actions, Maps, Blueprints, Widgets) können nicht direkt als Text erzeugt werden.

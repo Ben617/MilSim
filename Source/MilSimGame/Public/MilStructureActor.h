@@ -145,6 +145,10 @@ public:
 private:
 	UPROPERTY(VisibleAnywhere, Category = "Structure")
 	TObjectPtr<UBoxComponent> NavBox;
+	// N-1: Navmesh-Flaeche UMilNavArea_Bridge auf dem Deck (nur Bruecken, nur intakt und fertig)
+	UPROPERTY(Transient)
+	TObjectPtr<UBoxComponent> DeckBox;
+	void SetDeckNavigation(bool bActive);
 
 	UPROPERTY(VisibleAnywhere, Category = "Structure")
 	TObjectPtr<UStaticMeshComponent> Mesh;

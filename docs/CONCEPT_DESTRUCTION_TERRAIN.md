@@ -182,3 +182,8 @@ verlässlich laden.
     - **Es kommt also auf die Ausdehnung unsichtbarer Bauteile ohne Kollision und Navigation an.** Wer sie liest,
       ist noch offen; Kamera, Minikarte, Deckungspunkte und Luftunterstützung lesen nur Navmesh-Volumen oder
       `AStaticMeshActor`. Die Platten bleiben deshalb bestehen.
+    - **Aufgelöst in N-1 (2026-12-01, `docs/CONCEPT_FIX_CROSSINGS.md` §5b):**
+      - Der Test war falsch gebaut: Sein Ziel lag kürzer hinter der Brücke, als die Kolonne lang ist.
+      - Die „Gestrandeten“ standen ordnungsgemäß auf ihren Kolonnenplätzen.
+      - Kleine Änderungen kippten die Planung zwischen zwei Zweigen.
+      - Die Platten sind entfernt; mit und ohne sie 14 von 14.

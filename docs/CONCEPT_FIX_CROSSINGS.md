@@ -176,11 +176,51 @@ Vorgehen:
 | Panzerkompanie 14 Leopard, mit Traglast | 14 von 14 | 195 s | 1 | – | – |
 
 **Offen:**
-- **Traglast überschritten:** Die Brücke der Talkarte trägt 30 t, die Leopard wiegen 63,9 t und fahren trotzdem
-  darüber (vor und nach FK-4). Das muss gesondert geprüft werden.
-- Die Rückmeldung „quert Brücke“ im Panel ist noch nicht angebunden; die Abfrage `IsUnitInDefile` steht bereit.
+- ~~Traglast überschritten~~ – behoben in N-1 (§5b).
+- ~~Rückmeldung „quert Brücke“~~ – N-1 (§5b).
 - FK-5 Straßen.
 - Sichttest.
+
+## 5b. N-1 Brücken richtig (2026-12-01, `docs/CONCEPT_NEXT_STEPS.md`)
+
+- **Ursache des Traglastfehlers:** Die Wegplanung prüfte die Traglast nur, wenn der Weg durch **Wasser** führt
+  (`CrossesWater`). Die Talbrücke überspannt ein trockenes Tal; der Navmesh-Weg führte einfach über das Deck.
+- **Brückendeck als eigene Navmesh-Fläche** `UMilNavArea_Bridge`:
+  - Die Box `DeckBox` wird nur bei Brücken angelegt, liegt auf Deckhöhe ±1,5 m und ist nur an intakten, fertigen
+    Brücken aktiv. Bei Einsturz geht sie aus, nach Instandsetzung wieder an.
+  - Sie kostet wie die Straße, in allen Filtern, dazu 1 cm Eintrittskosten. Die Engine legt überlappende Flächen
+    nach Kosten und Eintrittskosten aufsteigend an, die zuletzt angelegte gewinnt; so liegt das Deck über der Straße,
+    die darüber führt.
+  - Erster Versuch mit Kosten 1,01 veränderte `World.Mech` (Marschfilter der Infanterie). Mit gleichen Kosten ist
+    die Simulation dort wieder bitgleich (35 537 / 763).
+  - Schalter `MilSim.Bridges.DeckNav`.
+- **Planung** (`UMilVehicleMovementSubsystem::PlanLandPath`):
+  - `FindOverloadedBridgeOnPath` findet die erste Brücke auf dem Weg, die das Fahrzeug nicht trägt. Gezählt wird nur
+    auf Deckhöhe; ein Weg unter der Talbrücke hindurch zählt nicht.
+  - Dann gibt es zwei Kandidaten: einen Weg ohne Brückendecks (Filter `UMilNavFilter_VehicleNoBridge` bzw.
+    `UMilNavFilter_NoBridge`) und einen Weg über eine tragfähige Querung (`PlanViaCrossing`, Zuwege ohne Decks).
+    Der kürzere gilt.
+  - Gibt es keinen der beiden, endet der Weg 15 m vor dem Deck. Die Seite bekommt die Meldung „Brücke trägt nur
+    X t (Fahrzeug Y t), kein Umweg – Halt davor“, je Brücke höchstens alle 60 s.
+- **Fahrschutz:** Ein Fahrzeug, das die Brücke allein schon überlastet, fährt nie auf das Deck, auch nicht mit
+  einem noch unverfeinerten Grobweg. Es hält, sein Weg endet, und es kommt dieselbe Meldung.
+- **Panel:** In der Zeile „Auftrag“ steht „quert Brücke“, solange ein Verband an einer Engstelle in Reihe quert
+  (`IsUnitInDefile`).
+- **Test `MilSim.Game.Integration.BridgeLoad`:** Die Panzerkompanie (Leopard 63,9 t) bekommt den Befehl über die
+  30-t-Brücke der Talkarte. Ergebnis:
+  - kein Fahrzeug auf dem Deck,
+  - 1 Umweg,
+  - 2 Halte mit Meldung (für diese Fahrzeuge kein Weg durch das Tal).
+- **Test `VehicleCrossing` neu gefasst, „Rätsel“ der Platten gelöst:**
+  - Der Test misst das Queren in Reihe. Dafür trägt die Brücke im Test 70 t; danach wird der Wert zurückgesetzt.
+  - Mit der richtigen Traglast schien er zu scheitern (6 von 14, 8 „ohne Weg“). Die „Gestrandeten“ standen aber
+    auf ihren Kolonnenplätzen: Die Kolonne ist 14 × 25 m lang, das Ziel lag nur 132 m hinter der Brücke.
+  - Grün war er bisher nur, weil die Planung mit 30 t über den Wasserzweig lief, der einen längeren Weg ergab.
+    Genau das hatten die unsichtbaren Straßenplatten (ZG-M9) zufällig umgekippt.
+  - Das Ziel liegt jetzt 454 m hinter der Brücke auf der Straße: 14 von 14 in 115 s, höchstens eines zugleich auf
+    der Brücke, mit und ohne Platten gleich.
+  - **Die unsichtbaren Platten unter dem Straßenband sind entfernt**, der Untersuchungsschalter
+    `MilSim.Roads.Planes` ebenso.
 
 ## 6. Fragen an den Benutzer
 

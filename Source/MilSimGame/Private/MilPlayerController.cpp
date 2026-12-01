@@ -3200,6 +3200,18 @@ void AMilPlayerController::ComputeSelectionStats(FMilSelectionStats& Out) const
 				FMath::FloorToInt(Order->ElapsedSeconds / 60.f), FMath::FloorToInt(Order->ElapsedSeconds) % 60);
 		}
 	}
+	// N-1 (FK, UT-M10): Verband quert gerade eine Engstelle (Bruecke oder Furt) in Reihe
+	if (const UMilFormationSubsystem* Formations = World->GetSubsystem<UMilFormationSubsystem>(); Formations && Formations->NumActiveDefiles() > 0)
+	{
+		for (const FMilUnitId Unit : Units)
+		{
+			if (Formations->IsUnitInDefile(Unit))
+			{
+				Out.OrderText = Out.OrderText.IsEmpty() ? FString(TEXT("quert Bruecke")) : Out.OrderText + TEXT(" - quert Bruecke");
+				break;
+			}
+		}
+	}
 	if (const UMilTacticSubsystem* Tactics = World->GetSubsystem<UMilTacticSubsystem>(); Tactics && !Units.IsEmpty())
 	{
 		if (const FMilTacticOperation* Operation = Tactics->FindOperationOfUnit(Units[0]))

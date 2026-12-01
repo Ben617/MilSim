@@ -9,6 +9,7 @@
 #include "MilVehicleMovementSubsystem.generated.h"
 
 class UMilVehicleSubsystem;
+struct FMilStructureState;
 class UMilCrewSubsystem;
 class UMilSurfaceSubsystem;
 
@@ -112,6 +113,24 @@ public:
 	static constexpr float BridgeEntryProbeCm = 600.f;
 	static constexpr float BridgeMaxWaitSeconds = 90.f;
 	TArray<int32> BridgeOfVehicle;	// je Fahrzeugindex die Bruecke, auf der es steht (INDEX_NONE = keine), je Schritt
+public:
+	// N-1 Traglast (2026-12-01): erste intakte Bruecke auf dem Weg (Deckhoehe), die WeightTons nicht traegt; nullptr =
+	// keine. OutEntry: letzter Punkt des Weges vor dem Deck.
+	const FMilStructureState* FindOverloadedBridgeOnPath(const FVector& Start, TConstArrayView<FVector> Path, float WeightTons,
+		FVector* OutEntry = nullptr) const;
+	static constexpr float DeckHeightToleranceCm = 400.f;
+	static constexpr float WeakBridgeStopCm = 1500.f;	// ohne Umweg endet der Weg so weit vor dem Deck
+	// Meldungen "Bruecke traegt nicht" (gesammelt in der Planung, gemeldet im naechsten Schritt), fuer Tests zaehlbar
+	int32 NumWeakBridgeStops() const { return WeakBridgeStops; }
+	int32 NumWeakBridgeDetours() const { return WeakBridgeDetours; }
+private:
+	struct FWeakBridgeNote { FGameplayTag Faction; int32 Bridge = INDEX_NONE; FVector Location = FVector::ZeroVector; float LoadTons = 0.f; float WeightTons = 0.f; };
+	mutable TArray<FWeakBridgeNote> PendingWeakBridgeNotes;
+	mutable int32 WeakBridgeStops = 0;
+	mutable int32 WeakBridgeDetours = 0;
+	TMap<TPair<FGameplayTag, int32>, double> LastWeakBridgeReport;
+	double WeakBridgeClock = 0.0;
+public:
 	void AlignCrossings(const FVector& From, TArray<FVector>& InOutWaypoints) const;
 	// Flussquerung (H2-M1): Weg ueber die guenstigste tragfaehige Bruecke; false, wenn keine passt
 	bool PlanViaBridge(const FVector& From, const FVector& Goal, float WeightTons, TArray<FVector>& OutWaypoints) const;

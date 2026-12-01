@@ -23,6 +23,7 @@ UMilNavFilter_MarchRoad::UMilNavFilter_MarchRoad(const FObjectInitializer& Objec
 {
 	AddTravelCostOverride(UNavArea_Default::StaticClass(), OffRoadCost);
 	AddTravelCostOverride(UMilNavArea_Road::StaticClass(), 1.f);
+	AddTravelCostOverride(UMilNavArea_Bridge::StaticClass(), 1.f);
 }
 
 void UMilNavFilter_MarchRoad::InitializeFilter(const ANavigationData& NavData, const UObject* Querier, FNavigationQueryFilter& Filter) const
@@ -45,6 +46,7 @@ UMilNavFilter_MarchCovered::UMilNavFilter_MarchCovered(const FObjectInitializer&
 	// Umgekehrt: Die Strasse ist teurer als das Gelaende, der Graben bleibt billig (er deckt)
 	AddTravelCostOverride(UMilNavArea_Road::StaticClass(), RoadCost);
 	AddTravelCostOverride(UMilNavArea_Trench::StaticClass(), 1.f);
+	AddTravelCostOverride(UMilNavArea_Bridge::StaticClass(), RoadCost);	// N-1: Deck wie Strasse
 }
 
 UMilNavArea_Trench::UMilNavArea_Trench(const FObjectInitializer& ObjectInitializer)
@@ -66,6 +68,30 @@ UMilNavFilter_Vehicle::UMilNavFilter_Vehicle(const FObjectInitializer& ObjectIni
 {
 	AddTravelCostOverride(UNavArea_Default::StaticClass(), VehicleOffRoadCost);
 	AddTravelCostOverride(UMilNavArea_Road::StaticClass(), 1.f);
+	AddTravelCostOverride(UMilNavArea_Bridge::StaticClass(), 1.f);
+}
+
+UMilNavArea_Bridge::UMilNavArea_Bridge(const FObjectInitializer& ObjectInitializer)
+	: Super(ObjectInitializer)
+{
+	// Kosten wie die Strasse; die winzigen Eintrittskosten (1 cm) sortieren das Deck nach der Strasse ein (die Engine
+	// sortiert nach Kosten, dann nach Eintrittskosten; das zuletzt angelegte gewinnt) - so liegt es ueber der Strasse,
+	// die darueber fuehrt, ohne die Wege messbar zu veraendern
+	DefaultCost = 1.f;
+	FixedAreaEnteringCost = 1.f;
+	DrawColor = FColor(90, 90, 140);
+}
+
+UMilNavFilter_VehicleNoBridge::UMilNavFilter_VehicleNoBridge(const FObjectInitializer& ObjectInitializer)
+	: Super(ObjectInitializer)
+{
+	AddExcludedArea(UMilNavArea_Bridge::StaticClass());
+}
+
+UMilNavFilter_NoBridge::UMilNavFilter_NoBridge(const FObjectInitializer& ObjectInitializer)
+	: Super(ObjectInitializer)
+{
+	AddExcludedArea(UMilNavArea_Bridge::StaticClass());
 }
 
 void UMilNavFilter_Vehicle::InitializeFilter(const ANavigationData& NavData, const UObject* Querier, FNavigationQueryFilter& Filter) const

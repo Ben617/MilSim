@@ -201,6 +201,13 @@ streut stark zwischen Läufen):
   unveränderte erzeugte Bauwerke nicht speichern (sie stehen in der Weltbeschreibung).
 - **Bild/s mit Grafik** noch nicht gemessen (`scripts/run_gfx.sh`; sinnvoll nach KG-M3/M4).
 
+## N-1 Brücken richtig (2026-12-01)
+
+- Fight und Stress.Mech bitgleich (11 984 / 2 313; 26 224 / 1 163). Zeiten 7,64 bzw. 9,54 ms im Mittel – bei
+  gleicher Simulation Rechnerzustand (Läufe direkt hintereinander), nicht der Code.
+- `World.Mech_5000`: mit Deckkosten 1,01 verändert (34 974 / 735), mit Kosten wie die Straße wieder bitgleich
+  (35 537 / 763). Gegenprobe `MilSim.Bridges.DeckNav=0` ebenso bitgleich.
+
 ## ZG-M9 Trümmer im Spielstand und Straßenausstattung (2026-11-27)
 
 - `MilSimPerf.World.Mech_5000`: 8,65 / 13,37 ms (vorher 8,34 / 12,84), Schüsse/Treffer 35 537 / 763 bitgleich.

@@ -1,3 +1,5 @@
+**In Arbeit: N-2 Sichttest-Leitfaden (`docs/CONCEPT_NEXT_STEPS.md`), seit 2026-12-01 – Branch `korrekturen-ortschaft-wasser`. N-1 abgeschlossen.**
+
 # STATUS.md – Projektstand und Übergabe
 
 **Branch `weltkarte`, 2026-10-30:** WK-M1 bis WK-M9 umgesetzt. Neues Runtime-Modul `MilSimWorldMap` ohne
@@ -568,6 +570,13 @@ zusammengefasst. Build grün, 506/506 Tests grün. Als Nächstes: Gefechtsschnit
     - Panel-Rückmeldung „quert Brücke“.
     - FK-5 Straßen.
     - Sichttest.
+- **N-1 Brücken richtig (2026-12-01, `docs/CONCEPT_FIX_CROSSINGS.md` §5b, Plan `docs/CONCEPT_NEXT_STEPS.md`):**
+  - **Traglast gilt jetzt auch ohne Wasser:** Brückendecks sind eine eigene Navmesh-Fläche (`UMilNavArea_Bridge`).
+    Zu schwere Fahrzeuge planen ohne Decks bzw. über eine tragfähige Querung. Gibt es keinen Umweg, halten sie 15 m
+    davor mit Meldung „Brücke trägt nur X t“. Sie fahren nie auf ein Deck, das sie allein überlasten.
+  - Panel: „quert Brücke“ in der Zeile Auftrag.
+  - Test `BridgeLoad` neu. Test `VehicleCrossing` neu gefasst: Das Ziel lag kürzer als die Kolonne, daher auch
+    das „Rätsel“ der unsichtbaren Straßenplatten. Die Platten sind entfernt.
 - **Gefechtsschnittstelle GS-M3 bis GS-M6 (2026-11-27, `docs/CONCEPT_BATTLE_INTERFACE.md` §14):** auf Wunsch des Benutzers
   hier ohne Zusammenführung gebaut. Neues `UMilBattleSubsystem`:
   - Ist-Stärke nach Personal, Systemen und Kraftstoff, dazu Moral, Erfahrung, Ausbildung und Bereitschaft.

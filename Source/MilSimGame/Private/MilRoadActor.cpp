@@ -17,8 +17,6 @@
 
 static TAutoConsoleVariable<int32> CVarMilRoadRibbon(TEXT("MilSim.Roads.Ribbon"), 1,
 	TEXT("ZG-M7: Strassen als Band mit Querschnitt (1) bzw. als einfache Platten (0)"));
-static TAutoConsoleVariable<int32> CVarMilRoadPlanes(TEXT("MilSim.Roads.Planes"), 1,
-	TEXT("ZG-M9 (Untersuchung): unsichtbare Platten je Abschnitt unter dem Band anlegen (1) bzw. nicht (0)"));
 static TAutoConsoleVariable<int32> CVarMilRoadFurniture(TEXT("MilSim.Roads.Furniture"), 1,
 	TEXT("ZG-M9: Leitpfosten und Vorfahrtschilder an den Strassen (1) bzw. keine (0); wirkt beim naechsten Aufbau"));
 
@@ -221,15 +219,10 @@ void AMilRoadActor::Rebuild()
 	// bleibt der Platzhalter ueber den Austauschpunkt (GR-M2)
 	BuildRibbon();
 	UMilVisualSubsystem* Visual = GetWorld() ? GetWorld()->GetSubsystem<UMilVisualSubsystem>() : nullptr;
-	// Die Platten bleiben auch mit Band bestehen (unsichtbar): Ohne sie verlor im Test VehicleCrossing die Haelfte der
-	// Fahrzeuge auf der Talkarte ihren Weg - die Ursache ist offen (die Platten haben weder Kollision noch Navigation).
+	// Platten je Abschnitt nur ohne Band (Schalter MilSim.Roads.Ribbon 0). N-1 (2026-12-01): Die unsichtbaren Platten
+	// unter dem Band sind weg - das "Raetsel" im Test VehicleCrossing lag am Test (Ziel kuerzer als die Kolonne).
 	const bool bHidePlanes = RibbonTriangles > 0;
-	const int32 PlaneMode = CVarMilRoadPlanes.GetValueOnGameThread();
-	UStaticMesh* Plane = Visual && (!bHidePlanes || PlaneMode == 1 || PlaneMode >= 3) ? Visual->ResolveMesh(MilSimTags::Visual_Road) : nullptr;
-	if (PlaneMode == 2)
-	{
-		GetDefault<UMilSimSettings>()->WaterMaterial.LoadSynchronous();	// Untersuchung: nur das Laden
-	}
+	UStaticMesh* Plane = Visual && !bHidePlanes ? Visual->ResolveMesh(MilSimTags::Visual_Road) : nullptr;
 	const UMilSimSettings* Settings = GetDefault<UMilSimSettings>();
 	const float W = GetWidth();
 	for (int32 k = 0; k + 1 < Points.Num(); ++k)
@@ -254,14 +247,14 @@ void AMilRoadActor::Rebuild()
 		{
 			UStaticMeshComponent* Mesh = NewObject<UStaticMeshComponent>(this, *FString::Printf(TEXT("RoadSurface%d"), k), RF_Transient);
 			Mesh->SetupAttachment(Root);
-			Mesh->SetStaticMesh(PlaneMode == 4 ? nullptr : Plane);
+			Mesh->SetStaticMesh(Plane);
 			Mesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 			Mesh->SetCanEverAffectNavigation(false);
 			Mesh->SetCastShadow(false);
 			Mesh->SetRelativeLocation(Mid + FVector(0.f, 0.f, 2.f));
 			Mesh->SetRelativeRotation(Rotation);
 			Mesh->SetRelativeScale3D(FVector(Length / 100.f, W / 100.f, 1.f));
-			if (UMaterialInterface* Base = PlaneMode >= 3 ? nullptr : Settings->WaterMaterial.LoadSynchronous())
+			if (UMaterialInterface* Base = Settings->WaterMaterial.LoadSynchronous())
 			{
 				Mesh->SetMaterial(0, Base);
 			}

@@ -78,6 +78,39 @@ public:
 	UMilNavArea_Trench(const FObjectInitializer& ObjectInitializer = FObjectInitializer::Get());
 };
 
+// N-1 Brueckendeck (2026-12-01): Flaeche auf dem Deck jeder Bruecke, damit die Wegsuche schwere Fahrzeuge um eine
+// Bruecke herumfuehren kann, die sie nicht traegt (Filter ..._NoBridge). Kosten wie die Strasse, dazu 1 cm
+// Eintrittskosten: Die Engine legt ueberlappende Flaechen nach Kosten und Eintrittskosten aufsteigend an, die zuletzt
+// angelegte gewinnt - so liegt das Deck ueber der Strasse, die darueber fuehrt. In allen Filtern wie die Strasse.
+UCLASS(Config = Engine)
+class MILSIMGAME_API UMilNavArea_Bridge : public UNavArea
+{
+	GENERATED_BODY()
+
+public:
+	UMilNavArea_Bridge(const FObjectInitializer& ObjectInitializer = FObjectInitializer::Get());
+};
+
+// Fahrzeugfilter ohne Brueckendecks (Strassenvorzug wie UMilNavFilter_Vehicle)
+UCLASS()
+class MILSIMGAME_API UMilNavFilter_VehicleNoBridge : public UMilNavFilter_Vehicle
+{
+	GENERATED_BODY()
+
+public:
+	UMilNavFilter_VehicleNoBridge(const FObjectInitializer& ObjectInitializer = FObjectInitializer::Get());
+};
+
+// Ohne Strassen auf der Karte: nur die Brueckendecks ausschliessen
+UCLASS()
+class MILSIMGAME_API UMilNavFilter_NoBridge : public UNavigationQueryFilter
+{
+	GENERATED_BODY()
+
+public:
+	UMilNavFilter_NoBridge(const FObjectInitializer& ObjectInitializer = FObjectInitializer::Get());
+};
+
 // Stacheldraht: fuer alle passierbar, aber teuer (Wegfindung meidet ihn)
 UCLASS(Config = Engine)
 class MILSIMGAME_API UMilNavArea_Wire : public UNavArea

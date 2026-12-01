@@ -1,4 +1,5 @@
 #include "MilStructureActor.h"
+#include "HAL/IConsoleManager.h"
 #include "Misc/ScopeExit.h"
 #include "MilDebrisSubsystem.h"
 #include "MilTerrainActor.h"
@@ -299,6 +300,51 @@ bool AMilStructureActor::ApplyNavigation(bool bActive)
 	}
 	NavBox->SetCanEverAffectNavigation(bNav);
 	return true;
+}
+
+static TAutoConsoleVariable<int32> CVarMilBridgeDeckNav(TEXT("MilSim.Bridges.DeckNav"), 1,
+	TEXT("N-1: Navmesh-Flaeche auf Brueckendecks (1), damit zu schwere Fahrzeuge um die Bruecke planen koennen; 0 = aus"));
+
+void AMilStructureActor::SetDeckNavigation(bool bActive)
+{
+	const bool bBridge = Definition && Definition->BridgeLoadTons > 0.f && !Definition->bFord;
+	const bool bOn = bActive && bBridge && CVarMilBridgeDeckNav.GetValueOnGameThread() != 0;
+	if (!DeckBox)
+	{
+		if (!bOn)
+		{
+			return;
+		}
+		// nur Bruecken bekommen die Komponente (zur Laufzeit angelegt)
+		DeckBox = NewObject<UBoxComponent>(this, TEXT("DeckBox"), RF_Transient);
+		DeckBox->SetupAttachment(GetRootComponent());
+		DeckBox->SetAbsolute(false, false, true);
+		DeckBox->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		DeckBox->SetCanEverAffectNavigation(false);
+		DeckBox->RegisterComponent();
+	}
+	if (DeckBox->CanEverAffectNavigation() == bOn)
+	{
+		return;
+	}
+	if (bOn)
+	{
+		// Deck auf Hoehe des Bodens des Bauwerks (wie CollapseBridgeDeck); nur das Deck, nicht der Grund darunter
+		const float Deck = bGroundKnown ? GroundZ : GetActorLocation().Z - FMath::Max(Definition->GetTotalHeight(), 10.f) * 0.5f;
+		DeckBox->SetWorldLocation(FVector(GetActorLocation().X, GetActorLocation().Y, Deck + 50.f));
+		DeckBox->SetBoxExtent(FVector(Definition->HalfExtent.X, Definition->HalfExtent.Y, 150.f));
+		DeckBox->bDynamicObstacle = true;
+		DeckBox->SetAreaClassOverride(UMilNavArea_Bridge::StaticClass());
+		DeckBox->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
+		DeckBox->SetCollisionResponseToAllChannels(ECR_Ignore);
+	}
+	else
+	{
+		DeckBox->bDynamicObstacle = false;
+		DeckBox->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	}
+	DeckBox->SetCanEverAffectNavigation(bOn);
+	FNavigationSystem::UpdateComponentData(*DeckBox);
 }
 
 void AMilStructureActor::SetObstacleActive(bool bActive)
@@ -625,6 +671,7 @@ void AMilStructureActor::SetGapBlocked(bool bBlocked)
 	{
 		return;
 	}
+	SetDeckNavigation(!bBlocked);	// N-1: eingestuerzt - kein Deck mehr
 	if (bBlocked)
 	{
 		// Ohne die Auflager (je GapBearingCm an den Enden): Wer am Ufer steht, kommt noch an die Bruchkante
@@ -750,6 +797,7 @@ void AMilStructureActor::BeginPlay()
 		bGroundKnown = true;
 	}
 	UpdateMesh();
+	SetDeckNavigation(BuildProgress >= 1.f);	// N-1
 	if (UMilEngineeringSubsystem* Engineering = GetWorld()->GetSubsystem<UMilEngineeringSubsystem>(); Engineering && Definition)
 	{
 		const FVector Ground = GetActorLocation() - FVector(0.f, 0.f, FMath::Max(Definition->GetTotalHeight(), 10.f) * 0.5f);

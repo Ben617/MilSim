@@ -1,7 +1,11 @@
 # Weiteres Vorgehen ab Dezember 2026 (Konzept, Entwurf 2026-12-01)
 
 Auftrag des Benutzers (2026-12-01): Konflikte prüfen, den neuen Stand ansehen und ein Konzept erstellen, wie es
-weitergeht. **Entwurf – noch nicht freigegeben.** Die Entscheidungen stehen in §6.
+weitergeht. **Freigegeben 2026-12-01** („ok“): alle Vorschläge übernommen.
+- Reihenfolge N-1 → N-6.
+- Traglast: meiden, sonst Halt mit Meldung.
+- Arbeitsweise §5 in `CLAUDE.md` und im Gedächtnis.
+- Budgets und Zusammenführung bleiben vorerst, wie sie sind; N-6 nur bei Bedarf, `weltkarte` bleibt getrennt.
 
 ## 1. Prüfung am 2026-12-01
 
@@ -83,7 +87,7 @@ Ohne diese Rückmeldung bauen die nächsten Kapitel auf ungeprüftem Bild auf.
 
 | Schritt | Inhalt | Umfang | Prüfung |
 |---|---|---|---|
-| **N-1 Brücken richtig** | Traglast sperrt zu schwere Fahrzeuge (Weg um die Brücke herum oder Halt mit Meldung „Brücke trägt nicht“); Panel-Rückmeldung „quert Brücke“; `VehicleCrossing` mit leichten Fahrzeugen bzw. passender Brücke neu fassen; Platten-Rätsel mit dem neuen Test erneut prüfen (Zeitgrenze) | 1 Meilenstein | Test Traglast; Fight/Mech bitgleich |
+| **N-1 Brücken richtig** – umgesetzt 2026-12-01 (`docs/CONCEPT_FIX_CROSSINGS.md` §5b) | Traglast sperrt zu schwere Fahrzeuge (Weg um die Brücke herum oder Halt mit Meldung „Brücke trägt nicht“); Panel-Rückmeldung „quert Brücke“; `VehicleCrossing` mit leichten Fahrzeugen bzw. passender Brücke neu fassen; Platten-Rätsel mit dem neuen Test erneut prüfen (Zeitgrenze) | 1 Meilenstein | Test Traglast; Fight/Mech bitgleich |
 | **N-2 Sichttest-Leitfaden** | Eine Datei `docs/SIGHT_TEST_2026-12.md`: für jeden offenen Sichttest die Karte bzw. Konsole, wie man hinkommt, worauf man achtet, und Platz für Befunde. Dazu, wo nötig, Konsolenbefehle zum direkten Hinspringen | klein | Benutzer testet in einer Sitzung |
 | **N-3 Korrekturen aus dem Sichttest** | Befunde als Liste K8-1 … abarbeiten (wie Spieltest K6/K7) | nach Befund | je Befund Test bzw. Bild |
 | **N-4 FK-5 Straßen** | Netzprüfung als Test, Generator-Korrekturen, S1–S4 nach Bildern und Sichttest; FK-6 Abschluss | 2–3 Meilensteine | Kennzahlen je Startwert |

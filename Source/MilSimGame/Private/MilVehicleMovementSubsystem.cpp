@@ -23,6 +23,7 @@
 #include "MilVehicleSubsystem.h"
 #include "MilWorldSubsystem.h"
 #include "MilScenarioSubsystem.h"
+#include "MilReportSubsystem.h"
 
 // Abstand zwischen Landfahrzeugen (Spieltest 2026-11-20) abschaltbar - fuer Messungen der Kosten
 static TAutoConsoleVariable<int32> CVarMilVehicleSpacing(TEXT("MilSim.Vehicle.Spacing"), 1,
@@ -618,6 +619,40 @@ bool UMilVehicleMovementSubsystem::PlanAroundWater(const FVector& From, const FV
 	return !OutWaypoints.IsEmpty();
 }
 
+const FMilStructureState* UMilVehicleMovementSubsystem::FindOverloadedBridgeOnPath(const FVector& Start, TConstArrayView<FVector> Path,
+	float WeightTons, FVector* OutEntry) const
+{
+	const UMilEngineeringSubsystem* Engineering = GetWorld() ? GetWorld()->GetSubsystem<UMilEngineeringSubsystem>() : nullptr;
+	if (!Engineering || WeightTons <= 0.f || Path.IsEmpty() || Engineering->GetStructures().IsEmpty())
+	{
+		return nullptr;
+	}
+	FVector Last = Start;
+	for (const FVector& P : Path)
+	{
+		const int32 Samples = FMath::Max(1, FMath::CeilToInt(FVector::Dist2D(Last, P) / 300.f));
+		FVector Before = Last;
+		for (int32 k = 1; k <= Samples; ++k)
+		{
+			const FVector Sample = FMath::Lerp(Last, P, static_cast<float>(k) / Samples);
+			const FMilStructureState* Bridge = Engineering->FindBridgeNear(Sample, 0.f);
+			// nur auf dem Deck (Wege unter einer Talbruecke hindurch zaehlen nicht)
+			if (Bridge && !Bridge->bDestroyed && Bridge->BuildProgress >= 1.f && WeightTons > Bridge->Definition->BridgeLoadTons
+				&& FMath::Abs(Sample.Z - Bridge->Location.Z) < DeckHeightToleranceCm)
+			{
+				if (OutEntry)
+				{
+					*OutEntry = Before;
+				}
+				return Bridge;
+			}
+			Before = Sample;
+		}
+		Last = P;
+	}
+	return nullptr;
+}
+
 bool UMilVehicleMovementSubsystem::PlanViaBridge(const FVector& From, const FVector& Goal, float WeightTons, TArray<FVector>& OutWaypoints) const
 {
 	// Bruecke mit ausreichender Traglast oder Furt (H2-M2), gemeinsam mit der Infanterie geplant
@@ -854,6 +889,65 @@ bool UMilVehicleMovementSubsystem::PlanLandPath(const FVector& From, const FVect
 		}
 		OutWaypoints = { Target }; // ohne Navmesh: gerade Linie
 		return false;
+	}
+	// N-1 Traglast: Fuehrt der Weg ueber eine Bruecke, die das Fahrzeug nicht traegt (auch ohne Wasser darunter, z. B.
+	// Talbruecke), dann um sie herum: ohne Brueckendecks bzw. ueber eine tragfaehige Querung, der kuerzere Weg. Ohne
+	// beides endet der Weg vor der Bruecke, und die Seite bekommt eine Meldung.
+	FVector WeakEntry;
+	if (const FMilStructureState* Weak = FindOverloadedBridgeOnPath(From, OutWaypoints, WeightTons, &WeakEntry))
+	{
+		const TSubclassOf<UNavigationQueryFilter> NoBridge = GetPathFilter() ? UMilNavFilter_VehicleNoBridge::StaticClass() : UMilNavFilter_NoBridge::StaticClass();
+		auto Length = [](const FVector& Start, const TArray<FVector>& Path)
+		{
+			double Sum = 0.0;
+			FVector L = Start;
+			for (const FVector& P : Path) { Sum += FVector::Dist(L, P); L = P; }
+			return Sum;
+		};
+		TArray<FVector> Detour, Via;
+		double DetourLength = TNumericLimits<double>::Max(), ViaLength = TNumericLimits<double>::Max();
+		bool bDetourPartial = false;
+		if (MilSim::Navigation::FindPathForAgent(GetWorld(), From, Target, NavAgentRadius, NavAgentHeight, Detour, NoBridge, &bDetourPartial)
+			&& !Detour.IsEmpty() && FVector::Dist2D(Detour.Last(), Target) <= 500.f && !FindOverloadedBridgeOnPath(From, Detour, WeightTons))
+		{
+			DetourLength = Length(From, Detour);
+		}
+		const UMilEngineeringSubsystem* ViaEngineering = GetWorld()->GetSubsystem<UMilEngineeringSubsystem>();
+		if (ViaEngineering && ViaEngineering->PlanViaCrossing(From, Target, NavAgentRadius, NavAgentHeight, WeightTons, NoBridge, Via)
+			&& !FindOverloadedBridgeOnPath(From, Via, WeightTons))
+		{
+			ViaLength = Length(From, Via);
+		}
+		const int32 WeakIndex = ViaEngineering ? static_cast<int32>(Weak - ViaEngineering->GetStructures().GetData()) : INDEX_NONE;
+		if (DetourLength < TNumericLimits<double>::Max() || ViaLength < TNumericLimits<double>::Max())
+		{
+			OutWaypoints = DetourLength <= ViaLength ? MoveTemp(Detour) : MoveTemp(Via);
+			++WeakBridgeDetours;
+			UE_LOG(LogMilSim, Log, TEXT("Traglast: Bruecke %d traegt %.0f t, Fahrzeug %.1f t - Umweg (%d Wegpunkte)"), WeakIndex,
+				Weak->Definition->BridgeLoadTons, WeightTons, OutWaypoints.Num());
+			return true;
+		}
+		// kein Umweg: Weg endet vor der Bruecke
+		TArray<FVector> Kept;
+		FVector Last = From;
+		for (const FVector& P : OutWaypoints)
+		{
+			if (FindOverloadedBridgeOnPath(Last, { P }, WeightTons))
+			{
+				break;
+			}
+			Kept.Add(P);
+			Last = P;
+		}
+		const FVector Dir = (WeakEntry - Last).GetSafeNormal2D();
+		const float Back = FMath::Min(WeakBridgeStopCm, static_cast<float>(FVector::Dist2D(Last, WeakEntry)));
+		Kept.Add(WeakEntry - Dir * Back);
+		OutWaypoints = MoveTemp(Kept);
+		++WeakBridgeStops;
+		PendingWeakBridgeNotes.Add({ Faction, WeakIndex, Weak->Location, Weak->Definition->BridgeLoadTons, WeightTons });
+		UE_LOG(LogMilSim, Log, TEXT("Traglast: Bruecke %d traegt %.0f t, Fahrzeug %.1f t - kein Umweg, Weg endet davor"), WeakIndex,
+			Weak->Definition->BridgeLoadTons, WeightTons);
+		return true;
 	}
 	// Teilweg, der vor Wasser endet (Ufer), bzw. Weg durch Wasser ohne tragfaehige Bruecke (H2-M1): ueber eine tragfaehige Bruecke;
 	// andere Teilwege (Ziel im Hindernis) bleiben wie bisher
@@ -1204,6 +1298,23 @@ void UMilVehicleMovementSubsystem::SimulateStep(float StepSeconds)
 			PendingBridgeReplans.RemoveAt(p);
 		}
 	}
+	// N-1: Meldung "Bruecke traegt nicht" (je Seite und Bruecke hoechstens alle 60 s)
+	WeakBridgeClock += StepSeconds;
+	if (!PendingWeakBridgeNotes.IsEmpty())
+	{
+		UMilReportSubsystem* Reports = GetWorld()->GetSubsystem<UMilReportSubsystem>();
+		for (const FWeakBridgeNote& Note : PendingWeakBridgeNotes)
+		{
+			double& LastTime = LastWeakBridgeReport.FindOrAdd({ Note.Faction, Note.Bridge }, -1000.0);
+			if (Reports && Note.Faction.IsValid() && WeakBridgeClock - LastTime >= 60.0)
+			{
+				LastTime = WeakBridgeClock;
+				Reports->AddReport(Note.Faction, FString::Printf(TEXT("Bruecke traegt nur %.0f t (Fahrzeug %.0f t), kein Umweg - Halt davor"),
+					Note.LoadTons, Note.WeightTons), Note.Location, EMilReportKind::OrderImpossible);
+			}
+		}
+		PendingWeakBridgeNotes.Reset();
+	}
 	NoiseRanges.SetNumZeroed(Store.Num());
 	Surfaces.SetNum(Store.Num());
 	// Weltbeschreibung (W-M2): Hoehe und Neigung des Gelaendes, einmal je Schritt geholt
@@ -1385,7 +1496,19 @@ void UMilVehicleMovementSubsystem::SimulateStep(float StepSeconds)
 			{
 				const int32 BridgeIndex = static_cast<int32>(Bridge - LoadEngineering->GetStructures().GetData());
 				float& Tons = BridgeTons.FindOrAdd(BridgeIndex);
-				if (Tons > 0.f && Tons + Definition->WeightTons > Bridge->Definition->BridgeLoadTons && Motion.BridgeWaitSeconds < BridgeMaxWaitSeconds)
+				if (Definition->WeightTons > Bridge->Definition->BridgeLoadTons && Bridge->BuildProgress >= 1.f
+					&& FMath::Abs(Transform.Location.Z - Bridge->Location.Z) < DeckHeightToleranceCm)
+				{
+					// N-1: traegt das Fahrzeug allein nicht (z. B. Grobweg, der noch nicht verfeinert war) - anhalten,
+					// der Weg endet hier; Meldung wie in der Planung
+					SpeedFactor = 0.f;
+					Motion.Waypoints.Reset();
+					Motion.NextWaypoint = 0;
+					Motion.RefinedUpTo = INDEX_NONE;
+					++WeakBridgeStops;
+					PendingWeakBridgeNotes.Add({ Store.GetIdentities()[i].Faction, BridgeIndex, Bridge->Location, Bridge->Definition->BridgeLoadTons, Definition->WeightTons });
+				}
+				else if (Tons > 0.f && Tons + Definition->WeightTons > Bridge->Definition->BridgeLoadTons && Motion.BridgeWaitSeconds < BridgeMaxWaitSeconds)
 				{
 					SpeedFactor = 0.f;
 					Motion.BridgeWaitSeconds += StepSeconds;
