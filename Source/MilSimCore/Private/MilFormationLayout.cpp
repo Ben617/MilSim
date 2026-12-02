@@ -1001,13 +1001,18 @@ namespace MilSim::Formation
 	}
 
 	void ComputeRearSubunits(const FMilOrganizationModel& Model, FMilOrgId Org, const FMilSubunitLineRule& Rule,
-		const FGameplayTagContainer& CombatBranches, FUnitFilter IsAvailable, TArray<FMilOrgId>& OutRear)
+		const FGameplayTagContainer& CombatBranches, FUnitFilter IsAvailable, TArray<FMilOrgId>& OutRear, bool bInheritBranch)
 	{
 		OutRear.Reset();
 		const FMilOrgNode* Node = Model.FindOrg(Org);
 		if (!Node)
 		{
 			return;
+		}
+		FGameplayTag Inherited;
+		for (const FMilOrgNode* At = Node; bInheritBranch && At && !Inherited.IsValid(); At = Model.FindOrg(At->Parent))
+		{
+			Inherited = At->Branch;
 		}
 		const FMilUnitId Anchor = FindAnchorUnit(Model, Org, IsAvailable);
 		TArray<FMilOrgId, TInlineAllocator<16>> Subunits;
@@ -1025,7 +1030,7 @@ namespace MilSim::Formation
 				continue;	// leer, oder das Fuehrungselement: zaehlt nicht mit
 			}
 			Subunits.Add(Child);
-			Branches.Add(ChildNode->Branch);
+			Branches.Add(ChildNode->Branch.IsValid() ? ChildNode->Branch : Inherited);
 		}
 		TArray<bool> Rear;
 		SelectRearSubunits(Rule, Branches, CombatBranches, Rear);

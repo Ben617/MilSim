@@ -247,8 +247,10 @@ def main():
     write("SW_Shot_Heavy", gunshot(13, "cannon"))
     write("SW_Launch", boom(14, 2.5, 160.0, 45.0, 0.45))
     write("SW_Impact", [x * e for x, e in zip(lowpass(noise(int(0.15 * RATE), 15), 1800.0), env(int(0.15 * RATE), 0.001, 0.02))])
-    write("SW_Explosion_Small", boom(16, 1.6, 400.0, 55.0, 0.25, crackle=0.6))
-    write("SW_Explosion_Large", boom(17, 3.5, 220.0, 35.0, 0.6, crackle=1.0))
+    # K8-1 (Sichttest 2026-12-02, zweites Mal "Knistern" nach Artillerieeinschlaegen): die nachfallenden Splitter-
+    # bzw. Erdstoesse (crackle) klingen in der Ferne wie Knistern - weggelassen, es bleiben Knall, Rauschen und Grollen
+    write("SW_Explosion_Small", boom(16, 1.6, 400.0, 55.0, 0.25))
+    write("SW_Explosion_Large", boom(17, 3.5, 220.0, 35.0, 0.6))
     write("SW_Bed_Loop", loop_fade(bed(18, 8.5), 0.5))
     write("SW_Engine_Wheeled_Loop", engine(19, 2.0, 38.0, 8, 0.25))
     write("SW_Engine_Tracked_Loop", engine(20, 2.0, 32.0, 10, 0.35, clank=0.25))

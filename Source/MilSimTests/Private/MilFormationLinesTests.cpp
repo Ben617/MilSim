@@ -56,11 +56,11 @@ namespace MilLinesTest
 	};
 
 	// Aufstellung des Verbandes mit der Regel seiner Ebene; liefert je Unterverband dessen Block
-	TMap<FMilOrgId, FBlock> Deploy(const FWorld& W, FMilOrgId Root, const FMilSubunitLineRule& Rule, const FGameplayTagContainer& Combat)
+	TMap<FMilOrgId, FBlock> Deploy(const FWorld& W, FMilOrgId Root, const FMilSubunitLineRule& Rule, const FGameplayTagContainer& Combat, bool bInheritBranch = false)
 	{
 		auto All = [](FMilUnitId) { return true; };
 		const FOrgFormation Formation = ComputeOrgFormation(W.Model, Root,
-			[&W, Root, &Rule, &Combat, &All](FMilOrgId Org)
+			[&W, Root, &Rule, &Combat, &All, bInheritBranch](FMilOrgId Org)
 			{
 				FMilFormationParams Params;
 				Params.Shape = EMilFormationShape::Line;
@@ -69,7 +69,7 @@ namespace MilLinesTest
 					Params.Spacing = 2000.f;
 					Params.DepthSpacing = 500.f;
 					Params.bOrderedSubunits = true;
-					ComputeRearSubunits(W.Model, Org, Rule, Combat, All, Params.RearSubunits);
+					ComputeRearSubunits(W.Model, Org, Rule, Combat, All, Params.RearSubunits, bInheritBranch);
 					Params.bLeaderSubunitRear = true;
 				}
 				else
@@ -267,6 +267,44 @@ bool FMilFormationTwoLinesTest::RunTest(const FString& Parameters)
 			MaxX = FMath::Max(MaxX, Pair.Value.X);
 		}
 		TestTrue(TEXT("ohne Regel: alles auf einer Linie"), MaxX - MinX < 1.0);
+	}
+
+	// --- 5. Gefechtsgliederung (K8-2, Sichttest 2026-12-02): nur Kampftruppen in der Linie --------
+	// Die Zuege einer Jaegerkompanie tragen oft keine eigene Gattung: sie erben die der Kompanie.
+	{
+		FWorld W;
+		const FMilOrgId Kp = W.Add(TEXT("JgKp"), TEXT("MilSim.Echelon.Company"), FMilOrgId(), 0, TEXT("MilSim.Branch.Infantry"));
+		const FMilOrgId KpTrp = W.Add(TEXT("KpTrp"), TEXT("MilSim.Echelon.Squad"), Kp, 4);
+		FMilOrgId Zg[3];
+		for (int32 k = 0; k < 3; ++k)
+		{
+			Zg[k] = W.Add(TEXT("Zg"), TEXT("MilSim.Echelon.Platoon"), Kp, 6);
+		}
+		const FMilOrgId Mrs = W.Add(TEXT("MrsZg"), TEXT("MilSim.Echelon.Platoon"), Kp, 4, TEXT("MilSim.Branch.Artillery"));
+		const FMilOrgId San = W.Add(TEXT("SanTrp"), TEXT("MilSim.Echelon.Squad"), Kp, 2, TEXT("MilSim.Branch.Medical"));
+		FMilSubunitLineRule Rule;
+		Rule.bRearNonCombat = true;
+		auto All = [](FMilUnitId) { return true; };
+		TArray<FMilOrgId> Rear;
+		ComputeRearSubunits(W.Model, Kp, Rule, Combat, All, Rear, true);
+		TestEqual(TEXT("Gefechtsgliederung: Moerser und Sanitaet hinten"), Rear.Num(), 2);
+		TestTrue(TEXT("Gefechtsgliederung: Moerserzug hinten"), Rear.Contains(Mrs));
+		TestTrue(TEXT("Gefechtsgliederung: Sanitaetstrupp hinten"), Rear.Contains(San));
+		for (int32 k = 0; k < 3; ++k)
+		{
+			TestFalse(TEXT("Gefechtsgliederung: Jaegerzug (Gattung geerbt) vorn"), Rear.Contains(Zg[k]));
+		}
+		TestFalse(TEXT("Gefechtsgliederung: Fuehrungselement zaehlt nicht mit"), Rear.Contains(KpTrp));
+		const TMap<FMilOrgId, FBlock> B = Deploy(W, Kp, Rule, Combat, true);
+		if (TestEqual(TEXT("Gefechtsgliederung: sechs Bloecke"), B.Num(), 6))
+		{
+			const double FrontBack = FMath::Min3(B[Zg[0]].Box.Min.X, B[Zg[1]].Box.Min.X, B[Zg[2]].Box.Min.X);
+			for (const FMilOrgId Other : { Mrs, San })
+			{
+				TestTrue(*FString::Printf(TEXT("%s in der zweiten Linie"), *W.Names[Other]), B[Other].Box.Max.X < FrontBack);
+			}
+			TestEqual(TEXT("Gefechtsgliederung: kein Block ragt in einen anderen"), CountOverlaps(B), 0);
+		}
 	}
 	return true;
 }

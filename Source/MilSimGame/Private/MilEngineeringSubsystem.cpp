@@ -35,6 +35,8 @@
 #include "MilSpatialGrid.h"
 #include "MilNavigationUtils.h"
 #include "MilRoadActor.h"
+#include "MilWorldSubsystem.h"
+#include "MilWorldDescription.h"
 
 bool UMilEngineeringSubsystem::DoesSupportWorldType(const EWorldType::Type WorldType) const
 {
@@ -3523,13 +3525,25 @@ bool UMilEngineeringSubsystem::CanPlaceArea(const FVector2D& Half, const FVector
 	// Navmesh (Infanterie): Mitte und Ecken
 	if (UNavigationSystemV1* Navigation = FNavigationSystem::GetCurrent<UNavigationSystemV1>(GetWorld()))
 	{
+		bool bUnbuilt = false;
 		for (const FVector& Point : Points)
 		{
 			FNavLocation Projected;
 			if (!Navigation->ProjectPointToNavigation(Point, Projected, FVector(80.f, 80.f, 400.f)))
 			{
-				return Fail(TEXT("ausserhalb des begehbaren Gelaendes"));
+				// K8-3 (Sichttest 2026-12-02): In grossen und erzeugten Welten entsteht das Navmesh nur um die
+				// Rufer. Wo im Umkreis von 30 m gar keins liegt, ist es noch nicht gebaut - das sagt nichts ueber
+				// das Gelaende. Unbegehbar ist die Stelle nur, wenn ringsum Navmesh liegt, hier aber keins.
+				if (Navigation->ProjectPointToNavigation(Point, Projected, FVector(UnbuiltNavProbeCm, UnbuiltNavProbeCm, 2000.f)))
+				{
+					return Fail(TEXT("ausserhalb des begehbaren Gelaendes"));
+				}
+				bUnbuilt = true;
 			}
+		}
+		if (bUnbuilt && !CanPlaceWithoutNavmesh(Points, OutReason))
+		{
+			return false;
 		}
 	}
 	// Ueberlappung mit vorhandenen Bauwerken (Ecken bzw. Mitte im anderen Grundriss). Nur die Bauwerke in den
@@ -3573,6 +3587,53 @@ bool UMilEngineeringSubsystem::CanPlaceArea(const FVector2D& Half, const FVector
 		if (bOverlap)
 		{
 			return Fail(TEXT("ueberlappt ein Bauwerk"));
+		}
+	}
+	return true;
+}
+
+bool UMilEngineeringSubsystem::CanPlaceWithoutNavmesh(TConstArrayView<FVector> Points, FString* OutReason) const
+{
+	// Rueckfall ohne Navmesh (K8-3): Wasser an jedem Punkt und Steigung aus dem Hoehenfeld
+	auto Fail = [OutReason](const TCHAR* Reason) { if (OutReason) { *OutReason = Reason; } return false; };
+	if (const UMilSurfaceSubsystem* Surfaces = GetWorld()->GetSubsystem<UMilSurfaceSubsystem>())
+	{
+		static const FGameplayTag Water = FGameplayTag::RequestGameplayTag(TEXT("MilSim.Surface.Water"), false);
+		for (const FVector& Point : Points)
+		{
+			if (Water.IsValid() && const_cast<UMilSurfaceSubsystem*>(Surfaces)->GetSurfaceAt(Point) == Water)
+			{
+				return Fail(TEXT("im Wasser"));
+			}
+		}
+	}
+	// Nur in Welten mit Hoehenfeld (dort entsteht das Navmesh um die Rufer) und nur auf der Karte; hand gebaute
+	// Karten haben ueberall Navmesh - dort heisst "keins" wie bisher ausserhalb
+	const UMilWorldSubsystem* WorldSubsystem = GetWorld()->GetSubsystem<UMilWorldSubsystem>();
+	const UMilWorldDescription* Description = WorldSubsystem ? WorldSubsystem->GetDescription() : nullptr;
+	if (!Description)
+	{
+		return Fail(TEXT("ausserhalb des begehbaren Gelaendes"));
+	}
+	const FVector2D Half = Description->HeightField.SizeCm() * 0.5;
+	for (const FVector& Point : Points)
+	{
+		const FVector2D Local = FVector2D(Point) - Description->Center;
+		if (FMath::Abs(Local.X) > Half.X || FMath::Abs(Local.Y) > Half.Y)
+		{
+			return Fail(TEXT("ausserhalb des begehbaren Gelaendes"));
+		}
+	}
+	if (Points.Num() > 1)
+	{
+		const float Center = Description->HeightAt(Points[0]);
+		for (int32 k = 1; k < Points.Num(); ++k)
+		{
+			const float Run = FVector::Dist2D(Points[k], Points[0]);
+			if (Run > 1.f && FMath::Abs(Description->HeightAt(Points[k]) - Center) / Run > MaxPlaceSlopeWithoutNavmesh)
+			{
+				return Fail(TEXT("zu steil"));
+			}
 		}
 	}
 	return true;

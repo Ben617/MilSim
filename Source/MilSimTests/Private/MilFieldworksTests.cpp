@@ -13,6 +13,8 @@
 #include "UnrealClient.h"
 #include "MilEngineeringSubsystem.h"
 #include "MilSaveGame.h"
+#include "MilSurfaceSubsystem.h"
+#include "NavigationSystem.h"
 #include "MilGraphicsProbeSubsystem.h"
 #include "MilRtsCameraPawn.h"
 #include "MilTerrainActor.h"
@@ -898,6 +900,107 @@ bool FMilTrenchBranchTest::RunTest(const FString& Parameters)
 			Engineering->GetFloorDropAt(Ground(C.X + PitHalf + 60.f, C.Y)) > Deep->DigDepth * 0.9f);
 		return true;
 	}));
+	return true;
+}
+
+// K8-3 (Sichttest 2026-12-02): In grossen und erzeugten Welten entsteht das Navmesh nur um die Rufer. Ein trockener,
+// ebener Bauplatz, um den noch keins gebaut ist, gilt trotzdem als Bauplatz; zu steil und Wasser bleiben ungueltig.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMilPlaceWithoutNavmeshTest, "MilSim.Game.Integration.PlaceWithoutNavmesh",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FMilPlaceWithoutNavmeshTest::RunTest(const FString& Parameters)
+{
+	MilTest::SetCombatEnabled(false);
+	MilTest::SetAIEnabled(false);
+	if (!TestTrue(TEXT("Talkarte geoeffnet"), AutomationOpenMap(TEXT("/Game/MilSim/Maps/L_World_Valley"))))
+	{
+		return false;
+	}
+	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([this]()
+	{
+		UWorld* World = AutomationCommon::GetAnyGameWorld();
+		UMilWorldSubsystem* WorldSubsystem = World ? World->GetSubsystem<UMilWorldSubsystem>() : nullptr;
+		UMilEngineeringSubsystem* Engineering = World ? World->GetSubsystem<UMilEngineeringSubsystem>() : nullptr;
+		UMilSurfaceSubsystem* Surfaces = World ? World->GetSubsystem<UMilSurfaceSubsystem>() : nullptr;
+		UNavigationSystemV1* Navigation = World ? FNavigationSystem::GetCurrent<UNavigationSystemV1>(World) : nullptr;
+		const UMilWorldDescription* Description = WorldSubsystem ? WorldSubsystem->GetDescription() : nullptr;
+		if (!Description || !WorldSubsystem->GetTerrain() || !Engineering || !Surfaces || !Navigation)
+		{
+			return false;
+		}
+		static const FGameplayTag Water = FGameplayTag::RequestGameplayTag(TEXT("MilSim.Surface.Water"), false);
+		const FVector2D Half = Description->HeightField.SizeCm() * 0.5 - FVector2D(5000.0, 5000.0);
+		auto Ground = [Description](const FVector2D& P) { return FVector(P.X, P.Y, Description->HeightAt(FVector(P, 0.f))); };
+		auto NoNavNear = [Navigation, &Ground](const FVector2D& P)
+		{
+			FNavLocation Out;
+			return !Navigation->ProjectPointToNavigation(Ground(P), Out, FVector(4000.f, 4000.f, 2000.f));
+		};
+		// Steigung ueber 10 m: Hoehenunterschied je Strecke, groesster Wert in vier Richtungen
+		auto Slope = [Description, &Ground](const FVector2D& P)
+		{
+			float Max = 0.f;
+			for (const FVector2D D : { FVector2D(1000.f, 0.f), FVector2D(-1000.f, 0.f), FVector2D(0.f, 1000.f), FVector2D(0.f, -1000.f) })
+			{
+				Max = FMath::Max(Max, static_cast<float>(FMath::Abs(Ground(P + D).Z - Ground(P).Z) / 1000.f));
+			}
+			return Max;
+		};
+		bool bFlat = false, bSteep = false, bWet = false;
+		FVector2D Flat, Steep, Wet;
+		for (float X = -Half.X; X <= Half.X; X += 5000.f)
+		{
+			for (float Y = -Half.Y; Y <= Half.Y; Y += 5000.f)
+			{
+				const FVector2D P = Description->Center + FVector2D(X, Y);
+				if (!NoNavNear(P))
+				{
+					continue;
+				}
+				const bool bWater = Surfaces->GetSurfaceAt(Ground(P)) == Water;
+				const float S = Slope(P);
+				if (!bFlat && !bWater && S < 0.15f)
+				{
+					Flat = P;
+					bFlat = true;
+				}
+				if (!bSteep && !bWater && S > 1.f)
+				{
+					Steep = P;
+					bSteep = true;
+				}
+				if (!bWet && bWater)
+				{
+					Wet = P;
+					bWet = true;
+				}
+			}
+		}
+		if (TestTrue(TEXT("ebener, trockener Platz ohne Navmesh gefunden"), bFlat))
+		{
+			FString Reason;
+			TestTrue(FString::Printf(TEXT("eben, ohne Navmesh: Bauplatz (%s)"), *Reason),
+				Engineering->CanPlaceArea(FVector2D(200.f, 200.f), Ground(Flat), 0.f, true, &Reason));
+		}
+		if (bSteep)
+		{
+			FString Reason;
+			TestFalse(TEXT("steil, ohne Navmesh: kein Bauplatz"), Engineering->CanPlaceArea(FVector2D(300.f, 300.f), Ground(Steep), 0.f, true, &Reason));
+			TestEqual(TEXT("steil: Grund"), Reason, FString(TEXT("zu steil")));
+		}
+		else
+		{
+			AddInfo(TEXT("kein steiler Hang ohne Navmesh auf der Karte - Teil uebersprungen"));
+		}
+		if (bWet)
+		{
+			FString Reason;
+			TestFalse(TEXT("Wasser, ohne Navmesh: kein Bauplatz"), Engineering->CanPlaceArea(FVector2D(200.f, 200.f), Ground(Wet), 0.f, true, &Reason));
+		}
+		return true;
+	}));
+	ADD_LATENT_AUTOMATION_COMMAND(FEndPlayMapCommand());
+	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([]() { MilTest::SetCombatEnabled(true); MilTest::SetAIEnabled(true); return true; }));
 	return true;
 }
 

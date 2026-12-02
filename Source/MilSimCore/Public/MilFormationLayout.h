@@ -267,6 +267,8 @@ namespace MilSim::Formation
 
 	// Dieselbe Regel auf einen Verband des Modells: liefert die Unterverbaende, die hinten stehen. Das
 	// Fuehrungselement (Unterverband mit dem Anker des Verbandes) und selbststaendige Unterverbaende zaehlen nicht mit.
+	// bInheritBranch (K8-2): ein Unterverband ohne eigene Gattung hat die Gattung des naechsten Vorgesetzten mit
+	// Gattung (Zuege einer Jaegerkompanie sind Jaeger, auch wenn die Vorlage des Zuges keine Gattung traegt).
 	MILSIMCORE_API void ComputeRearSubunits(const FMilOrganizationModel& Model, FMilOrgId Org, const FMilSubunitLineRule& Rule,
-		const FGameplayTagContainer& CombatBranches, FUnitFilter IsAvailable, TArray<FMilOrgId>& OutRear);
+		const FGameplayTagContainer& CombatBranches, FUnitFilter IsAvailable, TArray<FMilOrgId>& OutRear, bool bInheritBranch = false);
 }

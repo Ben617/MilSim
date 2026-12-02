@@ -333,6 +333,20 @@ FMilFormationParams UMilFormationSubsystem::GetParamsForOrg(FMilOrgId Org) const
 					Params.TargetWidth *= MilSim::Tactical::VariantFrontageFactor(Order->Options.AttackVariant);
 				}
 			}
+			// K8-2 (Sichttest 2026-12-02): In der Gefechtsgliederung stehen nur die Kampftruppen in der Linie,
+			// alle anderen Unterverbaende (Unterstuetzung, Versorgung, Fuehrung) in einer zweiten Linie dahinter.
+			// Kampftruppen sind die Gattungen in CombatBranches; ohne eigene Gattung zaehlt die des Vorgesetzten.
+			const UMilSimSettings* Settings = GetDefault<UMilSimSettings>();
+			FMilSubunitLineRule CombatRule;
+			CombatRule.bRearNonCombat = true;
+			const FMilUnitStore& Store = UnitSubsystem->GetStore();
+			MilSim::Formation::ComputeRearSubunits(OrganizationSubsystem->GetModel(), Org, CombatRule, Settings->CombatBranches,
+				[&Store](FMilUnitId Unit) { return Store.CanAct(Unit); }, Params.RearSubunits, true);
+			if (!Params.RearSubunits.IsEmpty())
+			{
+				Params.bOrderedSubunits = true;
+				Params.bLeaderSubunitRear = true;
+			}
 		}
 	}
 	return Params;
@@ -928,9 +942,15 @@ void UMilFormationSubsystem::SnapOrgToFormation(FMilOrgId Org, const FTransform&
 			// ist oft nur 140 m breit. Die Gefechtsbreite greift, sobald der Verband seinen Auftrag ausfuehrt.
 			Params.TargetWidth = 0.f;
 			// Beim Aufstellen stehen die Unterverbaende in ihrer Reihenfolge nebeneinander (Spieltest 2026-10-25)
-			Params.bOrderedSubunits = SpacingScale < 1.f;
-			// ... und je nach Ebene in zwei Linien (Vorgabe 2026-11-09): Regel aus den Einstellungen
-			if (Params.bOrderedSubunits)
+			// ... und je nach Ebene in zwei Linien (Vorgabe 2026-11-09): Regel aus den Einstellungen; sie ersetzt
+			// die zweite Linie der Gefechtsgliederung (K8-2). Ohne Aufstellung bleibt diese (Params.bOrderedSubunits).
+			if (SpacingScale < 1.f)
+			{
+				Params.bOrderedSubunits = true;
+				Params.RearSubunits.Reset();
+				Params.bLeaderSubunitRear = false;
+			}
+			if (SpacingScale < 1.f)
 			{
 				const FMilOrganizationModel& Model = OrganizationSubsystem->GetModel();
 				const FMilOrgNode* Node = Model.FindOrg(InOrg);

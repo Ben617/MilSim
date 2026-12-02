@@ -643,6 +643,11 @@ public:
 	// End wird verschoben; liefert die Grabenlinie (INDEX_NONE = kein Abzweig). ExcludeLine: diese Linie nicht.
 	int32 SnapTrenchBranch(FVector& End, const FVector& Toward, float* OutS = nullptr, int32* OutSide = nullptr, int32 ExcludeLine = INDEX_NONE) const;
 	static constexpr float BranchSnapCm = 300.f;
+	// K8-3: Navmesh-Suche im Umkreis, um "noch nicht gebaut" von "nicht begehbar" zu unterscheiden, und groesste
+	// Steigung (Hoehe je Strecke, rund 35 Grad) fuer Bauplaetze ohne Navmesh
+	static constexpr float UnbuiltNavProbeCm = 3000.f;
+	static constexpr float MaxPlaceSlopeWithoutNavmesh = 0.7f;
+	bool CanPlaceWithoutNavmesh(TConstArrayView<FVector> Points, FString* OutReason) const;
 	// Abzweige einer Linie (Anfang, Ende) - fuer Anzeige und Test
 	bool IsTrenchBranchLine(const UMilStructureDefinition& Definition) const
 	{
