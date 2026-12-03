@@ -37,6 +37,14 @@ namespace MilSim::Roads
 	// Liniensegment an Laengsposition (cm): gestrichelte Linie sichtbar?
 	MILSIMGAME_API bool DashOn(float AlongCm);
 	inline constexpr float RowStepCm = 600.f;
+	// Liegt der Linienzug mehr als so hoch ueber dem Gelaende, ist es eine Bruecke: dort traegt er das Band, sonst liegt
+	// jede Ecke des Bandes auf dem Gelaende (N-4/S4)
+	inline constexpr float DeckAboveGroundCm = 150.f;
+	// Zwischenreihen, wo sich das Gelaende zwischen zwei Reihen woelbt (N-4/S4): erlaubte Woelbung und kleinster Abstand
+	inline constexpr float BulgeToleranceCm = 4.f;
+	inline constexpr float MinRowStepCm = 75.f;
+	// Breite eines Teilstreifens im Relief (N-4/S4): so folgt das Band dem Gelaende auch quer
+	inline constexpr float MaxStripCm = 120.f;
 	// Hoehe ueber dem Gelaende je Klasse: die hoehere Klasse liegt an Kreuzungen oben
 	MILSIMGAME_API float LiftCm(EMilRoadClass RoadClass);
 	// ZG-M8: Rang an Kreuzungen (Fernstrasse 3 ... Feldweg 0); die hoehere Klasse liegt durch, bei gleichem Rang

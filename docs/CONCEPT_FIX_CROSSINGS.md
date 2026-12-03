@@ -128,8 +128,8 @@ Vorgehen:
 | FK-2 | `PlanDefileCrossing` im Kern, Core-Test – **erledigt 2026-11-30** |
 | FK-3 | Engstelle im Formationssystem: verdichten, nacheinander, entfalten (Soldaten) – **erledigt 2026-11-30** |
 | FK-4 | Fahrzeuge: Kolonne an der Engstelle, Traglast „eins nach dem anderen“ – **erledigt 2026-11-30** (Einfädeln bestand schon) |
-| FK-5 | Straßen: Netzprüfung als Test (Kennzahlen S5/S6), Generator-Korrekturen, S1-S4 nach Bildern |
-| FK-6 | Messung Mech/Fight, Doku, Sichttest |
+| FK-5 | Straßen: Netzprüfung als Test (Kennzahlen S5/S6), Generator-Korrekturen, S1-S4 nach Bildern – **S5/S6 erledigt 2026-12-01 (§5c), S4 erledigt 2026-12-03 (§5d); S1 nach Entscheidung, S2/S3 nach Sichttest** |
+| FK-6 | Messung Mech/Fight, Doku, Sichttest – **Messung 2026-12-03 im Budget (`docs/PERFORMANCE.md`, „FK-6 / N-3“); Sichttest offen** |
 
 ## 5a. Umsetzung Brücken (FK-1 bis FK-4, 2026-11-30)
 
@@ -293,6 +293,36 @@ als vermutet. Gefunden mit einer vorübergehenden Ausgabe der Straßenpunkte um 
 
 **Offen aus §3:** S1 (Kolonne auf der Straße), S2 bis S4 nach Bildern und dem Sichttest
 (`docs/SIGHT_TEST_2026-12.md`, A3/A4).
+
+## 5d. S4 Straßenband auf dem Gelände (2026-12-03)
+
+Gemessen am gebauten Band selbst (`MilSim.Game.Integration.RoadRibbonHeight`, Talkarte): an jeder Ecke, jeder
+Kantenmitte und jeder Dreiecksmitte die Höhe gegen das Gelände, Brücken samt 15 m Rampe ausgenommen.
+
+| | vorher | nachher |
+|---|---|---|
+| Messpunkte mehr als 50 cm über dem Gelände | 2 816, schlimmster 2,55 m | **0**, schlimmster 31 cm |
+| Messpunkte tiefer als 10 cm im Gelände | rund 280, schlimmster 51 cm | **42 von rund 84 000**, schlimmster 21 cm |
+| Dreiecke des Bandes (6 Straßen) | 9 348 | 12 286 |
+
+Ursachen und Korrekturen (`AMilRoadActor::BuildRibbon`):
+- **Schweben:** Jede Ecke des Bandes übernahm die Höhe der Mittellinie und ging nur nach oben aufs Gelände. Am
+  Querhang schwebte der talseitige Rand, in Mulden das gerade Stück zwischen zwei Stützpunkten (10 m). Jetzt liegt
+  jede Ecke auf dem Gelände an ihrer eigenen Stelle. Nur wo die Mittellinie mehr als 1,5 m über dem Gelände liegt
+  (`DeckAboveGroundCm`, Brücke), trägt sie das Band wie bisher. Die Leitpfosten und Schilder folgen derselben Regel.
+- **Im Hang quer:** Ein 3,3 m breiter Fahrstreifen spannte sich unter einem Grat von 50 cm durch. Im Relief werden
+  breite Streifen in Teilstreifen von höchstens 1,2 m geteilt (`MaxStripCm`).
+- **Im Hang längs:** Wo sich das Gelände zwischen zwei Reihen (6 m) an einer Streifenkante um mehr als 4 cm über die
+  Gerade wölbt (`BulgeToleranceCm`), kommt eine Zwischenreihe dazu, bis 75 cm Abstand (`MinRowStepCm`).
+- **Rest:** Die übrigen Stellen bis 21 cm liegen an den Knicken zwischen den 8-m-Zellen des Geländes, quer durch ein
+  Viereck des Bandes. Eine Prüfung auch der Diagonalen brachte mehr Dreiecke (18 000) ohne Gewinn und ist verworfen.
+- Ohne Relief (hand gebaute Karten) bleibt das Band wie bisher.
+
+**Grenzwerte im Test:** kein Belag mehr als 50 cm über dem Gelände, nirgends tiefer als 25 cm, höchstens 0,1 % der
+Messpunkte tiefer als 10 cm.
+
+**Noch offen:** S1 (Frage 2 unten – bisher unverändert nach der Empfehlung: Kolonne nur bei Marsch bzw. an der
+Engstelle), S2 und S3 nach dem Sichttest (`docs/SIGHT_TEST_2026-12.md` A3/A4), Bilder FK-1.
 
 ## 6. Fragen an den Benutzer
 

@@ -285,6 +285,24 @@ void AMilRoadActor::BuildRibbon()
 	}
 	TArray<MilSim::Roads::FBand> Bands;
 	MilSim::Roads::CrossSection(RoadClass, GetWidth(), Bands);
+	// N-4/S4: Im Relief folgt das Band dem Gelaende auch in der Breite - breite Streifen (Fahrbahn) in Teilstreifen
+	// von hoechstens MaxStripCm. Gemessen: Ein 3,3 m breiter Streifen spannte sich unter einem Grat von 50 cm durch.
+	if (const UMilWorldSubsystem* Relief = GetWorld() ? GetWorld()->GetSubsystem<UMilWorldSubsystem>() : nullptr; Relief && Relief->HasRelief())
+	{
+		TArray<MilSim::Roads::FBand> Strips;
+		for (const MilSim::Roads::FBand& Band : Bands)
+		{
+			const int32 Parts = FMath::Max(1, FMath::CeilToInt((Band.Y1 - Band.Y0) / MilSim::Roads::MaxStripCm));
+			for (int32 k = 0; k < Parts; ++k)
+			{
+				MilSim::Roads::FBand Strip = Band;
+				Strip.Y0 = FMath::Lerp(Band.Y0, Band.Y1, static_cast<float>(k) / Parts);
+				Strip.Y1 = FMath::Lerp(Band.Y0, Band.Y1, static_cast<float>(k + 1) / Parts);
+				Strips.Add(Strip);
+			}
+		}
+		Bands = MoveTemp(Strips);
+	}
 	JunctionDropped = 0;
 	JunctionRecolored = 0;
 	// ZG-M8: Andere Strassen in einer Zelle des Teilstueck-Rasters (nur waehrend ShapeJunctions)
@@ -372,15 +390,69 @@ void AMilRoadActor::BuildRibbon()
 	const bool bRelief = Heights && Heights->HasRelief();
 	const FTransform& ToWorld = GetActorTransform();
 	const float Lift = MilSim::Roads::LiftCm(RoadClass);
-	// Hoehe einer Ecke: Linienzug (traegt Bruecken), aber nie unter dem Gelaende (Querneigung)
+	// N-4/S4: Zwischen zwei Reihen ist das Band gerade. Wo sich das Gelaende dazwischen woelbt (Kuppe), steckte es im
+	// Hang (gemessen bis 51 cm). Dort eine Zwischenreihe, bis das Gelaende in der Mitte
+	// an keiner Streifenkante mehr als BulgeToleranceCm ueber der Geraden liegt oder die Reihen MinRowStepCm auseinander liegen.
+	if (bRelief)
+	{
+		const float Base = static_cast<float>(ToWorld.GetLocation().Z);
+		// an jeder Kante der (Teil-)Streifen pruefen
+		TArray<float, TInlineAllocator<32>> EdgeYs;
+		for (const MilSim::Roads::FBand& Band : Bands)
+		{
+			EdgeYs.AddUnique(Band.Y0);
+			EdgeYs.AddUnique(Band.Y1);
+		}
+		auto GroundAt = [&](const FVector& Local)
+		{
+			const FVector W = ToWorld.TransformPosition(Local);
+			return Heights->GetHeightAt(W, W.Z) - Base;
+		};
+		TArray<FRow> Refined;
+		Refined.Reserve(Rows.Num() * 2);
+		TFunction<void(const FRow&, const FRow&, int32)> Split = [&](const FRow& R0, const FRow& R1, int32 Depth)
+		{
+			if (Depth < 4 && R1.Along - R0.Along > 2.f * MilSim::Roads::MinRowStepCm)
+			{
+				const FRow Mid{ (R0.Center + R1.Center) * 0.5f, (R0.Side + R1.Side) * 0.5f, (R0.Along + R1.Along) * 0.5f };
+				bool bBulge = false;
+				for (const float Y : EdgeYs)
+				{
+					const float Straight = 0.5f * (GroundAt(R0.Center + R0.Side * Y) + GroundAt(R1.Center + R1.Side * Y));
+					bBulge |= GroundAt(Mid.Center + Mid.Side * Y) - Straight > MilSim::Roads::BulgeToleranceCm;
+				}
+				if (bBulge)
+				{
+					Split(R0, Mid, Depth + 1);
+					Refined.Add(Mid);
+					Split(Mid, R1, Depth + 1);
+				}
+			}
+		};
+		for (int32 r = 0; r + 1 < Rows.Num(); ++r)
+		{
+			Refined.Add(Rows[r]);
+			Split(Rows[r], Rows[r + 1], 0);
+		}
+		Refined.Add(Rows.Last());
+		Rows = MoveTemp(Refined);
+	}
+	// Hoehe einer Ecke: auf dem Gelaende an der Ecke selbst. Nur wo der Linienzug deutlich ueber dem Gelaende der
+	// Mitte liegt (Bruecke, DeckAboveGroundCm), traegt er das Band - dort nie unter dem Gelaende.
+	// N-4/S4 (2026-12-03): Vorher galt ueberall die Hoehe der Mittellinie, nur nach oben auf das Gelaende begrenzt.
+	// Gemessen auf der Talkarte: Am Querhang schwebte der talseitige Rand, in Mulden das gerade Stueck zwischen zwei
+	// Stuetzpunkten - 2816 Messpunkte mehr als 50 cm ueber dem Boden, schlimmster 2,55 m.
 	auto Corner = [&](const FRow& Row, float Y) -> FVector
 	{
 		FVector Local = Row.Center + Row.Side * Y;
 		if (bRelief)
 		{
+			const float Base = static_cast<float>(ToWorld.GetLocation().Z);
 			const FVector World = ToWorld.TransformPosition(Local);
-			const float Ground = Heights->GetHeightAt(World, World.Z) - static_cast<float>(ToWorld.GetLocation().Z);
-			Local.Z = FMath::Max(Local.Z, Ground);
+			const float Ground = Heights->GetHeightAt(World, World.Z) - Base;
+			const FVector Mid = ToWorld.TransformPosition(Row.Center);
+			const bool bDeck = Row.Center.Z > Heights->GetHeightAt(Mid, Mid.Z) - Base + MilSim::Roads::DeckAboveGroundCm;
+			Local.Z = bDeck ? FMath::Max(Local.Z, Ground) : Ground;
 		}
 		Local.Z += Lift;
 		return Local;
@@ -529,11 +601,11 @@ void AMilRoadActor::BuildFurniture()
 		}
 		const FVector W = ToWorld.TransformPosition(Local);
 		const float G = Heights->GetHeightAt(W, W.Z) - static_cast<float>(ToWorld.GetLocation().Z);
-		if (Local.Z > G + 150.f)
+		if (Local.Z > G + DeckAboveGroundCm)
 		{
 			return false;
 		}
-		OutZ = FMath::Max(static_cast<float>(Local.Z), G);
+		OutZ = G;	// wie das Band (S4): auf dem Gelaende
 		return true;
 	};
 	auto MakeSet = [&](const TCHAR* Name, const FLinearColor& Color) -> UInstancedStaticMeshComponent*

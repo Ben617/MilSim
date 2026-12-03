@@ -225,6 +225,21 @@ Strategy, Fortified, Conceal (im Mech-Budget). UnitTactics hat Spitzen im Stellu
 UT-M12); dafür gibt es kein eigenes Zahlenbudget, es bleibt so. Das Ziel von 60 Bildern/s ist von der Anpassung
 nicht berührt: Die Simulation läuft mit 20 Hz, ein Schritt von 8 ms im Mittel verteilt sich auf drei Bilder.
 
+## FK-6 / N-3: Messung nach Straßenband und zweiter Linie (2026-12-03)
+
+Nach K8-2 (zweite Linie in der Gefechtsgliederung), K8-3 (Bauplätze ohne Navmesh) und S4 (Straßenband auf dem
+Gelände). Ruhiger Rechner, keine andere Instanz.
+
+| Lastfall | gemessen Mittel / p99 | Budget |
+|---|---|---|
+| Fight | 7,22 / 11,88 · 7,05 / 11,01 · 7,19 / 11,70 | ≤ 7,5 / ≤ 12 |
+| Fight ohne zweite Linie (`MilSim.Formation.CombatSecondLine=0`) | 7,26 / 12,29 | – |
+| Mech | 9,41 / 14,67 | ≤ 10,5 / ≤ 16 |
+
+Im Budget. Fight liegt rund 0,5 ms über dem Lauf vom 2026-12-01 (6,55 / 11,12). Die Gegenprobe ohne zweite Linie ist
+gleich, die Spalte Kampf ist ebenso gestiegen (3,23 → 3,55–3,65 ms): Das ist der Rechner, keine der Änderungen.
+Das Straßenband betrifft nur den Aufbau der Welt, nicht den Simulationsschritt.
+
 ## N-6 Grundlast, Messung (2026-12-01)
 
 Die vier Lastfälle über dem Budget, mit Stichproben-Profiler (`-dpcvars=MilSim.Perf.Sample=1`, Berichte

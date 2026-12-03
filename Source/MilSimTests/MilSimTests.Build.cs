@@ -7,6 +7,6 @@ public class MilSimTests : ModuleRules
 	{
 		PCHUsage = PCHUsageMode.UseExplicitOrSharedPCHs;
 
-		PrivateDependencyModuleNames.AddRange(new string[] { "Core", "CoreUObject", "Engine", "GameplayTags", "NavigationSystem", "UnrealEd", "AssetRegistry", "MilSimCore", "MilSimGame", "MassEntity", "JsonUtilities", "MilSimWorldMap", "MilSimContract" });
+		PrivateDependencyModuleNames.AddRange(new string[] { "Core", "CoreUObject", "Engine", "GameplayTags", "NavigationSystem", "UnrealEd", "AssetRegistry", "MilSimCore", "MilSimGame", "MassEntity", "JsonUtilities", "MilSimWorldMap", "MilSimContract", "ProceduralMeshComponent" });
 	}
 }

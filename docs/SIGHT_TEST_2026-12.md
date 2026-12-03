@@ -30,7 +30,7 @@ Im Editor `L_World_Valley` öffnen und **Play**.
 |---|---|---|---|---|
 | A1 | Traglast (N-1) | Eine Panzerkompanie (Leopard) auswählen und über die Talbrücke (30 t) schicken | Kein Leopard fährt auf die Brücke. Entweder Umweg oder Halt etwa 15 m davor mit Meldung „Brücke trägt nur 30 t …“. Die Meldung ist anklickbar und springt zur Brücke | ☐ |
 | A2 | Queren in Reihe (FK-3/FK-4) | Einen Zug Infanterie und leichte Fahrzeuge über eine Brücke schicken | Die Folger reihen sich davor ein, queren nacheinander und entfalten sich dahinter. Im Panel steht in der Zeile Auftrag „quert Brücke“ | ☐ |
-| A3 | Straßenband (ZG-M7) | Über die Straßen fliegen, Kamera nah | Bankett, Randlinien, gestrichelte Leitlinie; Ortsstraße mit Bordstein; Feldweg mit Grasnarbe. Schneidet das Band in Hängen ein, oder schwebt es? | ☐ |
+| A3 | Straßenband (ZG-M7) | Über die Straßen fliegen, Kamera nah | Bankett, Randlinien, gestrichelte Leitlinie; Ortsstraße mit Bordstein; Feldweg mit Grasnarbe. Schneidet das Band in Hängen ein, oder schwebt es? **Seit 2026-12-03 liegt es auf dem Gelände (S4); besonders an Querhängen ansehen** | ☐ |
 | A4 | Kreuzungen (ZG-M8) | An Einmündungen und Kreuzungen | Die stärkere Straße liegt durch; im Mund der einmündenden befestigten Straße sind Linien und Bankett unterbrochen. Kein Flimmern | ☐ |
 | A5 | Leitpfosten, Schilder (ZG-M9) | Entlang von Land- und Fernstraßen | Pfosten alle 50 m beidseits, weiß mit schwarzem Kopf, nicht auf Brücken und nicht in Kreuzungen. „Vorfahrt gewähren“ (rotes Dreieck, Spitze unten) an Einmündungen, rechts in Fahrtrichtung | ☐ |
 | A6 | Wiese und Felder (ZG-M6) | Über offenes Land, nah und mittel | Gras und Feldfrüchte aus Blender: Dichte, Farbe, Übergang zum Wald | ☐ |

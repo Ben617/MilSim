@@ -256,6 +256,10 @@ bool UMilFormationSubsystem::GetVehicleFormationOrder(FMilOrgId Org, FMilVehicle
 	return true;
 }
 
+// K8-2: zweite Linie in der Gefechtsgliederung (Gegenprobe fuer Messungen: 0 = alle Unterverbaende in einer Linie)
+static TAutoConsoleVariable<int32> CVarFormationCombatSecondLine(TEXT("MilSim.Formation.CombatSecondLine"), 1,
+	TEXT("Gefechtsgliederung: nur Kampftruppen in der Linie, alle anderen dahinter (K8-2). 0 = eine Linie wie bisher."));
+
 FMilFormationParams UMilFormationSubsystem::GetParamsForOrg(FMilOrgId Org) const
 {
 	const UMilFormationDefinition* Definition = FindDefinition(GetEffectiveFormationTag(Org));
@@ -336,16 +340,19 @@ FMilFormationParams UMilFormationSubsystem::GetParamsForOrg(FMilOrgId Org) const
 			// K8-2 (Sichttest 2026-12-02): In der Gefechtsgliederung stehen nur die Kampftruppen in der Linie,
 			// alle anderen Unterverbaende (Unterstuetzung, Versorgung, Fuehrung) in einer zweiten Linie dahinter.
 			// Kampftruppen sind die Gattungen in CombatBranches; ohne eigene Gattung zaehlt die des Vorgesetzten.
-			const UMilSimSettings* Settings = GetDefault<UMilSimSettings>();
-			FMilSubunitLineRule CombatRule;
-			CombatRule.bRearNonCombat = true;
-			const FMilUnitStore& Store = UnitSubsystem->GetStore();
-			MilSim::Formation::ComputeRearSubunits(OrganizationSubsystem->GetModel(), Org, CombatRule, Settings->CombatBranches,
-				[&Store](FMilUnitId Unit) { return Store.CanAct(Unit); }, Params.RearSubunits, true);
-			if (!Params.RearSubunits.IsEmpty())
+			if (CVarFormationCombatSecondLine.GetValueOnGameThread() != 0)
 			{
-				Params.bOrderedSubunits = true;
-				Params.bLeaderSubunitRear = true;
+				const UMilSimSettings* Settings = GetDefault<UMilSimSettings>();
+				FMilSubunitLineRule CombatRule;
+				CombatRule.bRearNonCombat = true;
+				const FMilUnitStore& Store = UnitSubsystem->GetStore();
+				MilSim::Formation::ComputeRearSubunits(OrganizationSubsystem->GetModel(), Org, CombatRule, Settings->CombatBranches,
+					[&Store](FMilUnitId Unit) { return Store.CanAct(Unit); }, Params.RearSubunits, true);
+				if (!Params.RearSubunits.IsEmpty())
+				{
+					Params.bOrderedSubunits = true;
+					Params.bLeaderSubunitRear = true;
+				}
 			}
 		}
 	}
