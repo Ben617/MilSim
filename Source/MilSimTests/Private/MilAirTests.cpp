@@ -521,8 +521,8 @@ bool FMilCloseAirSupportTest::RunTest(const FString& Parameters)
 		// Vorrat: zwei Einsaetze, kurzer Anflug
 		FMilAirSupportStock Stock;
 		Stock.Faction = Blue;
-		Stock.Aircraft = CasDef;
-		Stock.Loadout = Loadout;
+		Stock.Aircraft = TSoftObjectPtr<UMilVehicleDefinition>(FSoftObjectPath(CasDef));
+		Stock.Loadout = TSoftObjectPtr<UMilAirLoadout>(FSoftObjectPath(Loadout));
 		Stock.Missions = 2;
 		Stock.ApproachSeconds = 5.f;
 		Stock.StationSeconds = 120.f;
@@ -1024,8 +1024,8 @@ bool FMilAirSupportAircraftTest::RunTest(const FString& Parameters)
 		// Aufklaerungsflugzeug anfordern: es kreist ueber dem Raum und meldet den Gegner
 		FMilAirSupportStock Stock;
 		Stock.Faction = Blue;
-		Stock.Aircraft = LoadVehicle(TEXT("DA_Vehicle_ReconPlane"));
-		Stock.Loadout = LoadLoadout(TEXT("DA_AirLoadout_GroundAttack")); // Beladung ohne Bedeutung fuer die Aufklaerung
+		Stock.Aircraft = TSoftObjectPtr<UMilVehicleDefinition>(FSoftObjectPath(LoadVehicle(TEXT("DA_Vehicle_ReconPlane"))));
+		Stock.Loadout = TSoftObjectPtr<UMilAirLoadout>(FSoftObjectPath(LoadLoadout(TEXT("DA_AirLoadout_GroundAttack")))); // Beladung ohne Bedeutung fuer die Aufklaerung
 		Stock.Missions = 2;
 		Stock.ApproachSeconds = 2.f;
 		Stock.StationSeconds = 60.f;
@@ -1053,8 +1053,8 @@ bool FMilAirSupportAircraftTest::RunTest(const FString& Parameters)
 		// Tankflugzeug: laengere Verweildauer der folgenden Einsaetze
 		FMilAirSupportStock TankerStock;
 		TankerStock.Faction = Red;
-		TankerStock.Aircraft = LoadVehicle(TEXT("DA_Vehicle_Tanker"));
-		TankerStock.Loadout = LoadLoadout(TEXT("DA_AirLoadout_GroundAttack"));
+		TankerStock.Aircraft = TSoftObjectPtr<UMilVehicleDefinition>(FSoftObjectPath(LoadVehicle(TEXT("DA_Vehicle_Tanker"))));
+		TankerStock.Loadout = TSoftObjectPtr<UMilAirLoadout>(FSoftObjectPath(LoadLoadout(TEXT("DA_AirLoadout_GroundAttack"))));
 		TankerStock.Missions = 1;
 		TankerStock.ApproachSeconds = 1.f;
 		TankerStock.StationSeconds = 300.f;
@@ -1069,8 +1069,8 @@ bool FMilAirSupportAircraftTest::RunTest(const FString& Parameters)
 		TestTrue(TEXT("Tankflugzeug ueber dem Gefechtsfeld"), AirSupport->HasTanker(Red));
 		FMilAirSupportStock RedStrike;
 		RedStrike.Faction = Red;
-		RedStrike.Aircraft = LoadVehicle(TEXT("DA_Vehicle_CAS"));
-		RedStrike.Loadout = LoadLoadout(TEXT("DA_AirLoadout_GroundAttack"));
+		RedStrike.Aircraft = TSoftObjectPtr<UMilVehicleDefinition>(FSoftObjectPath(LoadVehicle(TEXT("DA_Vehicle_CAS"))));
+		RedStrike.Loadout = TSoftObjectPtr<UMilAirLoadout>(FSoftObjectPath(LoadLoadout(TEXT("DA_AirLoadout_GroundAttack"))));
 		RedStrike.Missions = 1;
 		RedStrike.ApproachSeconds = 1.f;
 		RedStrike.StationSeconds = 100.f;
@@ -1131,8 +1131,8 @@ bool FMilAirSuperiorityTest::RunTest(const FString& Parameters)
 		// Blau stellt Jagdschutz
 		FMilAirSupportStock BluePatrol;
 		BluePatrol.Faction = Blue;
-		BluePatrol.Aircraft = LoadVehicle(TEXT("DA_Vehicle_Fighter"));
-		BluePatrol.Loadout = LoadLoadout(TEXT("DA_AirLoadout_AirPatrol"));
+		BluePatrol.Aircraft = TSoftObjectPtr<UMilVehicleDefinition>(FSoftObjectPath(LoadVehicle(TEXT("DA_Vehicle_Fighter"))));
+		BluePatrol.Loadout = TSoftObjectPtr<UMilAirLoadout>(FSoftObjectPath(LoadLoadout(TEXT("DA_AirLoadout_AirPatrol"))));
 		BluePatrol.Missions = 2;
 		BluePatrol.ApproachSeconds = 1.f;
 		BluePatrol.StationSeconds = 600.f;
@@ -1151,8 +1151,8 @@ bool FMilAirSuperiorityTest::RunTest(const FString& Parameters)
 		// Roter Angriffseinsatz wird abgefangen
 		FMilAirSupportStock RedStrike;
 		RedStrike.Faction = Red;
-		RedStrike.Aircraft = LoadVehicle(TEXT("DA_Vehicle_CAS"));
-		RedStrike.Loadout = LoadLoadout(TEXT("DA_AirLoadout_GroundAttack"));
+		RedStrike.Aircraft = TSoftObjectPtr<UMilVehicleDefinition>(FSoftObjectPath(LoadVehicle(TEXT("DA_Vehicle_CAS"))));
+		RedStrike.Loadout = TSoftObjectPtr<UMilAirLoadout>(FSoftObjectPath(LoadLoadout(TEXT("DA_AirLoadout_GroundAttack"))));
 		RedStrike.Missions = 1;
 		RedStrike.ApproachSeconds = 1.f;
 		RedStrike.StationSeconds = 300.f;

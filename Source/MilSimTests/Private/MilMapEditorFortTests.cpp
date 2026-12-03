@@ -107,7 +107,7 @@ bool FMilMapEditorFortBattleTest::RunTest(const FString& Parameters)
 		UMilWorldGenerator::GenerateWorld(Edited, MilSim::Scenario::MakeGenParams(Setup.World));
 		const FMilWorldZone* BlueZone = Edited->Zones.FindByPredicate([](const FMilWorldZone& Z) { return Z.Side == 0; });
 		const FMilWorldZone* RedZone = Edited->Zones.FindByPredicate([](const FMilWorldZone& Z) { return Z.Side == 1; });
-		FVector2D BlueAt, RedAt, MidAt;
+		FVector2D BlueAt = FVector2D::ZeroVector, RedAt = FVector2D::ZeroVector, MidAt = FVector2D::ZeroVector;
 		if (!TestTrue(TEXT("Land fuer die Befestigungen"), BlueZone && RedZone && FindLand(*Edited, BlueZone->Center, BlueAt)
 			&& FindLand(*Edited, RedZone->Center, RedAt) && FindLand(*Edited, (BlueZone->Center + RedZone->Center) * 0.5, MidAt)))
 		{

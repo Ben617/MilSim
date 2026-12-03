@@ -242,7 +242,7 @@ bool FMilWorldDepotBattleTest::RunTest(const FString& Parameters)
 		// Welt wie im Karteneditor: erzeugen, dann je Seite ein Depot setzen (Blau mit dem Standardbestand)
 		UMilWorldDescription* Edited = NewObject<UMilWorldDescription>(Instance);
 		UMilWorldGenerator::GenerateWorld(Edited, MilSim::Scenario::MakeGenParams(Setup.World));
-		FVector2D BlueAt, RedAt;
+		FVector2D BlueAt = FVector2D::ZeroVector, RedAt = FVector2D::ZeroVector;
 		// Beide Depots in den Aufstellungsraum ihrer Seite - dort setzt man sie auch im Spiel, und dort stehen
 		// die Kraefte, um die herum das Navmesh der erzeugten Welt entsteht.
 		const FMilWorldZone* BlueZone = Edited->Zones.FindByPredicate([](const FMilWorldZone& Z) { return Z.Side == 0; });

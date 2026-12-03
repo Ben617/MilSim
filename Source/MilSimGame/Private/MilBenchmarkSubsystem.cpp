@@ -1379,8 +1379,8 @@ void UMilBenchmarkSubsystem::SpawnAirWar(FMilBenchmarkResult& Result)
 		{
 			FMilAirSupportStock Stock;
 			Stock.Faction = SideFactions[0];
-			Stock.Aircraft = Cas;
-			Stock.Loadout = Loadout;
+			Stock.Aircraft = TSoftObjectPtr<UMilVehicleDefinition>(FSoftObjectPath(Cas));
+			Stock.Loadout = TSoftObjectPtr<UMilAirLoadout>(FSoftObjectPath(Loadout));
 			Stock.Missions = 2;
 			Stock.ApproachSeconds = 20.f;
 			Stock.StationSeconds = 120.f;

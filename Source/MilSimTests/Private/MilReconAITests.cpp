@@ -94,7 +94,7 @@ bool FMilReconAITest::RunTest(const FString& Parameters)
 				Orgs->GetModel().CollectUnitsRecursive(Org, Waiting);
 			}
 		}
-		FVector Before;
+		FVector Before = FVector::ZeroVector;
 		if (!TestTrue(TEXT("wartender Zug"), !Waiting.IsEmpty() && Units->GetStore().ComputeCentroid(Waiting, Before)))
 		{
 			return true;

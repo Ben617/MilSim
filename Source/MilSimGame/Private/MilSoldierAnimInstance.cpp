@@ -71,7 +71,7 @@ struct FMilSoldierAnimProxy : public FAnimInstanceProxy
 		const float Length = Sequence->GetPlayLength();
 		const float T = bLoop && Length > 0.f ? FMath::Fmod(FMath::Max(Time, 0.f), Length) : FMath::Clamp(Time, 0.f, Length);
 		FAnimationPoseData PoseData(Pose);
-		Sequence->GetAnimationPose(PoseData, FAnimExtractContext(T, false, {}, bLoop));
+		Sequence->GetAnimationPose(PoseData, FAnimExtractContext(static_cast<double>(T), false, {}, bLoop));
 	}
 
 	virtual bool Evaluate(FPoseContext& Output) override
