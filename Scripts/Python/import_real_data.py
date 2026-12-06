@@ -36,11 +36,11 @@ COLUMNS = {
     "nations": ["short_code", "color_primary", "color_secondary", "language", "camo_pattern", "camo_colors", "camo_scale_cm"],
     "ammo": ["caliber_mm", "projectile_g", "muzzle_velocity_mps", "damage", "penetration_mm_rha", "splash_radius_m"],
     "weapons": ["caliber_mm", "projectile_g", "muzzle_velocity_mps", "damage", "penetration_mm_rha", "rate_per_min",
-                "magazine", "reload_s", "effective_range_m", "max_range_m"],
+                "magazine", "reload_s", "effective_range_m", "max_range_m", "guided_speed_mps"],
     "vehicles": ["mass_t", "power_hp", "speed_road_kmh", "speed_terrain_kmh", "range_km", "fuel_l", "gradient_pct",
                  "armor_front_mm_rha", "armor_side_mm_rha", "armor_rear_mm_rha", "armor_top_mm_rha", "sight_range_m",
                  "length_m", "width_m", "height_m", "thermal", "main_weapon", "main_ammo", "sensor_height_m",
-                 "thermal_generation", "multispectral_camo"],
+                 "thermal_generation", "multispectral_camo", "radar_range_m"],
     "aircraft": ["mass_t", "speed_max_kmh", "range_km", "fuel_l", "sight_range_m", "length_m", "width_m", "height_m",
                  "thermal", "main_weapon", "main_ammo"],
     "ships": ["mass_t", "speed_kn", "range_km", "crew_complement", "sight_range_m", "length_m", "width_m", "height_m",
@@ -244,6 +244,10 @@ def apply_weapon(asset, row, info):
         if num(row, key) is not None:
             stats.set_editor_property(prop, lib.cm_from_meters(num(row, key)))
             info.put(label, lib.cm_from_meters(num(row, key)))
+    # NV-M1: Fluggeschwindigkeit gelenkter Flugkoerper (Flugabwehr)
+    if num(row, "guided_speed_mps") is not None:
+        stats.set_editor_property("guided_speed", lib.cm_from_meters(num(row, "guided_speed_mps")))
+        info.put("Fluggeschwindigkeit cm/s", lib.cm_from_meters(num(row, "guided_speed_mps")))
     asset.set_editor_property("stats", stats)
     info.values["Kampfwert Schuetze"] = round(lib.weapon_combat_value(asset), 2)
 
@@ -344,6 +348,11 @@ def apply_vehicle(asset, row, info, kind):
         multi = text(row, "multispectral_camo").strip().lower() in ("1", "ja", "yes", "true")
         asset.set_editor_property("multispectral_camo", multi)
         info.put("Mehrspektral-Netz", "ja" if multi else "nein")
+
+    # Kapitel NV: eigene Reichweite des Luftraumradars (Fruehwarn- und Feuerleitradar der Flugabwehr); leer = Projektwert
+    if num(row, "radar_range_m") is not None:
+        asset.set_editor_property("sensor_range_override", lib.cm_from_meters(num(row, "radar_range_m")))
+        info.put("Radarreichweite cm", lib.cm_from_meters(num(row, "radar_range_m")))
 
     dims = asset.get_editor_property("dimensions")
     dims_set = False

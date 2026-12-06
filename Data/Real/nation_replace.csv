@@ -104,7 +104,7 @@ MilSim.Nation.USA,DA_Vehicle_Recon,DA_Vehicle_USA_M1127,
 MilSim.Nation.Russia,DA_Vehicle_Recon,DA_Vehicle_RUS_BRDM2,
 # NU-M3: Heer USA - Flugabwehr, Moerser, Panzerabwehr, Versorgung, Sanitaet, Bergung
 MilSim.Nation.USA,DA_Vehicle_AAGun,DA_Vehicle_USA_MSHORAD,
-MilSim.Nation.USA,DA_Vehicle_SAMLauncher,DA_Vehicle_USA_M903,
+MilSim.Nation.USA,DA_Vehicle_SAMLauncher,DA_Vehicle_USA_NASAMS,umgestellt NV-M1
 MilSim.Nation.USA,DA_Vehicle_MortarCarrier,DA_Vehicle_USA_M1064,
 MilSim.Nation.USA,DA_Vehicle_ATGMCarrier,DA_Vehicle_USA_M1167,
 MilSim.Nation.USA,DA_Vehicle_SupplyTruck,DA_Vehicle_USA_M977,
@@ -198,7 +198,7 @@ MilSim.Nation.China,DA_Vehicle_AttackHeli,DA_Vehicle_CHN_Z10,
 MilSim.Nation.China,DA_Vehicle_TransportHeli,DA_Vehicle_CHN_Z20,
 MilSim.Nation.China,DA_Vehicle_MortarCarrier,DA_Vehicle_CHN_PLL05,
 MilSim.Nation.China,DA_Vehicle_Ambulance,DA_Vehicle_CHN_ZBL08Amb,
-MilSim.Nation.China,DA_Vehicle_SAMLauncher,DA_Vehicle_CHN_HQ9,
+MilSim.Nation.China,DA_Vehicle_SAMLauncher,DA_Vehicle_CHN_HQ16,umgestellt NV-M1
 MilSim.Nation.China,DA_Vehicle_ATGMCarrier,DA_Vehicle_CHN_AFT10,
 MilSim.Nation.China,DA_Vehicle_Recovery,DA_Vehicle_CHN_Type90ARV,
 MilSim.Nation.China,DA_Vehicle_SupplyTruck,DA_Vehicle_CHN_SX2306,
@@ -247,8 +247,16 @@ MilSim.Nation.France,DA_Vehicle_MortarCarrier,DA_Vehicle_FRA_MEPAC,
 MilSim.Nation.France,DA_Vehicle_Recovery,DA_Vehicle_FRA_DCL,
 MilSim.Nation.France,DA_Vehicle_SupplyTruck,DA_Vehicle_FRA_PPLOG,
 MilSim.Nation.France,DA_Vehicle_FuelTruck,DA_Vehicle_FRA_CCP10,
-MilSim.Nation.France,DA_Vehicle_SAMLauncher,DA_Vehicle_FRA_SAMPT,
+MilSim.Nation.France,DA_Vehicle_SAMLauncher,DA_Vehicle_FRA_VLMICA,umgestellt NV-M1
 MilSim.Nation.France,DA_Vehicle_Destroyer,DA_Vehicle_FRA_Horizon,
 MilSim.Nation.France,DA_Vehicle_Frigate,DA_Vehicle_FRA_FREMM,
 MilSim.Nation.France,DA_Vehicle_Fighter,DA_Vehicle_FRA_Rafale,
 MilSim.Nation.France,DA_Vehicle_ATGMCarrier,DA_Vehicle_FRA_Jaguar,
+# Kapitel NV (NV-M1): Feuerleitung/Radar und Startgeraet mittlerer Reichweite je Staat
+MilSim.Nation.Germany,DA_Vehicle_SAMCommand,DA_Vehicle_DEU_TRML4D,Kapitel NV
+MilSim.Nation.Germany,DA_Vehicle_SAMLauncher,DA_Vehicle_DEU_IRIST_SLM,Kapitel NV
+MilSim.Nation.USA,DA_Vehicle_SAMCommand,DA_Vehicle_USA_Sentinel,Kapitel NV
+MilSim.Nation.Russia,DA_Vehicle_SAMCommand,DA_Vehicle_RUS_Kupol,Kapitel NV
+MilSim.Nation.UnitedKingdom,DA_Vehicle_SAMCommand,DA_Vehicle_GBR_GiraffeAMB,Kapitel NV
+MilSim.Nation.China,DA_Vehicle_SAMCommand,DA_Vehicle_CHN_HQ16Radar,Kapitel NV
+MilSim.Nation.France,DA_Vehicle_SAMCommand,DA_Vehicle_FRA_GM200,Kapitel NV

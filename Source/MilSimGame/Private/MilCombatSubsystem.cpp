@@ -1234,7 +1234,9 @@ void UMilCombatSubsystem::UpdateStations(float StepSeconds, const FMilSpatialGri
 			}
 			continue;
 		}
-		const bool bRadarCovered = Systems && Systems->HasRadarCoverage(Identity.Faction, Transform.Location);
+		// NV-M2: Reichweite des zuweisenden Radars (0 = keine Zuweisung)
+		const float RadarCoverRange = Systems ? Systems->GetAirCoverageRange(Identity.Faction, Transform.Location) : 0.f;
+		const bool bRadarCovered = RadarCoverRange > 0.f;
 		for (int32 s = 0; s < Runtime.Stations.Num() && s < Definition->WeaponStations.Num(); ++s)
 		{
 			FMilWeaponStationState& Station = Runtime.Stations[s];
@@ -1329,8 +1331,10 @@ void UMilCombatSubsystem::UpdateStations(float StepSeconds, const FMilSpatialGri
 			// NA-M1: Waermebild der Station bzw. Geraet der Definition
 			float StationCondition[3];
 			PerceptionSubsystem->ComputeConditions(StationCondition);
-			const float SightRange = Definition->Perception.SightRange * StationCondition[FMath::Clamp(static_cast<int32>(
+			const float OwnSightRange = Definition->Perception.SightRange * StationCondition[FMath::Clamp(static_cast<int32>(
 				Definition->bThermalSight ? EMilNightDevice::Thermal : Definition->Perception.NightDevice), 0, 2)];
+			// NV-M2: Startgeraet mit Zuweisung sieht so weit wie das Radar
+			const float SightRange = StationDef.bNeedsRadar ? FMath::Max(OwnSightRange, RadarCoverRange) : OwnSightRange;
 
 			// Ziel pruefen bzw. suchen (2 Hz): Soldaten zuerst, dann Fahrzeuge (Durchschlag der besten Munition)
 			auto TargetPoint = [&](FVector& OutPoint) -> bool

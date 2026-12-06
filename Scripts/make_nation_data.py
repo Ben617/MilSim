@@ -614,6 +614,9 @@ def rewrite(name, keep, new_lines, marker):
 
 def ours(line):
     tags = [n["tag"] for n in NATIONS.values()]
+    # Zeilen aus Kapitel NV (Scripts/make_nv_data.py) gehoeren nicht diesem Generator
+    if "Kapitel NV" in line:
+        return False
     return any(t in line for t in tags) or "Kapitel NE" in line and line.startswith("#")
 
 
@@ -744,7 +747,8 @@ def organizations():
     header = rows[0]
     col = {h: i for i, h in enumerate(header)}
     names = designations()
-    usa = [r for r in rows[1:] if len(r) > col["nation"] and r[col["nation"]] == "MilSim.Nation.USA"]
+    usa = [r for r in rows[1:] if len(r) > col["nation"] and r[col["nation"]] == "MilSim.Nation.USA"
+           and "Kapitel NV" not in ",".join(r)]  # Kapitel NV hat eigene Gliederungen je Staat
     us_org_ids = {r[0] for r in usa}
     lines = []
     for code in NATIONS:

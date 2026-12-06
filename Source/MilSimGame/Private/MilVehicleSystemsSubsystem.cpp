@@ -533,6 +533,21 @@ bool UMilVehicleSystemsSubsystem::HasRadarCoverage(const FGameplayTag& Faction, 
 	return Radars.ContainsByPredicate([&](const FRadar& R) { return R.bAir && R.Faction == Faction && FVector::DistSquared2D(R.Location, Location) <= FMath::Square(Range); });
 }
 
+float UMilVehicleSystemsSubsystem::GetAirCoverageRange(const FGameplayTag& Faction, const FVector& Location) const
+{
+	const float Range = GetDefault<UMilSimSettings>()->FireControlRange;
+	const float DefaultRange = GetDefault<UMilSimSettings>()->AirRadarRange;
+	float Best = 0.f;
+	for (const FRadar& R : Radars)
+	{
+		if (R.bAir && R.Faction == Faction && FVector::DistSquared2D(R.Location, Location) <= FMath::Square(Range))
+		{
+			Best = FMath::Max(Best, R.Range > 0.f ? R.Range : DefaultRange);
+		}
+	}
+	return Best;
+}
+
 void UMilVehicleSystemsSubsystem::UpdateSensors()
 {
 	static const FGameplayTag AirRadar = FGameplayTag::RequestGameplayTag(TEXT("MilSim.VehicleCapability.Sensor.Radar"), false);

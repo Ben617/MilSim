@@ -1,0 +1,587 @@
+"""Kapitel NV (NV-M1 taktische, NV-M2 strategische Luftverteidigung, 2026-12-06): Daten aller sechs Staaten.
+
+Schreibt nach Data/Real (Zeilen mit "Kapitel NV" werden jedes Mal ersetzt):
+- weapons.csv: nationale Flugabwehr-Flugkoerper (Typ DA_Weapon_Manpads bzw. DA_Weapon_SAM), Spalte guided_speed_mps
+- vehicles.csv: neue Flugabwehrfahrzeuge, Startgeraete und Radare (Spalte radar_range_m), dazu Data/Art/Vehicles/models.csv
+- nation_replace.csv: allgemeine Feuerleitung/Startgeraet je Staat
+- organizations.csv: nationale Gliederungen Trupp bis Bataillon/Regiment (Ketten ueber die Spalte replace)
+Ausserdem PATCH: Zellen vorhandener Zeilen (Hauptwaffe der vorhandenen Startgeraete, Waffe der Flugabwehrschuetzen,
+Feuerleitung der vorhandenen Staffeln). Gepatchte Gliederungszeilen wandern ans Dateiende, hinter die NV-Zeilen, damit
+ihre Bezuege beim Einlesen schon bestehen.
+
+Reihenfolge: make_nation_data.py (falls benutzt) -> make_nv_data.py -> add_nv_orgs.py (einmal) -> import_real_data.py.
+Modelle: Scripts/Blender/build_vehicles11.py.
+
+Werte: Websuche vom 2026-12-06 (Quelle im Feld source); was nicht belegt ist, steht als "Gedaechtnis" bzw.
+"Schaetzung" in der Notiz. Fluggeschwindigkeiten und Fahrzeugmassen sind ueberwiegend Schaetzungen.
+"""
+
+import csv
+import io
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import make_nation_data as nd  # noqa: E402
+
+ROOT = Path(__file__).resolve().parents[1]
+DATA = ROOT / "Data" / "Real"
+MARK = "Kapitel NV"
+A = " (Abruf 2026-12-06)"
+WEB = "Websuche: armyrecognition.com; en.wikipedia.org; army-technology.com" + A
+
+TAG = {"DEU": "MilSim.Nation.Germany", "USA": "MilSim.Nation.USA", "RUS": "MilSim.Nation.Russia",
+       "GBR": "MilSim.Nation.UnitedKingdom", "CHN": "MilSim.Nation.China", "FRA": "MilSim.Nation.France"}
+
+# ------------------------------------------------------------------ Waffen
+# (id, Staat, Typ, Bezeichnung, Quelle, Notiz, Einsatzschussweite m, Hoechstschussweite m, Fluggeschwindigkeit m/s oder None)
+M, S = "DA_Weapon_Manpads", "DA_Weapon_SAM"
+WEAPONS = [
+    ("DA_Weapon_DEU_Stinger", "DEU", M, "Fliegerfaust 2 Stinger (FIM-92)", "en.wikipedia.org (FIM-92 Stinger)" + A,
+     "Reichweite 4,8 km belegt; Geschwindigkeit Gedaechtnis", 4000, 4800, 700),
+    ("DA_Weapon_USA_Stinger", "USA", M, "FIM-92 Stinger", "en.wikipedia.org (FIM-92 Stinger)" + A,
+     "Reichweite 4,8 km belegt; Geschwindigkeit Gedaechtnis", 4000, 4800, 700),
+    ("DA_Weapon_RUS_Verba", "RUS", M, "9K333 Verba", "armyrecognition.com (Verba)" + A,
+     "Reichweite 5-6 km belegt; Geschwindigkeit Gedaechtnis", 5000, 6000, 600),
+    ("DA_Weapon_GBR_Starstreak", "GBR", M, "Starstreak HVM", "army-technology.com (Starstreak)" + A,
+     "Reichweite 7 km belegt; Pfeilgeschosse vereinfacht als ein Flugkoerper; Geschwindigkeit Gedaechtnis (Mach 3+)", 6000, 7000, 1000),
+    ("DA_Weapon_CHN_QW2", "CHN", M, "QW-2", "Gedaechtnis",
+     "Reichweite NICHT bestaetigt (Schaetzung); Geschwindigkeit Gedaechtnis", 5000, 6000, 600),
+    ("DA_Weapon_FRA_Mistral3", "FRA", M, "Mistral 3", "mbda-systems.com (Mistral); armyrecognition.com" + A,
+     "Reichweite 8 km belegt; Geschwindigkeit Gedaechtnis (Mach 2,7)", 6000, 8000, 800),
+    # Kurze Reichweite (SHORAD)
+    ("DA_Weapon_RUS_9M333", "RUS", S, "9M333 (Strela-10M3)", WEB, "Reichweite rund 5 km (Gedaechtnis)", 4500, 5000, 520),
+    ("DA_Weapon_RUS_9M338", "RUS", S, "9M338 (Tor-M2)", "armyrecognition.com (Tor-M2)" + A, "Reichweite 16 km belegt; Geschwindigkeit Gedaechtnis", 15000, 16000, 1000),
+    ("DA_Weapon_RUS_57E6", "RUS", S, "57E6 (Pantsir-S1)", "armyrecognition.com (Pantsir-S1)" + A,
+     "Reichweite 20 km belegt; Kanonen 2A38M nicht nachgebildet; Geschwindigkeit Gedaechtnis", 18000, 20000, 1300),
+    ("DA_Weapon_CHN_HQ17", "CHN", S, "HQ-17", WEB, "Reichweite 15-20 km belegt; Geschwindigkeit Gedaechtnis", 15000, 15000, 900),
+    ("DA_Weapon_FRA_MICA", "FRA", S, "VL MICA", "mbda-systems.com (VL MICA); armyrecognition.com" + A,
+     "Reichweite 20 km belegt; Geschwindigkeit Gedaechtnis", 18000, 20000, 1000),
+    ("DA_Weapon_GBR_CAMM", "GBR", S, "CAMM (Sky Sabre)", "army-technology.com (Sky Sabre); gov.uk" + A,
+     "Reichweite 25-28 km belegt; Geschwindigkeit Gedaechtnis", 25000, 25000, 1000),
+    ("DA_Weapon_USA_AMRAAM", "USA", S, "AIM-120 AMRAAM (NASAMS)", "kongsberg.com (NASAMS)" + A,
+     "Reichweite 25-30 km belegt (bodengestartet); Geschwindigkeit Gedaechtnis", 25000, 30000, 1200),
+    # Mittlere Reichweite (MRAD)
+    ("DA_Weapon_DEU_IRISTSL", "DEU", S, "IRIS-T SL", "diehl-defence.com (IRIS-T SLM); armyrecognition.com" + A,
+     "Reichweite 40 km belegt; Geschwindigkeit Gedaechtnis", 35000, 40000, 1000),
+    ("DA_Weapon_RUS_9M317M", "RUS", S, "9M317M (Buk-M3)", "armyrecognition.com (Buk-M3)" + A,
+     "Reichweite 2,5-70 km belegt; Geschwindigkeit Gedaechtnis", 60000, 70000, 1500),
+    ("DA_Weapon_CHN_HQ16", "CHN", S, "HQ-16", WEB, "Reichweite 40 km belegt; Geschwindigkeit Gedaechtnis", 40000, 40000, 1200),
+    # Grosse Reichweite (LRAD, NV-M2)
+    ("DA_Weapon_DEU_PAC2", "DEU", S, "Patriot PAC-2 GEM-T", "en.wikipedia.org (MIM-104 Patriot)" + A,
+     "Reichweite 96-160 km belegt; Geschwindigkeit Gedaechtnis; ohne PAC-3 (keine ballistischen Ziele)", 100000, 160000, 1700),
+    ("DA_Weapon_USA_PAC2", "USA", S, "Patriot PAC-2 GEM-T", "en.wikipedia.org (MIM-104 Patriot)" + A,
+     "Reichweite 96-160 km belegt; Geschwindigkeit Gedaechtnis; ohne PAC-3 (keine ballistischen Ziele)", 100000, 160000, 1700),
+    ("DA_Weapon_RUS_48N6E3", "RUS", S, "48N6E3 (S-400)", "en.wikipedia.org (S-400); csis.org (Missile Threat)" + A,
+     "Reichweite 250 km belegt; 40N6 nicht abgebildet; Geschwindigkeit Gedaechtnis", 200000, 250000, 2000),
+    ("DA_Weapon_CHN_HQ9B", "CHN", S, "HQ-9B", "csis.org (Missile Threat, HQ-9)" + A,
+     "Reichweite 250 km belegt; Geschwindigkeit Gedaechtnis", 200000, 250000, 1400),
+    ("DA_Weapon_FRA_Aster30", "FRA", S, "Aster 30 B1NT (SAMP/T NG)", "mbda-systems.com (SAMP/T NG)" + A,
+     "Reichweite 150 km belegt; Geschwindigkeit Gedaechtnis", 120000, 150000, 1400),
+]
+
+# ------------------------------------------------------------------ Fahrzeuge
+V, mdl, arm = nd.veh, nd.mdl, nd.armor
+AAG, SAML, SAMC = "DA_Vehicle_AAGun", "DA_Vehicle_SAMLauncher", "DA_Vehicle_SAMCommand"
+EST = "Masse/Fahrwerte ueberwiegend Gedaechtnis bzw. Schaetzung"
+VEHICLES = {
+    "DEU": [
+        V("DA_Vehicle_DEU_Ozelot", AAG, "Ozelot (Wiesel 2 LeFlaSys)", "vehicles",
+          dict(mass_t=4.1, power_hp=110, speed_road_kmh=70, range_km=550, gradient_pct=60, **arm(10, 8, 6, 5), thermal=1,
+               main_weapon="DA_Weapon_DEU_Stinger", radar_range_m=10000),
+          mdl("tracked", 4.80, 1.90, 2.20, 0, 4, 0.0, 0, "station"), ("bv4", "DA_Vehicle_DEU_Wiesel1TOW", {}),
+          "Waffentraeger mit 4 Stinger; Zielzuweisung real ueber Wiesel 2 BUER - hier eigenes kleines Radar (Vorlage); Abmessungen Gedaechtnis",
+          src="armyrecognition.com (Ozelot)" + A),
+        V("DA_Vehicle_DEU_TRML4D", SAMC, "Radar TRML-4D (Feuerleitung IRIS-T SLM)", "vehicles",
+          dict(mass_t=20, power_hp=440, speed_road_kmh=90, range_km=800, gradient_pct=60, **arm(0, 0, 0, 0), radar_range_m=250000),
+          mdl("wheeled", 9.00, 2.55, 3.80, 3, 0, 0.0, 0, "none"), ("bg2", "DA_Vehicle_SAMCommand", {}),
+          "Reichweite 250 km (instrumentiert) belegt; Fahrzeug " + EST, src="hensoldt.net (TRML-4D)" + A),
+        V("DA_Vehicle_DEU_PatriotRS", SAMC, "Radar Patriot (AN/MPQ-65) mit Feuerleitstand", "vehicles",
+          dict(mass_t=30, power_hp=500, speed_road_kmh=85, range_km=500, gradient_pct=60, **arm(0, 0, 0, 0), radar_range_m=150000),
+          mdl("wheeled", 10.00, 2.55, 3.60, 3, 0, 0.0, 0, "none"), ("bg2", "DA_Vehicle_SAMCommand", {}),
+          "Radarreichweite 100-170 km belegt; Feuerleitstand im selben Fahrzeug zusammengefasst; Fahrzeug " + EST,
+          src="en.wikipedia.org (AN/MPQ-53/65)" + A),
+    ],
+    "USA": [
+        V("DA_Vehicle_USA_Avenger", AAG, "AN/TWQ-1 Avenger", "vehicles",
+          dict(mass_t=3.9, power_hp=190, speed_road_kmh=105, range_km=440, gradient_pct=60, **arm(0, 0, 0, 0), thermal=1,
+               main_weapon="DA_Weapon_USA_Stinger", radar_range_m=10000),
+          mdl("wheeled", 4.95, 2.20, 2.15, 2, 0, 0.0, 0, "station"), ("bv3", "DA_Vehicle_USA_M1151", {}),
+          "8 Stinger auf HMMWV belegt; Zielzuweisung real ueber Sentinel - hier eigenes kleines Radar (Vorlage); Leistung/Reichweite Gedaechtnis",
+          src="armyrecognition.com (Avenger)" + A),
+        V("DA_Vehicle_USA_NASAMS", SAML, "NASAMS Startgeraet (FMTV)", "vehicles",
+          dict(mass_t=15, power_hp=330, speed_road_kmh=95, range_km=650, gradient_pct=60, **arm(0, 0, 0, 0),
+               main_weapon="DA_Weapon_USA_AMRAAM"),
+          mdl("wheeled", 7.50, 2.50, 3.20, 2, 0, 0.0, 0, "station"), ("bv6", "DA_Vehicle_USA_M903", {}),
+          "6 AMRAAM je Startgeraet belegt; Fahrzeug " + EST, src="kongsberg.com (NASAMS)" + A),
+        V("DA_Vehicle_USA_Sentinel", SAMC, "AN/MPQ-64 Sentinel mit Feuerleitung", "vehicles",
+          dict(mass_t=8, power_hp=190, speed_road_kmh=100, range_km=440, gradient_pct=60, **arm(0, 0, 0, 0), radar_range_m=75000),
+          mdl("wheeled", 6.60, 2.30, 3.00, 2, 0, 0.0, 0, "none"), ("bg2", "DA_Vehicle_SAMCommand", {}),
+          "Radar real als Anhaenger am HMMWV, hier ein Fahrzeug; Reichweite 75 km Gedaechtnis"),
+        V("DA_Vehicle_USA_MPQ65", SAMC, "AN/MPQ-65 Radar mit ECS (Patriot)", "vehicles",
+          dict(mass_t=30, power_hp=500, speed_road_kmh=85, range_km=500, gradient_pct=60, **arm(0, 0, 0, 0), radar_range_m=150000),
+          mdl("wheeled", 10.00, 2.55, 3.60, 3, 0, 0.0, 0, "none"), ("bg2", "DA_Vehicle_SAMCommand", {}),
+          "Radarreichweite 100-170 km belegt; Feuerleitstand (ECS) zusammengefasst; Fahrzeug " + EST,
+          src="en.wikipedia.org (AN/MPQ-53/65)" + A),
+    ],
+    "RUS": [
+        V("DA_Vehicle_RUS_Strela10M3", AAG, "9K35M3 Strela-10M3", "vehicles",
+          dict(mass_t=12.3, power_hp=240, speed_road_kmh=61, range_km=500, gradient_pct=60, **arm(10, 7, 7, 5), thermal=1,
+               main_weapon="DA_Weapon_RUS_9M333", radar_range_m=8000),
+          mdl("tracked", 6.60, 2.85, 2.40, 0, 6, 1.50, 30, "station"), ("bv5", "DA_Vehicle_RUS_BRM3K", {}),
+          "MT-LB-Fahrgestell, 12,3 t belegt; Entfernungsmesser als kleines Radar (Vorlage); Leistung/Geschwindigkeit Gedaechtnis",
+          src="armyrecognition.com (Strela-10M3)" + A),
+        V("DA_Vehicle_RUS_PantsirS1", AAG, "Pantsir-S1 (KamAZ-6560)", "vehicles",
+          dict(mass_t=30, power_hp=400, speed_road_kmh=90, range_km=500, gradient_pct=60, **arm(5, 5, 5, 0), thermal=1,
+               main_weapon="DA_Weapon_RUS_57E6", radar_range_m=36000),
+          mdl("wheeled", 11.00, 2.55, 3.60, 4, 0, 0.0, 0, "station"), ("bv7", "DA_Vehicle_RUS_TorM2K", {}),
+          "KamAZ-6560 400 PS belegt; Masse und Radarreichweite (36 km) Gedaechtnis; Kanonen nicht nachgebildet",
+          src="armyrecognition.com (Pantsir-S1)" + A),
+        V("DA_Vehicle_RUS_BukM3", AAG, "Buk-M3 Selbstfahrlafette 9A317M (TELAR)", "vehicles",
+          dict(mass_t=35, power_hp=710, speed_road_kmh=65, range_km=500, gradient_pct=60, **arm(15, 10, 10, 6), thermal=1,
+               main_weapon="DA_Weapon_RUS_9M317M", radar_range_m=70000),
+          mdl("tracked", 9.30, 3.25, 4.00, 0, 6, 1.50, 30, "station"), ("bv3", "DA_Vehicle_RUS_2S6M1", {}),
+          "Startfahrzeug mit eigenem Feuerleitradar; Masse/Leistung/Radarreichweite Gedaechtnis",
+          src="armyrecognition.com (Buk-M3)" + A),
+        V("DA_Vehicle_RUS_Kupol", SAMC, "Suchradar 9S18M1 Kupol mit Gefechtsstand", "vehicles",
+          dict(mass_t=35, power_hp=710, speed_road_kmh=65, range_km=500, gradient_pct=60, **arm(10, 8, 8, 5), radar_range_m=160000),
+          mdl("wheeled", 9.60, 3.00, 3.80, 4, 0, 0.0, 0, "none"), ("bg2", "DA_Vehicle_SAMCommand", {}),
+          "Gefechtsstand 9S510 zusammengefasst; Modell auf Radfahrgestell (real Kette GM-567); Werte Gedaechtnis"),
+        V("DA_Vehicle_RUS_S400TEL", SAML, "S-400 Startgeraet 5P85SM2-01", "vehicles",
+          dict(mass_t=43, power_hp=470, speed_road_kmh=60, range_km=500, gradient_pct=60, **arm(0, 0, 0, 0),
+               main_weapon="DA_Weapon_RUS_48N6E3"),
+          mdl("wheeled", 13.00, 3.10, 4.00, 3, 0, 0.0, 0, "station"), ("bg2", "DA_Vehicle_DEU_Patriot", {}),
+          "4 Behaelter auf Sattelzug belegt; fuer das Startgeraet selbst keine Daten gefunden - Masse/Fahrwerte Schaetzung",
+          src="en.wikipedia.org (S-400)" + A),
+        V("DA_Vehicle_RUS_92N6E", SAMC, "Feuerleitradar 92N6E mit Gefechtsstand (S-400)", "vehicles",
+          dict(mass_t=30, power_hp=470, speed_road_kmh=60, range_km=500, gradient_pct=60, **arm(0, 0, 0, 0), radar_range_m=250000),
+          mdl("wheeled", 12.00, 3.10, 4.00, 4, 0, 0.0, 0, "none"), ("bg2", "DA_Vehicle_SAMCommand", {}),
+          "Reichweite 250-340 km belegt (hier 250 km); Gefechtsstand 55K6E zusammengefasst; Fahrzeug Schaetzung",
+          src="en.wikipedia.org (S-400); csis.org" + A),
+        V("DA_Vehicle_RUS_96L6E", SAMC, "Zielsuchradar 96L6E (S-400)", "vehicles",
+          dict(mass_t=30, power_hp=470, speed_road_kmh=60, range_km=500, gradient_pct=60, **arm(0, 0, 0, 0), radar_range_m=300000),
+          mdl("wheeled", 12.00, 3.10, 4.00, 4, 0, 0.0, 0, "none"), ("bg2", "DA_Vehicle_SAMCommand", {}),
+          "Reichweite 300 km belegt; Fahrzeug Schaetzung", src="en.wikipedia.org (96L6)" + A),
+    ],
+    "GBR": [
+        V("DA_Vehicle_GBR_GiraffeAMB", SAMC, "Giraffe AMB mit Feuerleitung (Sky Sabre)", "vehicles",
+          dict(mass_t=18, power_hp=330, speed_road_kmh=89, range_km=700, gradient_pct=60, **arm(0, 0, 0, 0), radar_range_m=120000),
+          mdl("wheeled", 8.50, 2.50, 3.60, 3, 0, 0.0, 0, "none"), ("bg2", "DA_Vehicle_SAMCommand", {}),
+          "Reichweite 120 km belegt; Fahrzeug (MAN SV) Schaetzung", src="army-technology.com (Sky Sabre); saab.com" + A),
+    ],
+    "CHN": [
+        V("DA_Vehicle_CHN_HQ17", AAG, "HQ-17", "vehicles",
+          dict(mass_t=32, power_hp=780, speed_road_kmh=65, range_km=500, gradient_pct=60, **arm(15, 10, 10, 6), thermal=1,
+               main_weapon="DA_Weapon_CHN_HQ17", radar_range_m=25000),
+          mdl("tracked", 7.50, 3.30, 4.20, 0, 6, 1.50, 30, "station"), ("bv3", "DA_Vehicle_RUS_2S6M1", {}),
+          "32 t und 8 Flugkoerper belegt (Kettenausfuehrung; HQ-17A auf Rad nicht abgebildet); Leistung/Radar Gedaechtnis",
+          src=WEB),
+        V("DA_Vehicle_CHN_HQ16", SAML, "HQ-16 Startgeraet (TA5350)", "vehicles",
+          dict(mass_t=30, power_hp=430, speed_road_kmh=70, range_km=600, gradient_pct=60, **arm(0, 0, 0, 0),
+               main_weapon="DA_Weapon_CHN_HQ16"),
+          mdl("wheeled", 10.00, 2.90, 3.60, 3, 0, 0.0, 0, "station"), ("bv6", "DA_Vehicle_USA_M903", {}),
+          "TA5350 6x6 belegt; Masse/Leistung Schaetzung", src=WEB),
+        V("DA_Vehicle_CHN_HQ16Radar", SAMC, "Feuerleitradar HQ-16 mit Gefechtsstand", "vehicles",
+          dict(mass_t=25, power_hp=430, speed_road_kmh=70, range_km=600, gradient_pct=60, **arm(0, 0, 0, 0), radar_range_m=85000),
+          mdl("wheeled", 10.00, 2.90, 3.80, 3, 0, 0.0, 0, "none"), ("bg2", "DA_Vehicle_SAMCommand", {}),
+          "Werte Gedaechtnis"),
+        V("DA_Vehicle_CHN_HT233", SAMC, "Feuerleitradar HT-233 (HQ-9B)", "vehicles",
+          dict(mass_t=30, power_hp=517, speed_road_kmh=65, range_km=650, gradient_pct=60, **arm(0, 0, 0, 0), radar_range_m=120000),
+          mdl("wheeled", 11.00, 3.00, 4.00, 4, 0, 0.0, 0, "none"), ("bg2", "DA_Vehicle_SAMCommand", {}),
+          "Erfassung 120 km belegt; Fahrzeug Schaetzung", src="csis.org (Missile Threat, HQ-9)" + A),
+    ],
+    "FRA": [
+        V("DA_Vehicle_FRA_VLMICA", SAML, "VL MICA Startgeraet", "vehicles",
+          dict(mass_t=18, power_hp=380, speed_road_kmh=90, range_km=700, gradient_pct=60, **arm(0, 0, 0, 0),
+               main_weapon="DA_Weapon_FRA_MICA"),
+          mdl("wheeled", 8.00, 2.50, 3.30, 2, 0, 0.0, 0, "station"), ("bv6", "DA_Vehicle_USA_M903", {}),
+          "4 Flugkoerper je Startgeraet belegt; Fahrzeug Schaetzung", src="mbda-systems.com (VL MICA)" + A),
+        V("DA_Vehicle_FRA_GM200", SAMC, "Radar Ground Master 200 mit Feuerleitung (VL MICA)", "vehicles",
+          dict(mass_t=16, power_hp=380, speed_road_kmh=90, range_km=700, gradient_pct=60, **arm(0, 0, 0, 0), radar_range_m=250000),
+          mdl("wheeled", 8.00, 2.50, 3.60, 2, 0, 0.0, 0, "none"), ("bg2", "DA_Vehicle_SAMCommand", {}),
+          "Reichweite 250 km (instrumentiert) Gedaechtnis; Fahrzeug Schaetzung"),
+        V("DA_Vehicle_FRA_GF300", SAMC, "Radar Ground Fire 300 mit Feuerleitung (SAMP/T NG)", "vehicles",
+          dict(mass_t=28, power_hp=440, speed_road_kmh=85, range_km=600, gradient_pct=60, **arm(0, 0, 0, 0), radar_range_m=300000),
+          mdl("wheeled", 10.00, 3.00, 4.00, 3, 0, 0.0, 0, "none"), ("bg2", "DA_Vehicle_SAMCommand", {}),
+          "Reichweite (bis 400 km genannt) Gedaechtnis, hier 300 km; Fahrzeug Schaetzung"),
+    ],
+}
+
+# ------------------------------------------------------------------ Ersetzung allgemein -> national (alle Ebenen)
+REPLACE = [
+    ("DEU", "DA_Vehicle_SAMCommand", "DA_Vehicle_DEU_TRML4D"),
+    ("DEU", "DA_Vehicle_SAMLauncher", "DA_Vehicle_DEU_IRIST_SLM"),
+    ("USA", "DA_Vehicle_SAMCommand", "DA_Vehicle_USA_Sentinel"),
+    ("RUS", "DA_Vehicle_SAMCommand", "DA_Vehicle_RUS_Kupol"),
+    ("GBR", "DA_Vehicle_SAMCommand", "DA_Vehicle_GBR_GiraffeAMB"),
+    ("CHN", "DA_Vehicle_SAMCommand", "DA_Vehicle_CHN_HQ16Radar"),
+    ("FRA", "DA_Vehicle_SAMCommand", "DA_Vehicle_FRA_GM200"),
+]
+# Vorhandene Staatsersatz-Zeilen umstellen: allgemeines Startgeraet = System mittlerer Reichweite (das strategische
+# System steht ausdruecklich in seinen Gliederungen) - (Staat, allgemein) -> national
+REPLACE_PATCH = {
+    ("USA", "DA_Vehicle_SAMLauncher"): "DA_Vehicle_USA_NASAMS",
+    ("CHN", "DA_Vehicle_SAMLauncher"): "DA_Vehicle_CHN_HQ16",
+    ("FRA", "DA_Vehicle_SAMLauncher"): "DA_Vehicle_FRA_VLMICA",
+}
+
+# ------------------------------------------------------------------ Zellen vorhandener Zeilen
+NOTE_ADD = "Waffe national (NV-M1)"
+PATCH = {
+    "vehicles.csv": {
+        "DA_Vehicle_DEU_Patriot": dict(main_weapon="DA_Weapon_DEU_PAC2"),
+        "DA_Vehicle_DEU_IRIST_SLM": dict(main_weapon="DA_Weapon_DEU_IRISTSL"),
+        "DA_Vehicle_USA_M903": dict(main_weapon="DA_Weapon_USA_PAC2"),
+        "DA_Vehicle_RUS_TorM2K": dict(main_weapon="DA_Weapon_RUS_9M338"),
+        "DA_Vehicle_GBR_SkySabre": dict(main_weapon="DA_Weapon_GBR_CAMM"),
+        "DA_Vehicle_GBR_StormerHVM": dict(main_weapon="DA_Weapon_GBR_Starstreak"),
+        "DA_Vehicle_CHN_HQ9": dict(main_weapon="DA_Weapon_CHN_HQ9B"),
+        "DA_Vehicle_FRA_SAMPT": dict(main_weapon="DA_Weapon_FRA_Aster30"),
+        "DA_Vehicle_FRA_SDSA": dict(main_weapon="DA_Weapon_FRA_Mistral3"),
+    },
+    "soldiers.csv": {
+        "DA_Unit_DEU_Flugabwehrschuetze": dict(primary_weapon="DA_Weapon_DEU_Stinger"),
+        "DA_Unit_USA_AirDefense": dict(primary_weapon="DA_Weapon_USA_Stinger"),
+        "DA_Unit_RUS_Zenitchik": dict(primary_weapon="DA_Weapon_RUS_Verba"),
+        "DA_Unit_GBR_AirDefence": dict(primary_weapon="DA_Weapon_GBR_Starstreak"),
+        "DA_Unit_CHN_AirDefense": dict(primary_weapon="DA_Weapon_CHN_QW2"),
+        "DA_Unit_FRA_TireurMistral": dict(primary_weapon="DA_Weapon_FRA_Mistral3"),
+    },
+}
+# Gliederungen: zusaetzliche Ersetzungen (werden an replace angehaengt; die Zeile wandert ans Dateiende)
+ORG_PATCH = {
+    "DA_Org_DEU_PatriotStff": "DA_Org_LwSAMCommandCrew=DA_Org_DEU_PatriotFeLt",
+    "DA_Org_DEU_IRISTFeEh": "DA_Org_LwSAMCommandCrew=DA_Org_DEU_IRISTFeLt",
+    "DA_Org_USA_PatriotBtry": "DA_Org_LwSAMCommandCrew=DA_Org_USA_PatriotECS",
+    "DA_Org_GBR_PatriotBtry": "DA_Org_LwSAMCommandCrew=DA_Org_GBR_SkySabreFCC",
+    "DA_Org_CHN_PatriotBtry": "DA_Org_LwSAMCommandCrew=DA_Org_CHN_HT233Crew",
+    "DA_Org_FRA_PatriotBtry": "DA_Org_LwSAMCommandCrew=DA_Org_FRA_GF300Crew",
+}
+
+# ------------------------------------------------------------------ Gliederungen
+# (id, Staat, allgemeine Vorlage, Bezeichnung, Kurzname, Katalog, replace "alt=neu;...")
+# Reihenfolge = Bezugsreihenfolge (Trupp vor Zug vor Batterie vor Bataillon).
+AD, LW = "MilSim.Branch.AirDefense", "MilSim.Branch.AirForceAirDefense"
+ORGS = [
+    # --- DEU
+    ("DA_Org_DEU_FlgFstTrp", "DEU", "DA_Org_TeamManpads", "Fliegerfausttrupp Stinger", "FlgFstTrp", 1, ""),
+    ("DA_Org_DEU_FlgFstZg", "DEU", "DA_Org_ManpadsZg", "Fliegerfaustzug Stinger", "FlgFstZg", 1,
+     "DA_Org_TeamManpads=DA_Org_DEU_FlgFstTrp"),
+    ("DA_Org_DEU_OzelotTrp", "DEU", "DA_Org_AAGunCrew", "Waffentraeger Ozelot", "Ozelot", 1, "DA_Vehicle_AAGun=DA_Vehicle_DEU_Ozelot"),
+    ("DA_Org_DEU_OzelotZg", "DEU", "DA_Org_FlaZg", "Flugabwehrzug Ozelot", "FlaZg Ozelot", 1, "DA_Org_AAGunCrew=DA_Org_DEU_OzelotTrp"),
+    ("DA_Org_DEU_TRMLTrp", "DEU", "DA_Org_SAMCommandCrew", "Radartrupp TRML-4D", "TRML-4D", 1, ""),
+    ("DA_Org_DEU_OzelotBttr", "DEU", "DA_Org_FlaRakBttr", "Leichte Flugabwehrbatterie Ozelot", "lFlaBttr", 1,
+     "DA_Org_FlaZg=DA_Org_DEU_OzelotZg"),
+    ("DA_Org_DEU_FlaBtl", "DEU", "DA_Org_FlaBtl", "Heeresflugabwehrbataillon (Skyranger 30)", "HFlaBtl", 1,
+     "DA_Org_FlaRakBttr=DA_Org_DEU_FlaBttr;DA_Org_ManpadsZg=DA_Org_DEU_FlgFstZg"),
+    ("DA_Org_DEU_IRISTFeLt", "DEU", "DA_Org_LwSAMCommandCrew", "Feuerleitung IRIS-T SLM (TRML-4D)", "FeLt IRIS-T", 1, ""),
+    ("DA_Org_DEU_PatriotFeLt", "DEU", "DA_Org_LwSAMCommandCrew", "Feuerleitstand und Radar Patriot", "FeLt Patriot", 1,
+     "DA_Vehicle_SAMCommand=DA_Vehicle_DEU_PatriotRS"),
+    # --- USA
+    ("DA_Org_USA_StingerTm", "USA", "DA_Org_TeamManpads", "Stinger Team", "Stinger Tm", 1, ""),
+    ("DA_Org_USA_StingerPlt", "USA", "DA_Org_ManpadsZg", "MANPADS Platoon", "MANPADS Plt", 1, "DA_Org_TeamManpads=DA_Org_USA_StingerTm"),
+    ("DA_Org_USA_AvengerTm", "USA", "DA_Org_AAGunCrew", "Avenger Team", "Avenger", 1, "DA_Vehicle_AAGun=DA_Vehicle_USA_Avenger"),
+    ("DA_Org_USA_AvengerPlt", "USA", "DA_Org_FlaZg", "Avenger Platoon", "Avenger Plt", 1, "DA_Org_AAGunCrew=DA_Org_USA_AvengerTm"),
+    ("DA_Org_USA_SentinelTm", "USA", "DA_Org_SAMCommandCrew", "Sentinel Radar Team", "Sentinel", 1, ""),
+    ("DA_Org_USA_AvengerBtry", "USA", "DA_Org_FlaRakBttr", "Avenger Battery", "Avenger Btry", 1, "DA_Org_FlaZg=DA_Org_USA_AvengerPlt"),
+    ("DA_Org_USA_NASAMSLnch", "USA", "DA_Org_SAMLauncherCrew", "NASAMS Launcher Crew", "NASAMS LCHR", 1, ""),
+    ("DA_Org_USA_NASAMSFU", "USA", "DA_Org_SAMFireUnit", "NASAMS Fire Unit", "NASAMS FU", 1, "DA_Org_SAMLauncherCrew=DA_Org_USA_NASAMSLnch"),
+    ("DA_Org_USA_NASAMSBtry", "USA", "DA_Org_SAMBttr", "NASAMS Battery", "NASAMS Btry", 1, "DA_Org_SAMFireUnit=DA_Org_USA_NASAMSFU"),
+    ("DA_Org_USA_SHORADBn", "USA", "DA_Org_FlaBtl", "M-SHORAD Battalion", "SHORAD Bn", 1,
+     "DA_Org_FlaRakBttr=DA_Org_USA_MSHORADBtry;DA_Org_ManpadsZg=DA_Org_USA_StingerPlt"),
+    ("DA_Org_USA_PatriotECS", "USA", "DA_Org_LwSAMCommandCrew", "Patriot Radar and Engagement Control Station", "Patriot ECS", 1,
+     "DA_Vehicle_SAMCommand=DA_Vehicle_USA_MPQ65"),
+    # --- RUS
+    ("DA_Org_RUS_VerbaOtd", "RUS", "DA_Org_TeamManpads", "Otdelenie PZRK Verba", "PZRK", 1, ""),
+    ("DA_Org_RUS_VerbaVzv", "RUS", "DA_Org_ManpadsZg", "Vzvod PZRK Verba", "Vzv PZRK", 1, "DA_Org_TeamManpads=DA_Org_RUS_VerbaOtd"),
+    ("DA_Org_RUS_StrelaTrp", "RUS", "DA_Org_AAGunCrew", "Boevaya mashina Strela-10M3", "Strela-10", 1,
+     "DA_Vehicle_AAGun=DA_Vehicle_RUS_Strela10M3"),
+    ("DA_Org_RUS_StrelaVzv", "RUS", "DA_Org_FlaZg", "Vzvod Strela-10M3", "Vzv Strela", 1, "DA_Org_AAGunCrew=DA_Org_RUS_StrelaTrp"),
+    ("DA_Org_RUS_KupolTrp", "RUS", "DA_Org_SAMCommandCrew", "Radar 9S18M1 Kupol", "Kupol", 1, ""),
+    ("DA_Org_RUS_StrelaBttr", "RUS", "DA_Org_FlaRakBttr", "Zenitnaya raketnaya batareya Strela-10M3", "ZRBatr Strela", 1,
+     "DA_Org_FlaZg=DA_Org_RUS_StrelaVzv"),
+    ("DA_Org_RUS_PantsirTrp", "RUS", "DA_Org_AAGunCrew", "Boevaya mashina Pantsir-S1", "Pantsir", 1,
+     "DA_Vehicle_AAGun=DA_Vehicle_RUS_PantsirS1"),
+    ("DA_Org_RUS_PantsirVzv", "RUS", "DA_Org_FlaZg", "Vzvod Pantsir-S1", "Vzv Pantsir", 1, "DA_Org_AAGunCrew=DA_Org_RUS_PantsirTrp"),
+    ("DA_Org_RUS_PantsirBttr", "RUS", "DA_Org_FlaRakBttr", "Batareya Pantsir-S1", "Batr Pantsir", 1, "DA_Org_FlaZg=DA_Org_RUS_PantsirVzv"),
+    ("DA_Org_RUS_BukTrp", "RUS", "DA_Org_AAGunCrew", "Samokhodnaya ognevaya ustanovka Buk-M3", "SOU Buk", 1,
+     "DA_Vehicle_AAGun=DA_Vehicle_RUS_BukM3"),
+    ("DA_Org_RUS_BukVzv", "RUS", "DA_Org_FlaZg", "Vzvod Buk-M3", "Vzv Buk", 1, "DA_Org_AAGunCrew=DA_Org_RUS_BukTrp"),
+    ("DA_Org_RUS_BukBttr", "RUS", "DA_Org_FlaRakBttr", "Zenitnaya raketnaya batareya Buk-M3", "ZRBatr Buk", 1,
+     "DA_Org_FlaZg=DA_Org_RUS_BukVzv"),
+    ("DA_Org_RUS_BukDiv", "RUS", "DA_Org_FlaBtl", "Zenitny raketny divizion Buk-M3", "ZRDN Buk", 1,
+     "DA_Org_FlaRakBttr=DA_Org_RUS_BukBttr;DA_Org_ManpadsZg=DA_Org_RUS_VerbaVzv"),
+    ("DA_Org_RUS_S400PU", "RUS", "DA_Org_LwSAMLauncherCrew", "Puskovaya ustanovka S-400", "PU S-400", 1,
+     "DA_Vehicle_SAMLauncher=DA_Vehicle_RUS_S400TEL"),
+    ("DA_Org_RUS_S400RPN", "RUS", "DA_Org_LwSAMCommandCrew", "Radar 92N6E i KP (S-400)", "RPN S-400", 1,
+     "DA_Vehicle_SAMCommand=DA_Vehicle_RUS_92N6E"),
+    ("DA_Org_RUS_S400RLO", "RUS", "DA_Org_LwSAMCommandCrew", "Radar obnaruzheniya 96L6E (S-400)", "RLO S-400", 1,
+     "DA_Vehicle_SAMCommand=DA_Vehicle_RUS_96L6E"),
+    ("DA_Org_RUS_S400Div", "RUS", "DA_Org_LwSAMSquadron", "Zenitny raketny divizion S-400", "ZRDN S-400", 1,
+     "DA_Org_LwSAMCommandCrew=DA_Org_RUS_S400RPN;DA_Org_LwSAMLauncherCrew=DA_Org_RUS_S400PU"),
+    ("DA_Org_RUS_S400Polk", "RUS", "DA_Org_LwSAMBtl", "Zenitny raketny polk S-400", "ZRP S-400", 1,
+     "DA_Org_LwSAMCommandCrew=DA_Org_RUS_S400RLO;DA_Org_LwSAMSquadron=DA_Org_RUS_S400Div"),
+    # --- GBR
+    ("DA_Org_GBR_HVMDet", "GBR", "DA_Org_TeamManpads", "Starstreak LML Detachment", "HVM Det", 1, ""),
+    ("DA_Org_GBR_HVMTp", "GBR", "DA_Org_ManpadsZg", "Starstreak Troop", "HVM Tp", 1, "DA_Org_TeamManpads=DA_Org_GBR_HVMDet"),
+    ("DA_Org_GBR_GiraffeDet", "GBR", "DA_Org_SAMCommandCrew", "Giraffe AMB Detachment", "Giraffe", 1, ""),
+    ("DA_Org_GBR_ADRegt", "GBR", "DA_Org_FlaBtl", "Air Defence Regiment (Stormer)", "AD Regt", 1,
+     "DA_Org_FlaRakBttr=DA_Org_GBR_MSHORADBtry;DA_Org_ManpadsZg=DA_Org_GBR_HVMTp"),
+    ("DA_Org_GBR_SkySabreFCC", "GBR", "DA_Org_LwSAMCommandCrew", "Sky Sabre Fire Control (Giraffe AMB)", "Sky Sabre FCC", 1, ""),
+    # --- CHN
+    ("DA_Org_CHN_QW2Team", "CHN", "DA_Org_TeamManpads", "QW-2 Team", "QW-2", 1, ""),
+    ("DA_Org_CHN_QW2Plt", "CHN", "DA_Org_ManpadsZg", "MANPADS Platoon QW-2", "QW-2 Plt", 1, "DA_Org_TeamManpads=DA_Org_CHN_QW2Team"),
+    ("DA_Org_CHN_HQ17Crew", "CHN", "DA_Org_AAGunCrew", "HQ-17", "HQ-17", 1, "DA_Vehicle_AAGun=DA_Vehicle_CHN_HQ17"),
+    ("DA_Org_CHN_HQ17Plt", "CHN", "DA_Org_FlaZg", "HQ-17 Platoon", "HQ-17 Plt", 1, "DA_Org_AAGunCrew=DA_Org_CHN_HQ17Crew"),
+    ("DA_Org_CHN_HQ16RadarCrew", "CHN", "DA_Org_SAMCommandCrew", "HQ-16 Fire Control Radar", "HQ-16 FCR", 1, ""),
+    ("DA_Org_CHN_HQ17Btry", "CHN", "DA_Org_FlaRakBttr", "HQ-17 Battery", "HQ-17 Btry", 1, "DA_Org_FlaZg=DA_Org_CHN_HQ17Plt"),
+    ("DA_Org_CHN_HQ16Lnch", "CHN", "DA_Org_SAMLauncherCrew", "HQ-16 Launcher", "HQ-16 LCHR", 1, ""),
+    ("DA_Org_CHN_HQ16FU", "CHN", "DA_Org_SAMFireUnit", "HQ-16 Fire Unit", "HQ-16 FU", 1,
+     "DA_Org_SAMLauncherCrew=DA_Org_CHN_HQ16Lnch"),
+    ("DA_Org_CHN_HQ16Btry", "CHN", "DA_Org_SAMBttr", "HQ-16 Battery", "HQ-16 Btry", 1, "DA_Org_SAMFireUnit=DA_Org_CHN_HQ16FU"),
+    ("DA_Org_CHN_ADBn", "CHN", "DA_Org_FlaBtl", "Air Defense Battalion (HQ-17)", "AD Bn", 1,
+     "DA_Org_FlaRakBttr=DA_Org_CHN_HQ17Btry;DA_Org_ManpadsZg=DA_Org_CHN_QW2Plt"),
+    ("DA_Org_CHN_HT233Crew", "CHN", "DA_Org_LwSAMCommandCrew", "HT-233 Fire Control Radar (HQ-9B)", "HT-233", 1,
+     "DA_Vehicle_SAMCommand=DA_Vehicle_CHN_HT233"),
+    # --- FRA
+    ("DA_Org_FRA_MistralEquipe", "FRA", "DA_Org_TeamManpads", "Equipe Mistral", "Eq Mistral", 1, ""),
+    ("DA_Org_FRA_MistralSection", "FRA", "DA_Org_ManpadsZg", "Section Mistral", "Sec Mistral", 1,
+     "DA_Org_TeamManpads=DA_Org_FRA_MistralEquipe"),
+    ("DA_Org_FRA_GM200Crew", "FRA", "DA_Org_SAMCommandCrew", "Radar Ground Master 200", "GM200", 1, ""),
+    ("DA_Org_FRA_MICALnch", "FRA", "DA_Org_SAMLauncherCrew", "Lanceur VL MICA", "Lnc MICA", 1, ""),
+    ("DA_Org_FRA_MICAFU", "FRA", "DA_Org_SAMFireUnit", "Unite de tir VL MICA", "UT MICA", 1,
+     "DA_Org_SAMLauncherCrew=DA_Org_FRA_MICALnch"),
+    ("DA_Org_FRA_MICABtry", "FRA", "DA_Org_SAMBttr", "Batterie VL MICA", "Bie MICA", 1, "DA_Org_SAMFireUnit=DA_Org_FRA_MICAFU"),
+    ("DA_Org_FRA_ADRegt", "FRA", "DA_Org_FlaBtl", "Regiment d'artillerie sol-air", "RASA", 1,
+     "DA_Org_FlaRakBttr=DA_Org_FRA_MSHORADBtry;DA_Org_ManpadsZg=DA_Org_FRA_MistralSection"),
+    ("DA_Org_FRA_GF300Crew", "FRA", "DA_Org_LwSAMCommandCrew", "Radar Ground Fire 300 (SAMP/T NG)", "GF300", 1,
+     "DA_Vehicle_SAMCommand=DA_Vehicle_FRA_GF300"),
+]
+# Strategische Verbaende: nach den gepatchten Staffeln (ORG_PATCH), die ans Dateiende wandern
+ORGS_LATE = [
+    ("DA_Org_DEU_PatriotGrp", "DEU", "DA_Org_LwSAMBtl", "Flugabwehrraketengruppe Patriot", "FlaRakGrp Patriot", 1,
+     "DA_Org_LwSAMCommandCrew=DA_Org_DEU_IRISTFeLt;DA_Org_LwSAMSquadron=DA_Org_DEU_PatriotStff"),
+    ("DA_Org_USA_PatriotBn", "USA", "DA_Org_LwSAMBtl", "Patriot Battalion", "Patriot Bn", 1,
+     "DA_Org_LwSAMCommandCrew=DA_Org_USA_PatriotECS;DA_Org_LwSAMSquadron=DA_Org_USA_PatriotBtry"),
+    ("DA_Org_GBR_SkySabreRegt", "GBR", "DA_Org_LwSAMBtl", "Sky Sabre Regiment", "Sky Sabre Regt", 1,
+     "DA_Org_LwSAMCommandCrew=DA_Org_GBR_SkySabreFCC;DA_Org_LwSAMSquadron=DA_Org_GBR_PatriotBtry"),
+    ("DA_Org_CHN_HQ9Bn", "CHN", "DA_Org_LwSAMBtl", "HQ-9B Battalion", "HQ-9B Bn", 1,
+     "DA_Org_LwSAMCommandCrew=DA_Org_CHN_HT233Crew;DA_Org_LwSAMSquadron=DA_Org_CHN_PatriotBtry"),
+    ("DA_Org_FRA_SAMPTGrp", "FRA", "DA_Org_LwSAMBtl", "Escadron de defense sol-air SAMP/T NG", "EDSA SAMP/T", 1,
+     "DA_Org_LwSAMCommandCrew=DA_Org_FRA_GF300Crew;DA_Org_LwSAMSquadron=DA_Org_FRA_PatriotBtry"),
+]
+
+BRANCH = {"DA_Org_LwSAMCommandCrew": LW, "DA_Org_LwSAMLauncherCrew": LW, "DA_Org_LwSAMSquadron": LW, "DA_Org_LwSAMBtl": LW}
+
+
+# ------------------------------------------------------------------ Schreiben
+
+def ensure_column(name, column):
+    path, raw, nl = nd.read(name)
+    rows = nd.rows_of(raw)
+    if column in rows[0]:
+        return
+    lines = raw.split(nl)
+    while lines and lines[-1] == "":
+        lines.pop()
+    out = [lines[0] + "," + column] + [l if (not l or l.startswith("#")) else l + "," for l in lines[1:]]
+    path.write_bytes((nl.join(out) + nl).encode("utf-8"))
+
+
+def header_of(name):
+    return nd.rows_of(nd.read(name)[1])[0]
+
+
+def keep_not_nv(line):
+    return MARK not in line
+
+
+def weapons():
+    ensure_column("weapons.csv", "guided_speed_mps")
+    header = header_of("weapons.csv")
+    lines = []
+    for wid, code, wtype, name, src, note, eff, mx, speed in WEAPONS:
+        row = {h: "" for h in header}
+        row.update(id=wid, nation=TAG[code], type=wtype, designation=name, year="2022", source=src,
+                   note="; ".join([note, "Schaden/Durchschlag/Magazin von der Vorlage", MARK]),
+                   effective_range_m=str(eff), max_range_m=str(mx), guided_speed_mps=str(speed) if speed else "")
+        lines.append(nd.to_line([row[h] for h in header]))
+    nd.rewrite("weapons.csv", keep_not_nv, lines, None)
+
+
+def vehicles():
+    ensure_column("vehicles.csv", "radar_range_m")
+    header = header_of("vehicles.csv")
+    lines = []
+    for code, rows in VEHICLES.items():
+        for v in rows:
+            row = {h: "" for h in header}
+            row.update(id=v["id"], nation=TAG[code], type=v["type"], designation=v["designation"], year=v["year"],
+                       source=v["src"] if v["src"] != nd.MEMORY else "Gedaechtnis (Kapitel NV)",
+                       note="; ".join(filter(None, [v["note"], "Panzerung Schaetzung (Spielwert)", MARK])))
+            for k, val in v["data"].items():
+                assert k in row, k
+                row[k] = str(val)
+            for k in ("length_m", "width_m", "height_m"):  # Abmessungen der Simulation = Modellmasse
+                row[k] = row[k] or "{:.2f}".format(v["model"][k])
+            lines.append(nd.to_line([row[h] for h in header]))
+    nd.rewrite("vehicles.csv", keep_not_nv, lines, None)
+    # Modellmasse
+    path = ROOT / "Data" / "Art" / "Vehicles" / "models.csv"
+    raw = path.read_bytes().decode("utf-8")
+    nl = "\r\n" if "\r\n" in raw else "\n"
+    lines = raw.split(nl)
+    while lines and lines[-1] == "":
+        lines.pop()
+    header = nd.rows_of(lines[0])[0]
+    ids = {v["id"] for rows in VEHICLES.values() for v in rows}
+    kept = [l for l in lines if not any(l.startswith(i + ",") for i in ids)]
+    for rows in VEHICLES.values():
+        for v in rows:
+            row = {h: "" for h in header}
+            row.update({k: ("{:.2f}".format(val) if isinstance(val, float) else str(val)) for k, val in v["model"].items()})
+            row.update(id=v["id"], source=v["src"] if v["src"] != nd.MEMORY else "Gedaechtnis (Kapitel NV)",
+                       note="Masse Schaetzung bzw. Gedaechtnis (Kapitel NV); gattungstypisch frei gestaltet")
+            kept.append(nd.to_line([row[h] for h in header]))
+    path.write_bytes((nl.join(kept) + nl).encode("utf-8"))
+
+
+def patch_cells():
+    for name, table in PATCH.items():
+        path, raw, nl = nd.read(name)
+        lines = raw.split(nl)
+        header = nd.rows_of(lines[0])[0]
+        done = set()
+        for i, line in enumerate(lines):
+            if not line or line.startswith("#"):
+                continue
+            cells = nd.rows_of(line)[0]
+            if cells[0] in table:
+                cells += [""] * (len(header) - len(cells))
+                for k, val in table[cells[0]].items():
+                    cells[header.index(k)] = val
+                note = cells[header.index("note")]
+                if NOTE_ADD not in note:
+                    cells[header.index("note")] = "; ".join(filter(None, [note, NOTE_ADD]))
+                lines[i] = nd.to_line(cells)
+                done.add(cells[0])
+        missing = set(table) - done
+        assert not missing, (name, missing)
+        path.write_bytes(nl.join(lines).encode("utf-8"))
+
+
+def replacements():
+    path, raw, nl = nd.read("nation_replace.csv")
+    lines = raw.split(nl)
+    for i, line in enumerate(lines):
+        if not line or line.startswith("#"):
+            continue
+        cells = nd.rows_of(line)[0]
+        for (code, generic), national in REPLACE_PATCH.items():
+            if cells[0] == TAG[code] and cells[1] == generic:
+                cells[2] = national
+                if len(cells) > 3 and "NV-M1" not in cells[3]:
+                    cells[3] = "; ".join(filter(None, [cells[3], "umgestellt NV-M1"]))
+                lines[i] = nd.to_line(cells)
+    path.write_bytes(nl.join(lines).encode("utf-8"))
+    new = ["# " + MARK + " (NV-M1): Feuerleitung/Radar und Startgeraet mittlerer Reichweite je Staat"]
+    new += [nd.to_line([TAG[c], g, n, MARK]) for c, g, n in REPLACE]
+    nd.rewrite("nation_replace.csv", keep_not_nv, new, None)
+
+
+# Staaten, deren Langstreckenflugabwehr beim Heer steht (USA Air Defense Artillery, GBR Royal Artillery)
+ARMY_LRAD = {"USA", "GBR"}
+
+# Gattungstabelle (branches.csv): Bataillon fuer die Flugabwehr - (Staat, Gattung)
+BRANCH_ECHELONS = [(c, "AirDefense") for c in TAG] + [("DEU", "AirForceAirDefense"), ("FRA", "AirForceAirDefense")]
+
+
+def branches():
+    path, raw, nl = nd.read("branches.csv")
+    lines = raw.split(nl)
+    header = nd.rows_of(lines[0])[0]
+    col = header.index("echelons")
+    wanted = {(TAG[c], b) for c, b in BRANCH_ECHELONS}
+    for i, line in enumerate(lines):
+        if not line or line.startswith("#"):
+            continue
+        cells = nd.rows_of(line)[0]
+        if (cells[0], cells[2]) in wanted:
+            parts = cells[col].split(";")
+            if "Battalion" not in parts:
+                parts.append("Battalion")
+                cells[col] = ";".join(parts)
+                lines[i] = nd.to_line(cells)
+    path.write_bytes(nl.join(lines).encode("utf-8"))
+
+
+def org_line(header, entry):
+    oid, code, template, name, short, catalog, replace = entry
+    row = {h: "" for h in header}
+    row.update(id=oid, nation=TAG[code], type=template, designation=name, year="2022",
+               source="eigene Ableitung aus der allgemeinen Gliederung (" + MARK + ")",
+               note="Staerke und Gliederung allgemein - ungeprueft; " + MARK, replace=replace, short_name=short,
+               catalog=str(catalog), branch=AD if code in ARMY_LRAD else BRANCH.get(template, AD))
+    return nd.to_line([row[h] for h in header])
+
+
+def organizations():
+    path, raw, nl = nd.read("organizations.csv")
+    lines = raw.split(nl)
+    while lines and lines[-1] == "":
+        lines.pop()
+    header = nd.rows_of(lines[0])[0]
+    kept, moved = [], {}
+    for line in lines:
+        if MARK in line:
+            continue
+        cells = nd.rows_of(line)[0] if line and not line.startswith("#") else [""]
+        if cells[0] in ORG_PATCH:
+            cells += [""] * (len(header) - len(cells))
+            col = header.index("replace")
+            parts = [p for p in cells[col].split(";") if p]
+            if ORG_PATCH[cells[0]] not in parts:
+                parts.append(ORG_PATCH[cells[0]])
+            cells[col] = ";".join(parts)
+            moved[cells[0]] = nd.to_line(cells)
+            continue
+        kept.append(line)
+    assert set(moved) == set(ORG_PATCH), set(ORG_PATCH) - set(moved)
+    # keine Kommentarzeilen: import_real_data.py kennt sie nur in nation_replace.csv
+    kept += [org_line(header, e) for e in ORGS]
+    kept += [moved[k] for k in ORG_PATCH]  # Staffeln mit nationaler Feuerleitung (ohne Kennzeichen NV: Zeilen gehoeren den Staaten)
+    kept += [org_line(header, e) for e in ORGS_LATE]
+    path.write_bytes((nl.join(kept) + nl).encode("utf-8"))
+    return len(ORGS) + len(ORGS_LATE)
+
+
+def credits():
+    """Lizenzregister: eine Zeile je Modell (eigenes Werk aus build_vehicles11.py), nach den Zeilen von build_vehicles10.py."""
+    path = ROOT / "Content" / "MilSim" / "Credits" / "CREDITS.md"
+    raw = path.read_bytes().decode("utf-8")
+    nl = "\r\n" if "\r\n" in raw else "\n"
+    lines = [l for l in raw.split(nl) if "build_vehicles11.py" not in l]
+    last = max(i for i, l in enumerate(lines) if "build_vehicles10.py" in l)
+    new = []
+    for rows in VEHICLES.values():
+        for v in rows:
+            station = "; mit Stationsteil" if v["model"]["turret"] != "none" else ""
+            new.append("| Fahrzeugmodell {} (gattungstypisch, frei gestaltet{}) | Data/Art/Vehicles/Source/{}.fbx | eigene Erzeugung: "
+                       "Scripts/Blender/build_vehicles11.py (Blender 4.2) | Projektlizenz (eigenes Werk) | MilSim-Projekt | nein |".format(
+                           v["designation"], station, v["id"]))
+    lines[last + 1:last + 1] = new
+    path.write_bytes(nl.join(lines).encode("utf-8"))
+
+
+ROWS = VEHICLES  # fuer build_vehicles11.py
+
+if __name__ == "__main__":
+    weapons()
+    vehicles()
+    patch_cells()
+    replacements()
+    n = organizations()
+    credits()
+    branches()
+    print("Kapitel NV: {} Waffen, {} Fahrzeuge, {} Gliederungen".format(
+        len(WEAPONS), sum(len(r) for r in VEHICLES.values()), n))

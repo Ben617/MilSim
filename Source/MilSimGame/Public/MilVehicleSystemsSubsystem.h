@@ -46,6 +46,9 @@ public:
 
 	// Sensoren (A-M7): eigene betriebsbereite Radare (Feuerleitbereich), Ortungen der Artillerieortung
 	bool HasRadarCoverage(const FGameplayTag& Faction, const FVector& Location) const;
+	// NV-M2: groesste Reichweite eines Luftraumradars im Feuerleitbereich (0 = keines) - ein Startgeraet mit Zuweisung
+	// bekaempft Luftziele so weit, wie das zuweisende Radar sieht, nicht nur so weit wie die eigene Optik
+	float GetAirCoverageRange(const FGameplayTag& Faction, const FVector& Location) const;
 	int32 NumCounterBatteryDetections() const { return CounterBatteryDetections; }
 
 	// Fernmelde und ELOKA (A-M8): Faktor auf den Befehlsverzug der Fraktion am Ort (Stoeren x JamDelayFactor, Relais x CommsRelayFactor)

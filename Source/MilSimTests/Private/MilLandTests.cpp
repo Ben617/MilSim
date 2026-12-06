@@ -1771,4 +1771,160 @@ bool FMilDownDeathTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+// Kapitel NV (NV-M1/NV-M2): nationale Luftverteidigung. Jede Gliederung fuehrt ueber alle Ebenen nur nationale
+// Flugabwehrfahrzeuge (Flakpanzer, Startgeraet, Feuerleitung/Radar), die Startgeraete tragen nationale Flugkoerper.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMilNationAirDefenseCatalogTest, "MilSim.Data.NationAirDefense",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FMilNationAirDefenseCatalogTest::RunTest(const FString& Parameters)
+{
+	static const TCHAR* Orgs[] = {
+		TEXT("DEU_FlgFstZg"), TEXT("DEU_OzelotBttr"), TEXT("DEU_FlaBtl"), TEXT("DEU_IRISTFeEh"), TEXT("DEU_PatriotGrp"),
+		TEXT("USA_StingerPlt"), TEXT("USA_AvengerBtry"), TEXT("USA_NASAMSBtry"), TEXT("USA_SHORADBn"), TEXT("USA_PatriotBn"),
+		TEXT("RUS_VerbaVzv"), TEXT("RUS_StrelaBttr"), TEXT("RUS_PantsirBttr"), TEXT("RUS_BukDiv"), TEXT("RUS_S400Polk"),
+		TEXT("GBR_HVMTp"), TEXT("GBR_ADRegt"), TEXT("GBR_SkySabreRegt"),
+		TEXT("CHN_QW2Plt"), TEXT("CHN_HQ16Btry"), TEXT("CHN_ADBn"), TEXT("CHN_HQ9Bn"),
+		TEXT("FRA_MistralSection"), TEXT("FRA_MICABtry"), TEXT("FRA_ADRegt"), TEXT("FRA_SAMPTGrp") };
+	const FGameplayTag AirRadar = FGameplayTag::RequestGameplayTag(TEXT("MilSim.VehicleCapability.Sensor.Radar"));
+	for (const TCHAR* Name : Orgs)
+	{
+		const FString Path = FString::Printf(TEXT("/Game/MilSim/Data/Real/Organizations/DA_Org_%s.DA_Org_%s"), Name, Name);
+		const UMilOrgTemplate* Root = LoadObject<UMilOrgTemplate>(nullptr, *Path);
+		if (!TestNotNull(FString::Printf(TEXT("Gliederung %s"), Name), Root))
+		{
+			continue;
+		}
+		const FGameplayTag Nation = Root->Real.Nation;
+		int32 AirDefense = 0, Launchers = 0, Radars = 0, Gunners = 0;
+		TArray<FString> Generic;
+		TFunction<void(const UMilOrgTemplate*, int32)> Walk = [&](const UMilOrgTemplate* T, int32 Depth)
+		{
+			if (!T || Depth > 8)
+			{
+				return;
+			}
+			for (const FMilOrgTemplateVehicleSlot& Slot : T->Vehicles)
+			{
+				const UMilVehicleDefinition* V = Slot.Vehicle;
+				if (!V)
+				{
+					continue;
+				}
+				bool bAirDefense = false;
+				for (const FMilWeaponStationDef& Station : V->WeaponStations)
+				{
+					if (Station.Weapon && Station.Weapon->Stats.AirReach == EMilAirReach::High)
+					{
+						bAirDefense = true;
+						Launchers += Station.bNeedsRadar ? 1 : 0;
+						// nationaler Flugkoerper statt allgemeiner Vorlage
+						if (!Station.Weapon->Real.Nation.IsValid())
+						{
+							Generic.AddUnique(V->GetName() + TEXT(" Waffe ") + Station.Weapon->GetName());
+						}
+					}
+				}
+				const bool bRadar = V->HasCapability(AirRadar);
+				Radars += bRadar ? 1 : 0;
+				if ((bAirDefense || bRadar) && V->Real.Nation != Nation)
+				{
+					Generic.AddUnique(V->GetName());
+				}
+				AirDefense += bAirDefense ? 1 : 0;
+			}
+			for (const FMilOrgTemplateUnitSlot& Slot : T->Units)
+			{
+				if (Slot.Unit && Slot.Unit->PrimaryWeapon && Slot.Unit->PrimaryWeapon->Stats.AirReach == EMilAirReach::High)
+				{
+					++Gunners;
+					if (Slot.Unit->PrimaryWeapon->Real.Nation != Nation)
+					{
+						Generic.AddUnique(Slot.Unit->GetName() + TEXT(" Waffe ") + Slot.Unit->PrimaryWeapon->GetName());
+					}
+				}
+			}
+			for (const FMilOrgTemplateChild& Child : T->Children)
+			{
+				Walk(Child.Template, Depth + 1);
+			}
+		};
+		Walk(Root, 0);
+		TestTrue(FString::Printf(TEXT("%s: Flugabwehr vorhanden (%d Fahrzeuge, %d Schuetzen)"), Name, AirDefense, Gunners), AirDefense + Gunners > 0);
+		TestTrue(FString::Printf(TEXT("%s: Startgeraete mit Radar (%d Startgeraete, %d Radare)"), Name, Launchers, Radars), Launchers == 0 || Radars > 0);
+		TestTrue(FString::Printf(TEXT("%s: nur nationale Flugabwehr (%s)"), Name, *FString::Join(Generic, TEXT(", "))), Generic.IsEmpty());
+	}
+	return true;
+}
+
+// NV-M2: Ein Startgeraet bekaempft Luftziele so weit, wie das zuweisende Radar sieht - Patriot-Startgeraet (eigene Sicht 1 km)
+// feuert mit dem Feuerleitradar (150 km) auf einen Hubschrauber, der noch Kilometer entfernt ist
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMilAirDefenseRangeTest, "MilSim.Game.Integration.AirDefenseRange",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FMilAirDefenseRangeTest::RunTest(const FString& Parameters)
+{
+	using namespace MilLandTest;
+	if (!OpenMap(*this, true))
+	{
+		return false;
+	}
+	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([this]()
+	{
+		FContext C;
+		if (!C.Init())
+		{
+			return false;
+		}
+		UMilCombatSubsystem* Combat = C.World->GetSubsystem<UMilCombatSubsystem>();
+		UMilVehicleSystemsSubsystem* Systems = C.World->GetSubsystem<UMilVehicleSystemsSubsystem>();
+		auto SpawnReal = [&](const TCHAR* Name, const FVector& Location)
+		{
+			const UMilOrgTemplate* T = LoadObject<UMilOrgTemplate>(nullptr, *FString::Printf(TEXT("/Game/MilSim/Data/Real/Organizations/%s.%s"), Name, Name));
+			if (!TestNotNull(Name, T))
+			{
+				return FMilOrgId();
+			}
+			const FMilOrgId Org = C.Orgs->SpawnFromTemplate(*T, C.Blue, FTransform(Location), 250.f);
+			C.Crew->MountImmediately(Org);
+			C.Simulation->RunStepsImmediately(2);
+			return Org;
+		};
+		const FMilOrgId Command = SpawnReal(TEXT("DA_Org_DEU_PatriotFeLt"), FVector(-8000.f, -4000.f, 0.f));
+		const FMilOrgId Launcher = SpawnReal(TEXT("DA_Org_DEU_PatriotTrp"), FVector(-8000.f, 0.f, 0.f));
+		if (!Command.IsValid() || !Launcher.IsValid())
+		{
+			return true;
+		}
+		const FMilVehicleId LauncherId = C.VehiclesOf(Launcher)[0];
+		const UMilVehicleDefinition* LauncherDef = C.Vehicles->GetStore().GetDefinitions()[C.Vehicles->GetStore().IndexOf(LauncherId)];
+		const UMilWeaponDefinition* Missile = LauncherDef->WeaponStations.Num() > 0 ? LauncherDef->WeaponStations[0].Weapon.Get() : nullptr;
+		TestTrue(FString::Printf(TEXT("nationaler Flugkoerper (%s)"), Missile ? *Missile->GetName() : TEXT("-")),
+			Missile && Missile->GetName() == TEXT("DA_Weapon_DEU_PAC2"));
+		C.Simulation->RunStepsImmediately(190 * 20);
+		const float Cover = Systems->GetAirCoverageRange(C.Blue, C.VehicleLocation(LauncherId));
+		TestTrue(FString::Printf(TEXT("Radar weist zu (%.0f km)"), Cover / 100000.f), Cover >= 10000000.f);
+
+		// Roter Hubschrauber 6 km entfernt fliegt auf die Stellung zu
+		const FMilOrgId Heli = C.Spawn(TEXT("DA_Org_SquadAir"), C.Red, FVector(600000.f, 0.f, 0.f), 180.f, true);
+		const FMilVehicleId HeliId = C.VehiclesOf(Heli)[0];
+		C.Submit(C.Red, MilSimTags::Command_Move, C.UnitsOf(Heli), FVector(-40000.f, 0.f, 0.f));
+		float LaunchDistance = -1.f;
+		for (int32 Step = 0; Step < 1600 && LaunchDistance < 0.f; ++Step)
+		{
+			C.Simulation->RunStepsImmediately(1);
+			if (Combat->NumGuidedInFlight() > 0)
+			{
+				LaunchDistance = FVector::Dist2D(C.VehicleLocation(HeliId), C.VehicleLocation(LauncherId));
+			}
+		}
+		const float OwnSight = LauncherDef->Perception.SightRange;
+		AddInfo(FString::Printf(TEXT("NV-M2: Start bei %.1f km, Radar %.0f km, eigene Sicht %.1f km"), LaunchDistance / 100000.f, Cover / 100000.f, OwnSight / 100000.f));
+		TestTrue(FString::Printf(TEXT("Start mit Zuweisung weit vor der eigenen Sicht (%.1f km, eigene Sicht %.1f km)"),
+			LaunchDistance / 100000.f, OwnSight / 100000.f), LaunchDistance > FMath::Max(3.f * OwnSight, 300000.f));
+		return true;
+	}));
+	Finish();
+	return true;
+}
+
 #endif // WITH_DEV_AUTOMATION_TESTS

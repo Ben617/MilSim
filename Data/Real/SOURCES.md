@@ -128,3 +128,21 @@ Rheinmetall (Caracal, Boxer Skyranger 30, HX2 8x8), knds.com (Mungo ESK, Boxer A
 **Nicht belegt** (in der Zeile gekennzeichnet): Masse und Abmessungen des Wiesel 1 TOW (Werte des daraus umgeruesteten
 MELLS), Reichweite des Caracal, Abmessungen der Bundeswehr-Fassung des Wolf (zivile Kurzfassung laut ADAC), Hoechst-
 geschwindigkeit des HX2, Breite des Bueffel (Leopard-2-Wanne angenommen). Panzerung bleibt Schaetzung (Spielwert).
+
+## Kapitel NV: Luftverteidigung aller sechs Staaten (Websuche, Abruf 2026-12-06)
+
+Erzeugt von `Scripts/make_nv_data.py` (Zeilen mit "Kapitel NV"). Quellen je Zeile im Feld `source`: armyrecognition.com,
+en.wikipedia.org, army-technology.com, csis.org (Missile Threat), kongsberg.com, mbda-systems.com, diehl-defence.com,
+hensoldt.net, saab.com, gov.uk.
+
+**Belegt:** Reichweiten der Flugkoerper (Stinger 4,8 km, Verba 5-6 km, Starstreak 7 km, Mistral 3 8 km, Tor-M2 16 km,
+Pantsir-S1 20 km, CAMM 25-28 km, AMRAAM bodengestartet 25-30 km, IRIS-T SLM 40 km, HQ-16 40 km, Buk-M3 70 km, Patriot
+GEM-T 96-160 km, Aster 30 B1NT 150 km, 48N6E3 und HQ-9B 250 km), Radarreichweiten (TRML-4D 250 km instrumentiert,
+AN/MPQ-65 100-170 km, Giraffe AMB 120 km, HT-233 120 km, 96L6E 300 km, 92N6E 250-340 km), Ozelot 4,1 t / 110 PS /
+70 km/h / 550 km, Strela-10M3 12,3 t, Pantsir-S1 auf KamAZ-6560 mit 400 PS, HQ-17 32 t.
+
+**Nicht belegt** (Gedaechtnis bzw. Schaetzung, in der Zeile gekennzeichnet): QW-2-Reichweite, alle
+Fluggeschwindigkeiten (`guided_speed_mps`), Massen und Fahrwerte der Radar- und Startfahrzeuge, S-400-Startgeraet
+(keine Daten gefunden), Radarreichweiten von Sentinel, Kupol, HQ-16-Radar, GM200, Ground Fire 300, Pantsir und Buk.
+Schaden, Durchschlag und Magazin der Flugkoerper kommen von der allgemeinen Vorlage. Keine Abwehr ballistischer Raketen
+(THAAD, S-500, PAC-3), weil es keine ballistischen Ziele gibt.

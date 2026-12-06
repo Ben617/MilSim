@@ -1,0 +1,166 @@
+# Kapitel NV – Nationen vervollständigen (Vorgabe des Benutzers 2026-12-06)
+
+Vorgabe: „Mach die angefangenen Nationen fertig mit Einheiten, suche alle Einheitentypen und baue sie; denke auch an
+die strategische und taktische Luftverteidigung.“
+
+## 1. Bestand (Bericht `Saved/Reports/ForceCatalog.md`, Stand 2026-12-03)
+
+Alle sechs Staaten (DEU, USA, RUS, GBR, CHN, FRA) haben nationale Soldaten, Kampffahrzeuge, Schiffe und Flugzeuge.
+In den Gliederungen stehen aber noch **allgemeine Fahrzeuge** (Anzahl der Gliederungen, in denen sie vorkommen):
+
+| Allgemeines Fahrzeug | CHN | FRA | DEU | RUS | USA | GBR | Rolle |
+|---|---|---|---|---|---|---|---|
+| CommandTruck | 32 | 34 | – | 32 | 36 | 34 | Gefechtsstand, Führungsfahrzeug |
+| CommsMast | 14 | 14 | 15 | 12 | 15 | 14 | Richtfunk/Funkmast |
+| Satcom | 14 | 14 | 15 | 12 | 15 | 14 | Satellitenfunk |
+| EW | 9 | 9 | 11 | 9 | 9 | 9 | Elektronische Kampfführung |
+| SmallUAV | 9 | 9 | 11 | 9 | 12 | 9 | Kleindrohne |
+| Workshop | 12 | 12 | – | 12 | 13 | 12 | Instandsetzung |
+| EngineerTruck / EngineerTank / MineClearer / BridgeLayer | 6/4/4/4 | 6/4/4/4 | 7/5/5/5 | 5/3/3/3 | 6/4/4/4 | 6/4/4/4 | Pioniere |
+| RadarTruck / RadarTrailer | 3/4 | 3/4 | 4/4 | 2/5 | 3/6 | 3/4 | Artillerieortung / Luftraumradar |
+| SAMCommand | 3 | 3 | 5 | 3 | 3 | 3 | Feuerleitung Flugabwehr |
+| FieldGun | 1 | 1 | 1 | 1 | 1 | 1 | gezogenes Geschütz |
+| Jeep / SpecialForces | 6/3 | 9/3 | – | 3/– | 5/– | 9/3 | leichte Fahrzeuge |
+| SAMLauncher / MLRS / MortarCarrier | – | – | 3/4/3 | – | – | – | DEU ohne nationales Muster |
+| ATGMCarrier | – | – | – | – | – | 3 | GBR |
+
+Dazu fehlen laut den Kapiteln ND, NU und NE: S-400 (RUS), US-Panzerbrigade und Airborne über die Kompanie hinaus,
+russisches Panzerregiment und VDV-Bataillon, Hubschrauber der VKS über den Trupp hinaus.
+
+**Luftverteidigung heute:** je Staat ein Flakpanzer (`AAGun`) und **ein** Startgerät (`SAMLauncher`); Feuerleitung
+und Radar sind allgemein. Die Ersetzung allgemein → national kennt je Staat nur **ein** Startgerät. Dadurch landet
+z. B. in Russland das Tor-M2 auch dort, wo ein S-400 hingehört.
+
+## 2. Mechanik (vorhanden, keine neue Simulation nötig)
+
+- Flugabwehrsystem = Feuerleitung + Radar + abgesetzte Startgeräte. Ein Startgerät feuert nur mit Zielzuweisung
+  durch Radar bzw. Feuerleitung im Umkreis (`docs/CONCEPT_LAND.md` §1.5, A-M7).
+- Reichweite nach oben je Waffe (`EMilAirReach`): Tiefflug, normal, alle Höhen. Zielgröße und Kleinzielfeuerleitung
+  gegen Drohnen (A-M12).
+- Flugzeuge der Luftunterstützung sind im Einsatz echte Fahrzeuge und können abgeschossen werden. Abstandswaffen
+  lösen 6–25 km vor dem Ziel aus (C-M6): Nur weitreichende Flugabwehr erreicht den Träger.
+
+**Taktisch** heißt hier: Heeresflugabwehr bei der Truppe – tragbare Flugkörper, Flakpanzer, Nahbereichssysteme
+(VSHORAD/SHORAD) und mittlere Reichweite (MRAD) bis Bataillon. **Strategisch** heißt: Flugabwehrraketen großer
+Reichweite der Luftwaffe bzw. Luftverteidigungstruppe (LRAD) mit Frühwarnradar, Feuerleitung und Startgeräten bis
+Bataillon/Regiment.
+
+**Grenze:** Abwehr ballistischer Raketen (THAAD, S-500, Arrow) braucht ballistische Ziele, die es in der Simulation
+nicht gibt. Solche Systeme werden **nicht** gebaut; die Langstreckensysteme wirken gegen Flugzeuge, Hubschrauber,
+Drohnen und Marschflugkörper. Ebenso keine C-RAM-Abwehr gegen Granaten (keine abfangbaren Geschosse).
+
+## 3. Zielbestand Luftverteidigung je Staat
+
+| Staat | VSHORAD (Trupp) | SHORAD (Fahrzeug) | MRAD | LRAD (strategisch) | Radar |
+|---|---|---|---|---|---|
+| DEU | Fliegerfaust Stinger | Ozelot (Wiesel 2 LeFlaSys), Skyranger 30, Gepard | IRIS-T SLM | Patriot | TRML-4D, Patriot AN/MPQ-65, Feuerleitstand |
+| USA | Stinger MANPADS | Avenger, M-SHORAD | NASAMS (IFPC) | Patriot | Sentinel AN/MPQ-64, AN/MPQ-65, ECS |
+| RUS | Igla-S / Verba | Strela-10M3, Tor-M2, Pantsir-S1, Tunguska | Buk-M3 | S-400 (S-300V4) | 96L6E, 92N6E, Kuppel-/Gefechtsstand 55K6E |
+| GBR | Starstreak LML | Stormer HVM | Sky Sabre (CAMM) | – (Sky Sabre höchste Stufe) | Giraffe AMB |
+| CHN | QW-2 / FN-16 | PGZ-09, HQ-17A | HQ-16 | HQ-9B | HT-233, Feuerleitstand |
+| FRA | Mistral 3 | Serval Mistral, VL MICA | VL MICA / Crotale NG | SAMP/T NG | Ground Fire 300, Feuerleitstand |
+
+Gliederungen: Trupp → Zug → Batterie → Bataillon (Heer); Feuereinheit → Staffel/Batterie → Bataillon/Regiment
+(Luftwaffe). Gemischte Verbände (z. B. russische Flugabwehrbrigade: Buk + Tor) erst, wenn die Einzelsysteme stehen.
+
+## 4. Zielbestand übrige Rollen (nationale Muster statt allgemein)
+
+| Rolle | DEU | USA | RUS | GBR | CHN | FRA |
+|---|---|---|---|---|---|---|
+| Gefechtsstand | (vorh.) | M1087 FMTV mit Kabine | KamAZ-Kabine (R-142) | MAN SV Kabine | Shaanxi Kabine | Kerax Kabine |
+| Fernmelde / Satellit | HX mit Kabine | WIN-T auf FMTV | R-416 auf KamAZ | Falcon auf MAN SV | auf Shaanxi | auf Kerax |
+| EloKa | Fuchs EloKa | TLS (Stryker) | Borisoglebsk-2 (MT-LB), Krasukha | Landseer-Kabine | Kabine | VAB EloKa |
+| Kleindrohne | Aladin | Puma RQ-20 | Orlan-10 | Puma | ASN-209 (klein) | DRAC |
+| Instandsetzung | (vorh.) | M1089 Werkstatt | KamAZ-Werkstatt | MAN SV Werkstatt | Shaanxi Werkstatt | Kerax Werkstatt |
+| Brückenleger | Leguan | M1074 JABS | MTU-72 | Titan | GQL-111 | PTA (Leclerc) |
+| Pionierpanzer | Kodiak | M1150 ABV | IMR-3M | Trojan | GCZ-110 | EBG |
+| Minenräumer | Keiler | M1150 ABV | UR-77 | Trojan (Pflug) | GZM-003 | Souvim |
+| Pionier-Lkw | (vorh.) | M1083 | KamAZ | MAN SV | Shaanxi | Kerax |
+| Artillerieortung | COBRA | AN/TPQ-53 | Zoopark-1M | MAMBA | SLC-2 | COBRA |
+| gez. Geschütz | – | M777 | 2A65 Msta-B | L118 | PL-96 | TRF1 |
+| Jeep | – | (JLTV) | UAZ Patriot | Land Rover Wolf | BJ2022 | VLTT P4 |
+| Spezialkräfte | – | – | – | Supacat HMT | – | VLFS |
+| DEU-Lücken | MARS II, Mörser-Wiesel, Startgerät nach Zuordnung | | | | | |
+
+Die Liste wird je Meilenstein per Websuche geprüft (Bezeichnung, Masse, Leistung, Geschwindigkeit, Reichweite, Maße;
+Quelle mit Abrufdatum in `source`, wie in NR-4). Was sich nicht belegen lässt, ist als Schätzung gekennzeichnet.
+Modelle aus dem Teilebaukasten (`Scripts/Blender/milkit.py`), gattungstypisch und frei gestaltet.
+
+## 5. Meilensteine
+
+| Meilenstein | Inhalt | Prüfung |
+|---|---|---|
+| **NV-M1 Taktische Luftverteidigung** | VSHORAD-Trupps, SHORAD- und MRAD-Fahrzeuge mit Radar/Feuerleitung je Staat, Gliederungen bis Bataillon; Ersetzung so, dass jede Gliederung ihr eigenes System führt | Katalogtest, Gefechtstest Flugabwehr je Ebene |
+| **NV-M2 Strategische Luftverteidigung** | LRAD je Staat (S-400 neu), Frühwarnradar, Feuerleitung, Gliederung bis Bataillon/Regiment | Test: Startgerät feuert mit Zuweisung auf einen Träger vor dem Abwurf |
+| **NV-M3 Führung, Fernmelde, EloKa, Drohnen** | nationale Muster für CommandTruck, CommsMast, Satcom, EW, SmallUAV | `ForceSelectPurity`: keine allgemeinen Führungsfahrzeuge |
+| **NV-M4 Pioniere** | Brückenleger, Pionierpanzer, Minenräumer, Pionier-Lkw | Pioniertests mit nationalen Fahrzeugen |
+| **NV-M5 Artillerie und Rest** | Artillerieortung, gezogene Geschütze, Jeeps, Spezialkräfte, Werkstatt, DEU-Lücken (MARS II, Mörser) | Katalogtest |
+| **NV-M6 Fehlende Gliederungen** | US-Panzerbrigade, Airborne-Bataillon/-Brigade; RUS Panzerregiment, VDV-Bataillon, Hubschrauber der VKS | Katalogtest, Aufstellung |
+| **NV-M7 Abschluss** | Bericht ohne allgemeine Fahrzeuge (außer begründet), Modellprüfung, Lastfälle, Doku | volle Testreihe |
+
+## 6. Offene Fragen an den Benutzer (Vorschläge gelten, bis du anders entscheidest)
+
+1. **Raketenabwehr (THAAD, S-500, Arrow):** nicht bauen, weil es keine ballistischen Ziele gibt? Vorschlag: ja,
+   weglassen.
+2. **Altgeräte:** Gepard (DEU) und Tunguska (RUS) bleiben als zusätzliche Auswahl neben den aktuellen Systemen?
+   Vorschlag: ja.
+3. **Stand der Daten:** 2022 wie bisher? Vorschlag: ja.
+
+## 7. Umsetzung
+
+### NV-M1 und NV-M2 Luftverteidigung (2026-12-06)
+
+Die offenen Fragen aus §6 gelten mit den Vorschlägen: keine Raketenabwehr, Gepard und Tunguska bleiben, Datenstand 2022.
+
+**Mechanik (eine Änderung):**
+- Ein Startgerät mit Zuweisung (`bNeedsRadar`) bekämpft Luftziele bis zur Reichweite des zuweisenden Radars im
+  Feuerleitbereich (3 km), nicht nur bis zu seiner eigenen Sicht (1 km).
+- Dafür gibt es `UMilVehicleSystemsSubsystem::GetAirCoverageRange`, genutzt in `UMilCombatSubsystem`.
+- Ohne diese Änderung hätten weitreichende Systeme nie weiter als 1 km gewirkt.
+
+**Daten** (`Scripts/make_nv_data.py`; Zeilen „Kapitel NV“; Quellen `Data/Real/SOURCES.md`):
+- **21 Flugkörper:**
+  - je Staat eine tragbare Waffe: Stinger, Verba, Starstreak, QW-2, Mistral 3;
+  - SHORAD: 9M333, 9M338, 57E6, HQ-17, VL MICA, CAMM, AMRAAM;
+  - MRAD: IRIS-T SL, 9M317M, HQ-16;
+  - LRAD: PAC-2 GEM-T (DEU/USA), 48N6E3, HQ-9B, Aster 30.
+- **Neue Spalten:** `guided_speed_mps` (Waffen) und `radar_range_m` (Fahrzeuge).
+- **22 Fahrzeuge:**
+  - Ozelot, Avenger, Strela-10M3, Pantsir-S1, Buk-M3 und HQ-17 mit eigenem Radar;
+  - Startgeräte NASAMS, HQ-16, VL MICA und S-400;
+  - Radare mit Feuerleitung: TRML-4D, Patriot-Radar (DEU/USA), Sentinel, Kupol, 92N6E, 96L6E, Giraffe AMB, HQ-16-Radar,
+    HT-233, GM200, Ground Fire 300.
+- **Nationale Flugkörper für vorhandene Fahrzeuge:** Patriot, IRIS-T SLM, Tor-M2K, Sky Sabre, HQ-9, SAMP/T sowie Stormer
+  und Serval (Starstreak bzw. Mistral statt Platzhalterkanone). Dazu die Flugabwehrschützen aller sechs Staaten.
+- **Ersetzung durch alle Ebenen:**
+  - Die allgemeine Feuerleitung wird je Staat zu einem nationalen Radar.
+  - Das allgemeine Startgerät ist jetzt das System mittlerer Reichweite: USA NASAMS, CHN HQ-16, FRA VL MICA, DEU
+    IRIS-T SLM.
+  - Strategische Systeme stehen ausdrücklich in ihren Gliederungen.
+- **Gliederungen:**
+  - Allgemeine Vorlagen aus `Scripts/Python/add_nv_orgs.py`: Fliegerfausttrupp und -zug, Batterie mit
+    eigenständigen Systemen, Feuereinheit und Batterie mit abgesetzten Startgeräten, Flugabwehrbataillon,
+    Flugabwehrraketengruppe der Luftwaffe.
+  - Dazu 67 nationale Gliederungen vom Trupp bis zum Bataillon bzw. Regiment, zum Beispiel DEU Heeresflugabwehrbataillon
+    und Flugabwehrraketengruppe Patriot, RUS ZRDN Buk-M3 und ZRP S-400.
+- **Modelle:** 22 Modelle aus `Scripts/Blender/build_vehicles11.py`, gattungstypisch nach vorhandenen Familien.
+
+**Tests:**
+- `MilSim.Data.NationAirDefense`: 26 Gliederungen führen über alle Ebenen nur nationale Flugabwehr, und jedes Startgerät
+  hat ein Radar.
+- `MilSim.Game.Integration.AirDefenseRange`: Ein Patriot-Startgerät mit Radarzuweisung startet auf einen Hubschrauber,
+  der weit außerhalb seiner eigenen Sicht ist.
+  Gemessen: Start bei 6,1 km (Radar 150 km, eigene Sicht 1 km).
+- Gattungstabelle (`branches.csv`): Flugabwehr aller sechs Staaten und die Flugabwehrraketen der Luftwaffe von DEU und
+  FRA reichen jetzt bis zum Bataillon. Patriot (USA) und Sky Sabre (GBR) stehen beim Heer (Gattung Flugabwehr).
+- Nebenbei behoben: CRARRV, DCL und Type 90 ARV hatten ihre Länge nur im Asset (KG-S2), nicht in `vehicles.csv`. Ein
+  neuer Import hätte sie zurückgedreht; die Länge steht jetzt in der Tabelle.
+- Volle Testreihe 560 grün.
+
+**Grenzen:**
+- Flugkörperzahl je Startgerät, Schaden und Durchschlag kommen von der allgemeinen Vorlage.
+- Fluggeschwindigkeiten und viele Fahrzeugmassen sind Schätzungen.
+- Das Kupol-Modell hat keinen Radaraufbau (Wanne der Tunguska-Familie).
+- Die Startgeräte von Pantsir und Buk haben ihre Kanonen bzw. ihr Zusammenspiel mit dem Ladefahrzeug nicht.
+- **Achtung:** `Scripts/make_nation_data.py` überschreibt inzwischen von Hand nachgetragene Werte (z. B. Maße in
+  `vehicles.csv`). Es soll nicht mehr ohne Abgleich laufen. Läuft es doch, muss danach `make_nv_data.py` folgen.
