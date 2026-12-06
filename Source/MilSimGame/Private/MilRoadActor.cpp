@@ -211,27 +211,138 @@ void AMilRoadActor::Rebuild()
 			SurfaceSubsystem->MarkLookupDirty();
 		}
 	}
-	for (UBoxComponent* Box : NavBoxes) { if (Box) { Box->DestroyComponent(); } }
-	for (UStaticMeshComponent* Mesh : Surfaces) { if (Mesh) { Mesh->DestroyComponent(); } }
-	NavBoxes.Reset();
-	Surfaces.Reset();
-	// ZG-M7: Fahrbahn als Band mit Querschnitt (statt je Abschnitt einer flachen Platte); ohne Gelaendematerial
-	// bleibt der Platzhalter ueber den Austauschpunkt (GR-M2)
-	BuildRibbon();
-	UMilVisualSubsystem* Visual = GetWorld() ? GetWorld()->GetSubsystem<UMilVisualSubsystem>() : nullptr;
-	// Platten je Abschnitt nur ohne Band (Schalter MilSim.Roads.Ribbon 0). N-1 (2026-12-01): Die unsichtbaren Platten
-	// unter dem Band sind weg - das "Raetsel" im Test VehicleCrossing lag am Test (Ziel kuerzer als die Kolonne).
-	const bool bHidePlanes = RibbonTriangles > 0;
-	UStaticMesh* Plane = Visual && !bHidePlanes ? Visual->ResolveMesh(MilSimTags::Visual_Road) : nullptr;
-	const UMilSimSettings* Settings = GetDefault<UMilSimSettings>();
+	for (int32 c = 0; c < Chunks.Num(); ++c)
+	{
+		ReleaseChunk(c);
+	}
+	SplitChunks();
+	// KG-M4: gestreamte Strassen bauen ihre Abschnitte erst auf Anforderung (UMilWorldSubsystem)
+	if (!bStreamChunks)
+	{
+		for (int32 c = 0; c < Chunks.Num(); ++c)
+		{
+			BuildChunk(c);
+		}
+	}
+}
+
+void AMilRoadActor::SplitChunks()
+{
+	Chunks.Reset();
+	AlongAt.Reset(Points.Num());
+	float Along = 0.f;
+	for (int32 k = 0; k < Points.Num(); ++k)
+	{
+		if (k > 0)
+		{
+			Along += static_cast<float>(FVector::Dist2D(Points[k - 1], Points[k]));
+		}
+		AlongAt.Add(Along);
+	}
+	if (Points.Num() < 2)
+	{
+		return;
+	}
+	// Ohne Streaming ein Abschnitt fuer die ganze Strasse (wie vor KG-M4)
+	const float Length = bStreamChunks ? MilSim::Roads::ChunkLengthCm : TNumericLimits<float>::Max();
+	const FTransform& ToWorld = GetActorTransform();
+	const float Margin = GetWidth() * 0.5f + MilSim::Roads::PostOffsetCm + 200.f;
+	int32 First = 0;
+	for (int32 k = 1; k < Points.Num(); ++k)
+	{
+		if (k + 1 == Points.Num() || AlongAt[k] - AlongAt[First] >= Length)
+		{
+			FMilRoadChunk& Chunk = Chunks.AddDefaulted_GetRef();
+			Chunk.FirstPoint = First;
+			Chunk.LastPoint = k;
+			for (int32 p = First; p <= k; ++p)
+			{
+				const FVector W = ToWorld.TransformPosition(Points[p]);
+				Chunk.Bounds += FVector2D(W.X, W.Y);
+			}
+			Chunk.Bounds = Chunk.Bounds.ExpandBy(Margin);
+			First = k;
+		}
+	}
+}
+
+int32 AMilRoadActor::NumBuiltChunks() const
+{
+	int32 Built = 0;
+	for (const FMilRoadChunk& Chunk : Chunks)
+	{
+		Built += Chunk.bBuilt ? 1 : 0;
+	}
+	return Built;
+}
+
+float AMilRoadActor::ChunkDistance(int32 Chunk, TConstArrayView<FVector> Where) const
+{
+	if (!Chunks.IsValidIndex(Chunk))
+	{
+		return TNumericLimits<float>::Max();
+	}
+	const FBox2D& Box = Chunks[Chunk].Bounds;
+	float Best = TNumericLimits<float>::Max();
+	for (const FVector& P : Where)
+	{
+		Best = FMath::Min(Best, FMath::Sqrt(static_cast<float>(Box.ComputeSquaredDistanceToPoint(FVector2D(P.X, P.Y)))));
+	}
+	return Best;
+}
+
+#define MIL_ROAD_TOTAL(Field) int32 Sum = 0; for (const FMilRoadChunk& Chunk : Chunks) { Sum += Chunk.Field; } return Sum;
+int32 AMilRoadActor::GetRibbonTriangles() const { MIL_ROAD_TOTAL(Triangles) }
+int32 AMilRoadActor::GetPostCount() const { MIL_ROAD_TOTAL(Posts) }
+int32 AMilRoadActor::GetSignCount() const { MIL_ROAD_TOTAL(Signs) }
+int32 AMilRoadActor::GetJunctionDropped() const { MIL_ROAD_TOTAL(JunctionDropped) }
+int32 AMilRoadActor::GetJunctionRecolored() const { MIL_ROAD_TOTAL(JunctionRecolored) }
+#undef MIL_ROAD_TOTAL
+
+void AMilRoadActor::ReleaseChunk(int32 Index)
+{
+	if (!Chunks.IsValidIndex(Index))
+	{
+		return;
+	}
+	FMilRoadChunk& Chunk = Chunks[Index];
+	DestroyChunkVisuals(Chunk);
+	for (UBoxComponent* Box : Chunk.NavBoxes) { if (Box) { Box->DestroyComponent(); } }
+	Chunk.NavBoxes.Reset();
+	Chunk.bBuilt = false;
+}
+
+void AMilRoadActor::DestroyChunkVisuals(FMilRoadChunk& Chunk)
+{
+	for (UStaticMeshComponent* Mesh : Chunk.Surfaces) { if (Mesh) { Mesh->DestroyComponent(); } }
+	Chunk.Surfaces.Reset();
+	for (UInstancedStaticMeshComponent* Set : { Chunk.PostBodies.Get(), Chunk.PostBands.Get(), Chunk.SignPoles.Get() })
+	{
+		if (Set) { Set->DestroyComponent(); }
+	}
+	if (Chunk.Ribbon) { Chunk.Ribbon->DestroyComponent(); }
+	if (Chunk.SignPlates) { Chunk.SignPlates->DestroyComponent(); }
+	Chunk.PostBodies = Chunk.PostBands = Chunk.SignPoles = nullptr;
+	Chunk.Ribbon = Chunk.SignPlates = nullptr;
+	Chunk.Triangles = Chunk.Posts = Chunk.Signs = Chunk.JunctionDropped = Chunk.JunctionRecolored = 0;
+}
+
+void AMilRoadActor::BuildChunk(int32 Index)
+{
+	if (!Chunks.IsValidIndex(Index) || Chunks[Index].bBuilt)
+	{
+		return;
+	}
+	FMilRoadChunk& Chunk = Chunks[Index];
+	Chunk.bBuilt = true;
 	const float W = GetWidth();
-	for (int32 k = 0; k + 1 < Points.Num(); ++k)
+	for (int32 k = Chunk.FirstPoint; k < Chunk.LastPoint; ++k)
 	{
 		const FVector A = Points[k], B = Points[k + 1];
 		const FVector Mid = (A + B) * 0.5f;
 		const float Length = static_cast<float>(FVector::Dist2D(A, B)) + W * 0.5f; // Ueberlappung an den Knicken
 		const FRotator Rotation(0.f, (B - A).GetSafeNormal2D().Rotation().Yaw, 0.f);
-		UBoxComponent* Box = NewObject<UBoxComponent>(this, *FString::Printf(TEXT("RoadNav%d"), k), RF_Transient);
+		UBoxComponent* Box = NewObject<UBoxComponent>(this, MakeUniqueObjectName(this, UBoxComponent::StaticClass(), *FString::Printf(TEXT("RoadNav%d"), k)), RF_Transient);
 		Box->SetupAttachment(Root);
 		Box->SetRelativeLocation(Mid + FVector(0.f, 0.f, 50.f));
 		Box->SetRelativeRotation(Rotation);
@@ -242,42 +353,64 @@ void AMilRoadActor::Rebuild()
 		Box->SetAreaClassOverride(UMilNavArea_Road::StaticClass());
 		Box->SetCanEverAffectNavigation(true);
 		Box->RegisterComponent();
-		NavBoxes.Add(Box);
-		if (Plane)
+		Chunk.NavBoxes.Add(Box);
+		// Nach BeginPlay gebaute Abschnitte (Streaming) selbst beim Navmesh anmelden; vorher macht das BeginPlay
+		if (HasActorBegunPlay())
 		{
-			UStaticMeshComponent* Mesh = NewObject<UStaticMeshComponent>(this, *FString::Printf(TEXT("RoadSurface%d"), k), RF_Transient);
-			Mesh->SetupAttachment(Root);
-			Mesh->SetStaticMesh(Plane);
-			Mesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-			Mesh->SetCanEverAffectNavigation(false);
-			Mesh->SetCastShadow(false);
-			Mesh->SetRelativeLocation(Mid + FVector(0.f, 0.f, 2.f));
-			Mesh->SetRelativeRotation(Rotation);
-			Mesh->SetRelativeScale3D(FVector(Length / 100.f, W / 100.f, 1.f));
-			if (UMaterialInterface* Base = Settings->WaterMaterial.LoadSynchronous())
-			{
-				Mesh->SetMaterial(0, Base);
-			}
-			Mesh->SetVisibility(!bHidePlanes);
-			Mesh->RegisterComponent();
-			if (UMaterialInstanceDynamic* Material = Mesh->CreateDynamicMaterialInstance(0))
-			{
-				Material->SetVectorParameterValue(TEXT("Color"), RoadClass == EMilRoadClass::Track ? FLinearColor(0.45f, 0.38f, 0.28f) : FLinearColor(0.22f, 0.22f, 0.24f));
-				Material->SetScalarParameterValue(TEXT("Opacity"), 1.f);
-			}
-			Surfaces.Add(Mesh);
+			FNavigationSystem::UpdateComponentData(*Box);
 		}
+	}
+	BuildChunkVisuals(Chunk);
+}
+
+void AMilRoadActor::BuildChunkVisuals(FMilRoadChunk& Chunk)
+{
+	DestroyChunkVisuals(Chunk);
+	// ZG-M7: Fahrbahn als Band mit Querschnitt (statt je Abschnitt einer flachen Platte); ohne Gelaendematerial
+	// bleibt der Platzhalter ueber den Austauschpunkt (GR-M2)
+	BuildRibbon(Chunk);
+	UMilVisualSubsystem* Visual = GetWorld() ? GetWorld()->GetSubsystem<UMilVisualSubsystem>() : nullptr;
+	// Platten je Abschnitt nur ohne Band (Schalter MilSim.Roads.Ribbon 0). N-1 (2026-12-01): Die unsichtbaren Platten
+	// unter dem Band sind weg - das "Raetsel" im Test VehicleCrossing lag am Test (Ziel kuerzer als die Kolonne).
+	const bool bHidePlanes = Chunk.Triangles > 0;
+	UStaticMesh* Plane = Visual && !bHidePlanes ? Visual->ResolveMesh(MilSimTags::Visual_Road) : nullptr;
+	if (!Plane)
+	{
+		return;
+	}
+	const UMilSimSettings* Settings = GetDefault<UMilSimSettings>();
+	const float W = GetWidth();
+	for (int32 k = Chunk.FirstPoint; k < Chunk.LastPoint; ++k)
+	{
+		const FVector A = Points[k], B = Points[k + 1];
+		const FVector Mid = (A + B) * 0.5f;
+		const float Length = static_cast<float>(FVector::Dist2D(A, B)) + W * 0.5f;
+		const FRotator Rotation(0.f, (B - A).GetSafeNormal2D().Rotation().Yaw, 0.f);
+		UStaticMeshComponent* Mesh = NewObject<UStaticMeshComponent>(this, MakeUniqueObjectName(this, UStaticMeshComponent::StaticClass(), *FString::Printf(TEXT("RoadSurface%d"), k)), RF_Transient);
+		Mesh->SetupAttachment(Root);
+		Mesh->SetStaticMesh(Plane);
+		Mesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		Mesh->SetCanEverAffectNavigation(false);
+		Mesh->SetCastShadow(false);
+		Mesh->SetRelativeLocation(Mid + FVector(0.f, 0.f, 2.f));
+		Mesh->SetRelativeRotation(Rotation);
+		Mesh->SetRelativeScale3D(FVector(Length / 100.f, W / 100.f, 1.f));
+		if (UMaterialInterface* Base = Settings->WaterMaterial.LoadSynchronous())
+		{
+			Mesh->SetMaterial(0, Base);
+		}
+		Mesh->RegisterComponent();
+		if (UMaterialInstanceDynamic* Material = Mesh->CreateDynamicMaterialInstance(0))
+		{
+			Material->SetVectorParameterValue(TEXT("Color"), RoadClass == EMilRoadClass::Track ? FLinearColor(0.45f, 0.38f, 0.28f) : FLinearColor(0.22f, 0.22f, 0.24f));
+			Material->SetScalarParameterValue(TEXT("Opacity"), 1.f);
+		}
+		Chunk.Surfaces.Add(Mesh);
 	}
 }
 
-void AMilRoadActor::BuildRibbon()
+void AMilRoadActor::BuildRibbon(FMilRoadChunk& Chunk)
 {
-	if (Ribbon)
-	{
-		Ribbon->DestroyComponent();
-		Ribbon = nullptr;
-	}
-	RibbonTriangles = 0;
 	UMaterialInterface* Material = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/MilSim/Materials/M_MilTerrain.M_MilTerrain"), nullptr, LOAD_NoWarn | LOAD_Quiet);
 	if (!Material || Points.Num() < 2 || !GetWorld() || CVarMilRoadRibbon.GetValueOnGameThread() == 0)
 	{
@@ -303,8 +436,6 @@ void AMilRoadActor::BuildRibbon()
 		}
 		Bands = MoveTemp(Strips);
 	}
-	JunctionDropped = 0;
-	JunctionRecolored = 0;
 	// ZG-M8: Andere Strassen in einer Zelle des Teilstueck-Rasters (nur waehrend ShapeJunctions)
 	auto OthersAt = [this](const FVector& World) -> const TArray<AMilRoadActor*>*
 	{
@@ -343,8 +474,9 @@ void AMilRoadActor::BuildRibbon()
 	// dazwischen je RowStepCm
 	struct FRow { FVector Center; FVector Side; float Along; };
 	TArray<FRow> Rows;
-	float Along = 0.f;
-	for (int32 k = 0; k + 1 < Points.Num(); ++k)
+	// KG-M4: nur die Teilstuecke des Abschnitts; Laenge ab Strassenanfang (gleiche Strichphase wie ungeteilt)
+	float Along = AlongAt.IsValidIndex(Chunk.FirstPoint) ? AlongAt[Chunk.FirstPoint] : 0.f;
+	for (int32 k = Chunk.FirstPoint; k < Chunk.LastPoint; ++k)
 	{
 		const FVector A = Points[k], B = Points[k + 1];
 		const FVector Dir = (B - A).GetSafeNormal2D();
@@ -381,6 +513,21 @@ void AMilRoadActor::BuildRibbon()
 		{
 			Rows.Add({ B, FVector(-Dir.Y, Dir.X, 0.f), Along });
 		}
+	}
+	// Abschnitt vor dem Strassenende: letzte Reihe wie die erste Reihe des naechsten Abschnitts (gleiche Ecken an der Naht)
+	if (Chunk.LastPoint + 1 < Points.Num())
+	{
+		const int32 k = Chunk.LastPoint;
+		const FVector Dir = (Points[k + 1] - Points[k]).GetSafeNormal2D();
+		const FVector Prev = (Points[k] - Points[k - 1]).GetSafeNormal2D();
+		FVector Joint = Dir.IsNearlyZero() ? Prev : Dir;
+		float Stretch = 1.f;
+		if (!Dir.IsNearlyZero() && !Prev.IsNearlyZero())
+		{
+			Joint = (Prev + Dir).GetSafeNormal2D();
+			Stretch = 1.f / FMath::Max(static_cast<float>(FVector::DotProduct(Joint, Dir)), 0.5f);
+		}
+		Rows.Add({ Points[k], FVector(-Joint.Y, Joint.X, 0.f) * Stretch, AlongAt[k] });
 	}
 	if (Rows.Num() < 2)
 	{
@@ -457,7 +604,8 @@ void AMilRoadActor::BuildRibbon()
 		Local.Z += Lift;
 		return Local;
 	};
-	Ribbon = NewObject<UProceduralMeshComponent>(this, TEXT("RoadRibbon"), RF_Transient);
+	UProceduralMeshComponent* Ribbon = NewObject<UProceduralMeshComponent>(this, MakeUniqueObjectName(this, UProceduralMeshComponent::StaticClass(), TEXT("RoadRibbon")), RF_Transient);
+	Chunk.Ribbon = Ribbon;
 	Ribbon->SetupAttachment(Root);
 	Ribbon->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	Ribbon->SetCanEverAffectNavigation(false);
@@ -507,13 +655,13 @@ void AMilRoadActor::BuildRibbon()
 					}
 					if (bUnder)
 					{
-						++JunctionDropped;
+						++Chunk.JunctionDropped;
 						continue;
 					}
 					if (bMouth && Base != Band.JunctionColor)
 					{
 						Base = Band.JunctionColor;
-						++JunctionRecolored;
+						++Chunk.JunctionRecolored;
 					}
 					for (const AMilRoadActor* Other : *Others)
 					{
@@ -540,10 +688,10 @@ void AMilRoadActor::BuildRibbon()
 		}
 		Ribbon->CreateMeshSection(Section, Vertices, Triangles, Normals, UVs, Colors, TArray<FProcMeshTangent>(), false);
 		Ribbon->SetMaterial(Section, Material);
-		RibbonTriangles += Triangles.Num() / 3;
+		Chunk.Triangles += Triangles.Num() / 3;
 		++Section;
 	}
-	BuildFurniture();
+	BuildFurniture(Chunk);
 }
 
 bool AMilRoadActor::CoveredByOtherRoad(const FVector& World) const
@@ -567,17 +715,8 @@ bool AMilRoadActor::CoveredByOtherRoad(const FVector& World) const
 	return false;
 }
 
-void AMilRoadActor::BuildFurniture()
+void AMilRoadActor::BuildFurniture(FMilRoadChunk& Chunk)
 {
-	for (UInstancedStaticMeshComponent* Set : { PostBodies.Get(), PostBands.Get(), SignPoles.Get() })
-	{
-		if (Set) { Set->DestroyComponent(); }
-	}
-	if (SignPlates) { SignPlates->DestroyComponent(); }
-	PostBodies = PostBands = SignPoles = nullptr;
-	SignPlates = nullptr;
-	PostCount = 0;
-	SignCount = 0;
 	UWorld* World = GetWorld();
 	UMilVisualSubsystem* Visual = World ? World->GetSubsystem<UMilVisualSubsystem>() : nullptr;
 	UStaticMesh* Cube = Visual ? Visual->GetPlaceholderMesh(EMilPlaceholderShape::Cube) : nullptr;
@@ -610,7 +749,7 @@ void AMilRoadActor::BuildFurniture()
 	};
 	auto MakeSet = [&](const TCHAR* Name, const FLinearColor& Color) -> UInstancedStaticMeshComponent*
 	{
-		UInstancedStaticMeshComponent* Set = NewObject<UInstancedStaticMeshComponent>(this, Name, RF_Transient);
+		UInstancedStaticMeshComponent* Set = NewObject<UInstancedStaticMeshComponent>(this, MakeUniqueObjectName(this, UInstancedStaticMeshComponent::StaticClass(), Name), RF_Transient);
 		Set->SetupAttachment(Root);
 		Set->SetStaticMesh(Cube);
 		Set->SetMaterial(0, Placeholder);
@@ -629,9 +768,10 @@ void AMilRoadActor::BuildFurniture()
 	TArray<FTransform> Bodies, Bands;
 	if (HasPosts(RoadClass))
 	{
-		float Along = 0.f;
-		float Next = PostSpacingCm * 0.5f;
-		for (int32 k = 0; k + 1 < Points.Num(); ++k)
+		// KG-M4: Pfostenraster ab Strassenanfang - der erste Pfosten des Abschnitts liegt auf demselben Raster
+		float Along = AlongAt.IsValidIndex(Chunk.FirstPoint) ? AlongAt[Chunk.FirstPoint] : 0.f;
+		float Next = PostSpacingCm * 0.5f + FMath::Max(0.f, FMath::CeilToFloat((Along - PostSpacingCm * 0.5f) / PostSpacingCm)) * PostSpacingCm;
+		for (int32 k = Chunk.FirstPoint; k < Chunk.LastPoint; ++k)
 		{
 			const FVector A = Points[k], B = Points[k + 1];
 			const FVector Dir = (B - A).GetSafeNormal2D();
@@ -670,11 +810,11 @@ void AMilRoadActor::BuildFurniture()
 	}
 	if (!Bodies.IsEmpty())
 	{
-		PostBodies = MakeSet(TEXT("RoadPostBodies"), FLinearColor(0.85f, 0.85f, 0.82f));
-		PostBands = MakeSet(TEXT("RoadPostBands"), FLinearColor(0.03f, 0.03f, 0.03f));
-		PostBodies->AddInstances(Bodies, false, false);
-		PostBands->AddInstances(Bands, false, false);
-		PostCount = Bodies.Num();
+		Chunk.PostBodies = MakeSet(TEXT("RoadPostBodies"), FLinearColor(0.85f, 0.85f, 0.82f));
+		Chunk.PostBands = MakeSet(TEXT("RoadPostBands"), FLinearColor(0.03f, 0.03f, 0.03f));
+		Chunk.PostBodies->AddInstances(Bodies, false, false);
+		Chunk.PostBands->AddInstances(Bands, false, false);
+		Chunk.Posts = Bodies.Num();
 	}
 
 	// Schilder "Vorfahrt gewaehren": nur waehrend ShapeJunctions bekannt. Entlang der Mittellinie in Schritten von
@@ -702,7 +842,7 @@ void AMilRoadActor::BuildFurniture()
 	};
 	struct FSign { FVector At; FVector Facing; };
 	TArray<FSign> Signs;
-	for (int32 k = 0; k + 1 < Points.Num(); ++k)
+	for (int32 k = Chunk.FirstPoint; k < Chunk.LastPoint; ++k)
 	{
 		const FVector A = Points[k], B = Points[k + 1];
 		const FVector Dir = (B - A).GetSafeNormal2D();
@@ -738,7 +878,8 @@ void AMilRoadActor::BuildFurniture()
 	{
 		return;
 	}
-	SignPoles = MakeSet(TEXT("RoadSignPoles"), FLinearColor(0.35f, 0.35f, 0.36f));
+	UInstancedStaticMeshComponent* SignPoles = MakeSet(TEXT("RoadSignPoles"), FLinearColor(0.35f, 0.35f, 0.36f));
+	Chunk.SignPoles = SignPoles;
 	UMaterialInterface* Terrain = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/MilSim/Materials/M_MilTerrain.M_MilTerrain"), nullptr, LOAD_NoWarn | LOAD_Quiet);
 	TArray<FVector> Vertices, Normals;
 	TArray<int32> Triangles;
@@ -779,10 +920,11 @@ void AMilRoadActor::BuildFurniture()
 		Triangle(Plate + Sign.Facing * 3.5f, Right, -Sign.Facing, 90.f, FColor(110, 110, 112, 0));	// Rueckseite
 	}
 	SignPoles->AddInstances(Poles, false, false);
-	SignCount = Poles.Num();
+	Chunk.Signs = Poles.Num();
 	if (Terrain && !Vertices.IsEmpty())
 	{
-		SignPlates = NewObject<UProceduralMeshComponent>(this, TEXT("RoadSignPlates"), RF_Transient);
+		UProceduralMeshComponent* SignPlates = NewObject<UProceduralMeshComponent>(this, MakeUniqueObjectName(this, UProceduralMeshComponent::StaticClass(), TEXT("RoadSignPlates")), RF_Transient);
+		Chunk.SignPlates = SignPlates;
 		SignPlates->SetupAttachment(Root);
 		SignPlates->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 		SignPlates->SetCanEverAffectNavigation(false);
@@ -800,7 +942,8 @@ bool AMilRoadActor::WinsJunctionOver(const AMilRoadActor& Other) const
 
 void AMilRoadActor::ShapeJunctions(const TArray<AMilRoadActor*>& Roads)
 {
-	TMap<FIntPoint, TArray<AMilRoadActor*>> Cells;
+	TSharedPtr<TMap<FIntPoint, TArray<AMilRoadActor*>>> SharedCells = MakeShared<TMap<FIntPoint, TArray<AMilRoadActor*>>>();
+	TMap<FIntPoint, TArray<AMilRoadActor*>>& Cells = *SharedCells;
 	for (AMilRoadActor* Road : Roads)
 	{
 		if (!Road || Road->Points.Num() < 2)
@@ -830,8 +973,16 @@ void AMilRoadActor::ShapeJunctions(const TArray<AMilRoadActor*>& Roads)
 	for (AMilRoadActor* Road : Affected)
 	{
 		Road->JunctionCells = &Cells;
-		Road->BuildRibbon();
-		Road->JunctionCells = nullptr;
+		for (FMilRoadChunk& Chunk : Road->Chunks)
+		{
+			if (Chunk.bBuilt)
+			{
+				Road->BuildChunkVisuals(Chunk);
+			}
+		}
+		// KG-M4: gestreamte Strassen behalten die Zellen fuer spaeter gebaute Abschnitte
+		Road->SharedJunctionCells = Road->bStreamChunks ? SharedCells : nullptr;
+		Road->JunctionCells = Road->bStreamChunks ? &Cells : nullptr;
 	}
 }
 
@@ -844,13 +995,16 @@ void AMilRoadActor::OnConstruction(const FTransform& Transform)
 void AMilRoadActor::BeginPlay()
 {
 	Super::BeginPlay();
-	if (NavBoxes.Num() + 1 != Points.Num())
+	if (Chunks.IsEmpty() || AlongAt.Num() != Points.Num())
 	{
 		Rebuild();
 	}
-	for (UBoxComponent* Box : NavBoxes)
+	for (const FMilRoadChunk& Chunk : Chunks)
 	{
-		FNavigationSystem::UpdateComponentData(*Box);
+		for (UBoxComponent* Box : Chunk.NavBoxes)
+		{
+			FNavigationSystem::UpdateComponentData(*Box);
+		}
 	}
 	if (UMilSurfaceSubsystem* SurfaceSubsystem = GetWorld()->GetSubsystem<UMilSurfaceSubsystem>())
 	{

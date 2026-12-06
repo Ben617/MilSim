@@ -59,6 +59,30 @@ gestartet:
 Die Suche nach Engstellen läuft alle 5 Schritte und nur für Führer mit Weg. Die Traglastprüfung schlägt einmal je
 Landfahrzeug und Schritt im Bauwerksraster nach. Beides ist nicht messbar.
 
+## KG-M4 Straßen streamen (2026-12-06)
+
+Straßen werden in Abschnitte von rund 500 m geteilt. Band, Leitpfosten, Schilder und unsichtbare Fahrflächen gibt es
+je Abschnitt nur im Umkreis von 3 km um die Rufer (Navmesh-Rufer); ab 3,75 km wird abgebaut. Je Schritt werden höchstens
+4 ms gebaut, der nächste Abschnitt zuerst; beim Laden ohne Grenze. Die Simulation (Straßenraster, Oberfläche,
+Fahrgeschwindigkeit) hängt nicht an den Abschnitten. Aktiv nur mit gestreamtem Gelände (Brigadekarte, erzeugte Karten
+ab 64 km²); kleine Karten bauen alles wie bisher.
+
+`MilSimPerf.MapSize`, Startwert 1 (vorher = KG-M6 vom 2026-11-30; Speicher = Zuwachs, streut):
+
+| Karte | Orte je km² | Aufbau | Speicher | Komponenten | Spielstand | Schritt |
+|---|---|---|---|---|---|---|
+| 8 × 8 km | 0,4 | 14,7 → 13,2 s | ~0,3 → ~0,5 GB | 22 605 → 18 093 | 1,5 → 1,4 MB | 0,8 → 0,8 ms |
+| 12 × 12 km | 0,4 | 16,0 → 12,5 s | ~0,4 → ~0,4 GB | 45 294 → 26 302 | 3,2 MB | 6,2 → 6,1 ms |
+| 20 × 20 km | 0,4 | 28,7 → 20,9 s | ~0,8 → ~0,7 GB | 118 991 → 58 361 | 8,8 MB | 9,2 → 7,9 ms |
+| 20 × 40 km | 0,15 | 26,0 → 20,5 s | ~2,2 → ~1,5 GB | 111 898 → 51 798 | 10,8 MB | 9,6 → 8,2 ms |
+| 20 × 40 km | 0,4 | 51,5 → 34,8 s | ~2,2 → ~1,4 GB | 233 094 → 108 545 | 17,4 → 17,3 MB | 14,9 → 11,4 ms |
+| 20 × 40 km | 2 | 82,2 → 66,8 s | ~3,2 → ~2,5 GB | 525 765 → 298 847 | 21,3 → 21,2 MB | 17,8 → 14,1 ms |
+
+**Ergebnis:** Aufbau 18–32 % schneller, Komponenten etwa halbiert, Speicher auf der großen Karte −0,7 GB, Schritt
+−1 bis −3,7 ms. Die 8-×-8-km-Karte streamt nicht (unter 64 km²), ihr Unterschied ist Messstreuung. Prüfung im Test
+`MilSim.World.LargeMap`: 22 von 157 Abschnitten gebaut, keiner nahe einem Rufer fehlt, keiner jenseits der Abbaugrenze
+steht.
+
 ## KG Nachtrag: Bildrate auf der großen Karte (2026-11-30)
 
 Neuer Lastfall `MilSimPerf.GraphicsWorld.World_<Soldaten>_<Near|Wide|Pan>_P<Stufe>` (`MilGraphicsTests.cpp`, Aufruf

@@ -77,7 +77,7 @@ Ohne diese Rückmeldung bauen die nächsten Kapitel auf ungeprüftem Bild auf.
    Roadmap und wurde mehrfach vorgezogen überholt.
 7. Veteranen auf der Weltkarten-Seite. Das gehört zu `weltkarte`, dort wird nur gelesen.
 8. Entscheidung über die rund 300 Ton-Platzhalter, die nicht eingecheckt sind.
-9. KG-M4 Straßen streamen (zurückgestellt).
+9. KG-M4 Straßen streamen – **umgesetzt 2026-12-06** (`docs/PERFORMANCE.md`, „KG-M4 Straßen streamen“).
 
 **F. Zusammenführung mit `weltkarte`**
 10. Laut Vorgabe keine Zusammenführung. Der Abstand wächst aber, und GS-M3 bis GS-M6 gibt es doppelt. Je später

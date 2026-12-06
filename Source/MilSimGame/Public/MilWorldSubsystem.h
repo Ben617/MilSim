@@ -79,6 +79,12 @@ public:
 	int32 NumInterestPoints() const { return InterestPoints.Num(); }
 	int32 NumInvokers() const { return Invokers.Num(); }
 	int32 NumStreamingChanges() const { return StreamingChanges; }
+	// KG-M4: Strassenabschnitte nur um die Interessenpunkte (gestreamte Karten). bUnlimited baut alle faelligen auf
+	// einmal (Laden), sonst nach Zeitbudget MilSim::Roads::StreamBudgetMs, die naechsten zuerst. Liefert die Zahl der
+	// gebauten und abgebauten Abschnitte.
+	int32 UpdateRoadStreaming(bool bUnlimited);
+	// gebaute und alle Abschnitte ueber alle Strassen (Tests, Messung)
+	void CountRoadChunks(int32& OutBuilt, int32& OutTotal) const;
 
 	// Fernwegplanung (W-M3): grober Weg ueber ein Kostenraster aus Hoehenfeld, Flaechenkarte und Strassen; das
 	// Navmesh uebernimmt die Feinplanung zwischen den Punkten. Liefert false, wenn es keinen groben Weg gibt.

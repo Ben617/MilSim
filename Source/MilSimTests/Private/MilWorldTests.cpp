@@ -7,6 +7,8 @@
 #include "MilSimulationSubsystem.h"
 #include "MilSurfaceSubsystem.h"
 #include "MilTerrainActor.h"
+#include "MilRoadActor.h"
+#include "EngineUtils.h"
 #include "MilTestHelpers.h"
 #include "MilUnitSubsystem.h"
 #include "MilVehicleDefinition.h"
@@ -431,6 +433,50 @@ bool FMilWorldLargeMapTest::RunTest(const FString& Parameters)
 		TestTrue(TEXT("Streaming hat nachgezogen"), WorldSubsystem->NumStreamingChanges() > ChangesBefore);
 		TestTrue(TEXT("dort steht jetzt Gelaende"),
 			W->LineTraceSingleByChannel(Hit, Params.Location + FVector(0.f, 0.f, 50000.f), Params.Location - FVector(0.f, 0.f, 50000.f), ECC_WorldStatic));
+
+		// KG-M4: Strassen streamen mit - Abschnitte nahe den Interessenpunkten stehen, ferne nicht. Das Zeitbudget
+		// baut je Sekunde nur einen Teil; nach einigen Sekunden muss alles Nahe stehen.
+		int32 Built = 0, Total = 0;
+		auto Check = [&](bool bReport) -> bool
+		{
+			WorldSubsystem->CountRoadChunks(Built, Total);
+			TArray<FVector> Points;
+			for (const AActor* Invoker : TActorRange<AActor>(W))
+			{
+				if (Invoker->GetActorLabel().StartsWith(TEXT("NavInvoker_")))
+				{
+					Points.Add(Invoker->GetActorLocation());
+				}
+			}
+			int32 NearMissing = 0, FarBuilt = 0, WithRibbon = 0, NotStreamed = 0;
+			for (AMilRoadActor* Road : TActorRange<AMilRoadActor>(W))
+			{
+				NotStreamed += Road->bStreamChunks ? 0 : 1;
+				for (int32 c = 0; c < Road->NumChunks(); ++c)
+				{
+					const float Distance = Road->ChunkDistance(c, Points);
+					NearMissing += Distance < MilSim::Roads::StreamRadiusCm * 0.9f && !Road->IsChunkBuilt(c) ? 1 : 0;
+					FarBuilt += Distance > MilSim::Roads::StreamRadiusCm * MilSim::Roads::StreamReleaseFactor * 1.1f && Road->IsChunkBuilt(c) ? 1 : 0;
+				}
+				WithRibbon += Road->GetRibbonTriangles() > 0 ? 1 : 0;
+			}
+			if (bReport)
+			{
+				AddInfo(FString::Printf(TEXT("Strassen: %d von %d Abschnitten gebaut (%d Strassen mit Band, %d Rufer); nah ohne Bau %d, fern gebaut %d"),
+					Built, Total, WithRibbon, Points.Num(), NearMissing, FarBuilt));
+				TestEqual(TEXT("alle Strassen streamen"), NotStreamed, 0);
+				TestTrue(TEXT("die Karte hat Strassenabschnitte"), Total > 0);
+				TestTrue(TEXT("nur ein Teil der Abschnitte steht"), Built > 0 && Built < Total);
+				TestEqual(TEXT("jeder nahe Abschnitt steht"), NearMissing, 0);
+				TestEqual(TEXT("kein ferner Abschnitt steht"), FarBuilt, 0);
+			}
+			return NearMissing == 0;
+		};
+		for (int32 Second = 0; Second < 20 && !Check(false); ++Second)
+		{
+			Simulation->RunStepsImmediately(20);
+		}
+		Check(true);
 		return true;
 	}));
 	ADD_LATENT_AUTOMATION_COMMAND(FEndPlayMapCommand());

@@ -61,7 +61,40 @@ namespace MilSim::Roads
 	MILSIMGAME_API bool HasPosts(EMilRoadClass RoadClass);
 	// Bekommt die Einmuendung von Minor in Major ein Schild? (nicht Feldwege, nicht Ortsstrasse in Ortsstrasse)
 	MILSIMGAME_API bool NeedsYieldSign(EMilRoadClass Minor, EMilRoadClass Major);
+	// KG-M4: Auf gestreamten Karten entstehen Band, Ausstattung und Navmesh-Quader je Abschnitt von etwa
+	// ChunkLengthCm nur im Umkreis StreamRadiusCm um die Interessenpunkte; abgebaut wird erst ausserhalb von
+	// StreamRadiusCm * StreamReleaseFactor (kein Flattern an der Grenze). Simulation (Contains, Untergrund, Raster) haengt
+	// nur am Linienzug und bleibt auf der ganzen Laenge.
+	inline constexpr float ChunkLengthCm = 50000.f;
+	inline constexpr float StreamRadiusCm = 300000.f;
+	inline constexpr float StreamReleaseFactor = 1.25f;
+	// Aufbauzeit je Streaming-Schritt im Spiel (ms); mindestens ein Abschnitt wird immer gebaut
+	inline constexpr double StreamBudgetMs = 4.0;
 }
+
+// KG-M4: Ein Abschnitt der Strasse (Teilstuecke FirstPoint .. LastPoint) mit seinen Komponenten
+USTRUCT()
+struct FMilRoadChunk
+{
+	GENERATED_BODY()
+
+	int32 FirstPoint = 0;
+	int32 LastPoint = 0;
+	FBox2D Bounds = FBox2D(ForceInit);	// Weltkoordinaten, um die halbe Breite vergroessert
+	bool bBuilt = false;
+	UPROPERTY(Transient) TArray<TObjectPtr<UBoxComponent>> NavBoxes;
+	UPROPERTY(Transient) TArray<TObjectPtr<UStaticMeshComponent>> Surfaces;
+	UPROPERTY(Transient) TObjectPtr<UProceduralMeshComponent> Ribbon;
+	UPROPERTY(Transient) TObjectPtr<UInstancedStaticMeshComponent> PostBodies;
+	UPROPERTY(Transient) TObjectPtr<UInstancedStaticMeshComponent> PostBands;
+	UPROPERTY(Transient) TObjectPtr<UInstancedStaticMeshComponent> SignPoles;
+	UPROPERTY(Transient) TObjectPtr<UProceduralMeshComponent> SignPlates;
+	int32 Triangles = 0;
+	int32 Posts = 0;
+	int32 Signs = 0;
+	int32 JunctionDropped = 0;
+	int32 JunctionRecolored = 0;
+};
 
 // Strasse als Linienzug (H2-M1): Punkte relativ zum Actor, Breite; erzeugt je Abschnitt eine Navmesh-Flaeche (UMilNavArea_Road, von
 // Fahrzeugen bevorzugt ueber UMilNavFilter_Vehicle), eine Platzhalter-Flaeche (Darstellung) und meldet sich beim Untergrund-Subsystem
@@ -84,6 +117,16 @@ public:
 	// Breite; 0 = Standard der Klasse (Fernstrasse 12 m, Landstrasse 7 m, Ortsstrasse 6 m, Feldweg 4 m)
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "MilSim", meta = (ClampMin = "0", Units = "Centimeters"))
 	float Width = 0.f;
+
+	// KG-M4: Abschnitte nur auf Anforderung bauen (UMilWorldSubsystem auf gestreamten Karten); vor dem Aufbau setzen
+	bool bStreamChunks = false;
+	int32 NumChunks() const { return Chunks.Num(); }
+	int32 NumBuiltChunks() const;
+	bool IsChunkBuilt(int32 Chunk) const { return Chunks.IsValidIndex(Chunk) && Chunks[Chunk].bBuilt; }
+	// kleinster 2D-Abstand des Abschnitts zu einem der Punkte (0 = darin)
+	float ChunkDistance(int32 Chunk, TConstArrayView<FVector> Points) const;
+	void BuildChunk(int32 Chunk);
+	void ReleaseChunk(int32 Chunk);
 
 	float GetWidth() const;
 	// Punkte in Weltkoordinaten
@@ -108,6 +151,12 @@ protected:
 
 private:
 	void Rebuild();
+	void SplitChunks();
+	void BuildChunkVisuals(FMilRoadChunk& Chunk);
+	void DestroyChunkVisuals(FMilRoadChunk& Chunk);
+	// Laenge entlang der Mittellinie bis zu jedem Punkt (Strichphase, Pfostenabstand je Abschnitt)
+	TArray<float> AlongAt;
+	UPROPERTY(Transient) TArray<FMilRoadChunk> Chunks;
 	// Raster der Teilstuecke (Weltkoordinaten); wird bei Bedarf aufgebaut und bei Rebuild verworfen.
 	// Annahme: Eine Strasse bewegt sich nach dem Aufbau nicht (Actor wird vom Weltbauer gesetzt und bleibt).
 	void BuildSegmentGrid() const;
@@ -115,37 +164,27 @@ private:
 	mutable TMap<FIntPoint, TArray<int32>> SegmentCells;
 	mutable FTransform GridTransform;
 	mutable bool bSegmentGridValid = false;
-	UPROPERTY(Transient) TArray<TObjectPtr<UBoxComponent>> NavBoxes;
-	UPROPERTY(Transient) TArray<TObjectPtr<UStaticMeshComponent>> Surfaces;
-	// ZG-M7: Fahrbahn als durchgehendes Band (Querschnitt nach Klasse, folgt dem Gelaende)
-	UPROPERTY(Transient) TObjectPtr<UProceduralMeshComponent> Ribbon;
-	void BuildRibbon();
+	// ZG-M7: Fahrbahn als durchgehendes Band (Querschnitt nach Klasse, folgt dem Gelaende), je Abschnitt (KG-M4)
+	void BuildRibbon(FMilRoadChunk& Chunk);
 public:
-	int32 GetRibbonTriangles() const { return RibbonTriangles; }
+	int32 GetRibbonTriangles() const;
 	// ZG-M8: Kreuzungen ausformen - baut die Baender aller Strassen neu, die sich mit einer anderen beruehren
 	// (UMilSurfaceSubsystem ruft das einen Schritt nach der Anmeldung). Nur Bild.
 	static void ShapeJunctions(const TArray<AMilRoadActor*>& Roads);
 	// Liegt diese Strasse an einer Kreuzung mit Other oben (Rang, bei Gleichstand der Name)?
 	bool WinsJunctionOver(const AMilRoadActor& Other) const;
 	// Messwerte des letzten Bandes: weggelassene Vierecke (unter einer anderen Strasse) und umgefaerbte (Muendung)
-	int32 GetJunctionDropped() const { return JunctionDropped; }
-	int32 GetJunctionRecolored() const { return JunctionRecolored; }
-	// ZG-M9: Zahl der Leitpfosten und Schilder dieser Strasse
-	int32 GetPostCount() const { return PostCount; }
-	int32 GetSignCount() const { return SignCount; }
+	int32 GetJunctionDropped() const;
+	int32 GetJunctionRecolored() const;
+	// ZG-M9: Zahl der Leitpfosten und Schilder dieser Strasse (gebaute Abschnitte)
+	int32 GetPostCount() const;
+	int32 GetSignCount() const;
 private:
-	void BuildFurniture();
+	void BuildFurniture(FMilRoadChunk& Chunk);
 	bool CoveredByOtherRoad(const FVector& World) const;	// nur waehrend ShapeJunctions
-	UPROPERTY(Transient) TObjectPtr<UInstancedStaticMeshComponent> PostBodies;
-	UPROPERTY(Transient) TObjectPtr<UInstancedStaticMeshComponent> PostBands;
-	UPROPERTY(Transient) TObjectPtr<UInstancedStaticMeshComponent> SignPoles;
-	UPROPERTY(Transient) TObjectPtr<UProceduralMeshComponent> SignPlates;
-	int32 PostCount = 0;
-	int32 SignCount = 0;
-	int32 RibbonTriangles = 0;
-	int32 JunctionDropped = 0;
-	int32 JunctionRecolored = 0;
-	// nur waehrend ShapeJunctions gesetzt: Zelle des Teilstueck-Rasters -> Strassen darin
+	// waehrend ShapeJunctions gesetzt: Zelle des Teilstueck-Rasters -> Strassen darin. Gestreamte Strassen behalten
+	// die Zellen (SharedJunctionCells), damit spaeter gebaute Abschnitte ebenso ausgeformt werden (KG-M4).
 	const TMap<FIntPoint, TArray<AMilRoadActor*>>* JunctionCells = nullptr;
+	TSharedPtr<const TMap<FIntPoint, TArray<AMilRoadActor*>>> SharedJunctionCells;
 	UPROPERTY(VisibleAnywhere, Category = "MilSim") TObjectPtr<USceneComponent> Root;
 };

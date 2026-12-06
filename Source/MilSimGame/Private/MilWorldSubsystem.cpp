@@ -207,6 +207,8 @@ bool UMilWorldSubsystem::Build(const UMilWorldDescription* InDescription, FStrin
 		}
 		Actor->RoadClass = static_cast<EMilRoadClass>(FMath::Clamp(Road.RoadClass, 0, 3));
 		Actor->Width = Road.Width;
+		// KG-M4: auf gestreamten Karten baut die Strasse ihre Abschnitte erst nahe den Interessenpunkten
+		Actor->bStreamChunks = InDescription->bStreamTerrain;
 		// Spieltest-Befund S3-7: Das Strassenband laeuft zwischen seinen Stuetzpunkten **gerade**, die Hoehe
 		// kommt aber nur an den Punkten aus dem Gelaende. Gemessen auf einer erzeugten Welt: Der laengste
 		// Abschnitt war 1088 m lang, das Band lag bis zu 6,7 m unter und 1,2 m ueber dem Boden. Darum werden
@@ -376,6 +378,7 @@ bool UMilWorldSubsystem::Build(const UMilWorldDescription* InDescription, FStrin
 	if (InDescription->bStreamTerrain)
 	{
 		StreamingChanges += TerrainActor->UpdateStreaming(InterestPoints, InDescription->NearRadius, InDescription->FarRadius);
+		StreamingChanges += UpdateRoadStreaming(true);
 	}
 	Phase(TEXT("Navmesh-Rufer"));
 	BuildWaterVolumes(*InDescription);
@@ -578,6 +581,65 @@ void UMilWorldSubsystem::SimulateStep(float StepSeconds)
 	if (IsStreaming() && Terrain.IsValid())
 	{
 		StreamingChanges += Terrain->UpdateStreaming(InterestPoints, Description->NearRadius, Description->FarRadius);
+		StreamingChanges += UpdateRoadStreaming(false);
+	}
+}
+
+int32 UMilWorldSubsystem::UpdateRoadStreaming(bool bUnlimited)
+{
+	using namespace MilSim::Roads;
+	int32 Changes = 0;
+	struct FWant { AMilRoadActor* Road; int32 Chunk; float Distance; };
+	TArray<FWant> Wanted;
+	for (const TWeakObjectPtr<AMilRoadActor>& Weak : Roads)
+	{
+		AMilRoadActor* Road = Weak.Get();
+		if (!Road || !Road->bStreamChunks)
+		{
+			continue;
+		}
+		for (int32 c = 0; c < Road->NumChunks(); ++c)
+		{
+			const float Distance = Road->ChunkDistance(c, InterestPoints);
+			if (Road->IsChunkBuilt(c))
+			{
+				if (Distance > StreamRadiusCm * StreamReleaseFactor)
+				{
+					Road->ReleaseChunk(c);
+					++Changes;
+				}
+			}
+			else if (Distance <= StreamRadiusCm)
+			{
+				Wanted.Add({ Road, c, Distance });
+			}
+		}
+	}
+	// die naechsten zuerst; im Spiel nur so viele, wie ins Zeitbudget passen (der Rest im naechsten Schritt)
+	Wanted.Sort([](const FWant& A, const FWant& B) { return A.Distance < B.Distance; });
+	const double Start = FPlatformTime::Seconds();
+	for (const FWant& Want : Wanted)
+	{
+		if (!bUnlimited && Changes > 0 && (FPlatformTime::Seconds() - Start) * 1000.0 > StreamBudgetMs)
+		{
+			break;
+		}
+		Want.Road->BuildChunk(Want.Chunk);
+		++Changes;
+	}
+	return Changes;
+}
+
+void UMilWorldSubsystem::CountRoadChunks(int32& OutBuilt, int32& OutTotal) const
+{
+	OutBuilt = OutTotal = 0;
+	for (const TWeakObjectPtr<AMilRoadActor>& Weak : Roads)
+	{
+		if (const AMilRoadActor* Road = Weak.Get())
+		{
+			OutBuilt += Road->NumBuiltChunks();
+			OutTotal += Road->NumChunks();
+		}
 	}
 }
 
