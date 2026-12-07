@@ -177,3 +177,13 @@ chinesischen Pionierfahrzeuge (Muster und Werte), BMR-3M, PTA-, EBG-VAL- und AMX
 Ohne eigene Websuche: Muster und Werte aus dem Gedaechtnis (in jeder Zeile als "Gedaechtnis" gekennzeichnet). COBRA als
 gemeinsames Muster von Deutschland und Frankreich ist allgemein bekannt; alle Massen, Leistungen und Abmessungen sind
 ungeprueft. Waffen kommen von der Vorlage (z. B. gezogene Geschuetze mit der Kanone der Vorlage, Kaliber nur im Modell).
+
+### NV-M6 Fehlende Gliederungen (2026-12-07)
+
+- **Gliederungen:** Panzerbrigade (USA, GBR, CHN, FRA), Luftlandebataillon und -brigade (USA, GBR, CHN, FRA),
+  VDV-Bataillon und Panzerregiment (RUS) sowie Kampfhubschrauberzug und -staffel (alle sechs Staaten).
+- **Herkunft:** eigene Ableitung aus allgemeinen Vorlagen (`Scripts/Python/add_nv6_orgs.py`), ohne Quellenprüfung.
+  Die Zeilen in `organizations.csv` tragen den Vermerk „Kapitel NV“.
+- **Namen:** allgemein bekannte Verbandsbezeichnungen, zum Beispiel ABCT, 16 Air Assault Brigade, 11e brigade
+  parachutiste und Tankovy polk.
+- **Stärken:** nicht belegt.

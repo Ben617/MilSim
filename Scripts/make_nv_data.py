@@ -623,6 +623,62 @@ ORGS_LATE = [
      "DA_Org_LwSAMCommandCrew=DA_Org_FRA_GF300Crew;DA_Org_LwSAMSquadron=DA_Org_FRA_PatriotBtry"),
 ]
 
+# NV-M6 (2026-12-07): fehlende Gliederungen - Panzerbrigade, Luftlande, Panzerregiment, Kampfhubschrauberverbaende.
+# Achtes Feld = Gattung ("" = die der allgemeinen Vorlage). Allgemeine Vorlagen aus Scripts/Python/add_nv6_orgs.py.
+AV, AFAV = "MilSim.Branch.Aviation", "MilSim.Branch.AirForceAviation"
+PZBRIG6 = {  # Staat: (Bezeichnung, Kurzname, Kampfpanzer im Namen)
+    "USA": ("Armored Brigade Combat Team (panzerlastig, vereinfacht)", "ABCT (Tank)"),
+    "GBR": ("Armoured Brigade (Challenger 3, vereinfacht)", "Armd Bde"),
+    "CHN": ("Schwere kombinierte Brigade (ZTZ-99A, vereinfacht)", "Heavy CA Bde"),
+    "FRA": ("Brigade blindee (Leclerc, vereinfacht)", "BB"),
+}
+ABN6 = {  # Staat: (Bataillon, Kurz, Brigade, Kurz)
+    "USA": ("Airborne Infantry Battalion", "Abn Bn", "Airborne Brigade Combat Team (vereinfacht)", "Abn BCT"),
+    "GBR": ("Parachute Battalion", "Para Bn", "16 Air Assault Brigade (vereinfacht)", "16 AA Bde"),
+    "CHN": ("Luftlandebataillon", "LL Btl", "Luftlandebrigade (vereinfacht)", "LL Brig"),
+    "FRA": ("Regiment parachutiste d'infanterie (Bataillonsstaerke)", "RPIMa", "11e brigade parachutiste (vereinfacht)", "11e BP"),
+}
+HELI6 = {  # Staat: (Zug, Kurz, Staffel, Kurz, Gattung)
+    "DEU": ("Kampfhubschrauberzug Tiger", "KHubZg Tiger", "Kampfhubschrauberstaffel Tiger", "KHubStff Tiger", AV),
+    "USA": ("Attack Platoon AH-64E", "Atk Plt", "Attack Company AH-64E", "Atk Co", AV),
+    "RUS": ("Zveno Ka-52 (4)", "Zveno Ka-52", "Eskadrilya Ka-52", "VE Ka-52", AFAV),
+    "GBR": ("Apache Flight", "AH Flt", "Apache Squadron", "AH Sqn", AV),
+    "CHN": ("Z-10 Zug", "Z-10 Zg", "Z-10 Staffel", "Z-10 Stff", AV),
+    "FRA": ("Patrouille Tigre", "Ptl Tigre", "Escadrille d'helicopteres d'attaque Tigre", "EHA Tigre", AV),
+}
+
+
+def _m6_orgs():
+    out = []
+    for c, (name, short) in PZBRIG6.items():
+        recon = "DA_Org_{}_AufklKpM3A3".format(c)
+        out.append(("DA_Org_{}_PzBrig".format(c), c, "DA_Org_PzBrig", name, short, 1,
+                    ";".join("DA_Org_{0}=DA_Org_{1}_{2}".format(g, c, n) for g, n in
+                             (("PzBtl", "PzBtl"), ("PzGrenBtl", "PzGrenBtl"), ("PiKp", "PiKp"), ("ArtBtl", "ArtBtl"),
+                              ("FlaBttr", "MSHORADBtry"), ("StabsKp", "HHC"), ("VersBtl", "BSB")))
+                    + ";DA_Org_AufklKp=" + recon, ""))
+    for c, (bn, bns, br, brs) in ABN6.items():
+        out.append(("DA_Org_{}_AbnBn".format(c), c, "DA_Org_FschJgBtl", bn, bns, 1,
+                    "DA_Org_FschJgKp=DA_Org_{0}_AbnCo;DA_Org_StabsKp=DA_Org_{0}_HHC".format(c), ""))
+        out.append(("DA_Org_{}_AbnBde".format(c), c, "DA_Org_FschJgBrig", br, brs, 1,
+                    "DA_Org_FschJgBtl=DA_Org_{0}_AbnBn;DA_Org_StabsKp=DA_Org_{0}_HHC;DA_Org_PiKp=DA_Org_{0}_PiKp;"
+                    "DA_Org_AufklKp=DA_Org_{0}_AufklKpM3A3;DA_Org_VersBtl=DA_Org_{0}_BSB".format(c), ""))
+    out.append(("DA_Org_RUS_VDVBtl", "RUS", "DA_Org_FschJgBtl", "Parashyutno-desantny batalon (VDV)", "PDB", 1,
+                "DA_Org_FschJgKp=DA_Org_RUS_VDVKp;DA_Org_StabsKp=DA_Org_RUS_StabsKp", ""))
+    out.append(("DA_Org_RUS_TankPolk", "RUS", "DA_Org_PzRgt", "Tankovy polk (T-72B3M/T-90M, vereinfacht)", "TP", 1,
+                "DA_Org_RedPzBtl=DA_Org_RUS_PzBtl;DA_Org_RedMotSchtzBtl=DA_Org_RUS_MotSchtzBtl;DA_Org_RedArtBtl=DA_Org_RUS_ArtBtl;"
+                "DA_Org_FlaBttr=DA_Org_RUS_StrelaBttr;DA_Org_AufklKp=DA_Org_RUS_AufklKpBRM3K;DA_Org_PiKp=DA_Org_RUS_PiKp;"
+                "DA_Org_StabsKp=DA_Org_RUS_StabsKp;DA_Org_VersBtl=DA_Org_RUS_MTOBtl", ""))
+    for c, (zg, zgs, st, sts, br) in HELI6.items():
+        out.append(("DA_Org_{}_KHubZg".format(c), c, "DA_Org_KHubZg", zg, zgs, 1,
+                    "DA_Org_AttackHeliCrew=DA_Org_{}_AttackHeliCrew".format(c), br))
+        out.append(("DA_Org_{}_KHubStaffel".format(c), c, "DA_Org_KHubStaffel", st, sts, 1,
+                    "DA_Org_KHubZg=DA_Org_{}_KHubZg".format(c), br))
+    return out
+
+
+ORGS6 = _m6_orgs()
+
 BRANCH = {"DA_Org_LwSAMCommandCrew": LW, "DA_Org_LwSAMLauncherCrew": LW, "DA_Org_LwSAMSquadron": LW, "DA_Org_LwSAMBtl": LW}
 
 
@@ -749,6 +805,8 @@ ARMY_LRAD = {"USA", "GBR"}
 
 # Gattungstabelle (branches.csv): Bataillon fuer die Flugabwehr - (Staat, Gattung)
 BRANCH_ECHELONS = [(c, "AirDefense") for c in TAG] + [("DEU", "AirForceAirDefense"), ("FRA", "AirForceAirDefense")]
+# NV-M6: weitere Ebenen (Staat, Gattung, Ebene) - Panzerbrigade fuer GBR, CHN, FRA
+BRANCH_ECHELONS6 = [("GBR", "Armor", "Brigade"), ("CHN", "Armor", "Brigade"), ("FRA", "Armor", "Brigade")]
 
 
 def branches():
@@ -756,27 +814,38 @@ def branches():
     lines = raw.split(nl)
     header = nd.rows_of(lines[0])[0]
     col = header.index("echelons")
-    wanted = {(TAG[c], b) for c, b in BRANCH_ECHELONS}
+    wanted = {}
+    for c, b in BRANCH_ECHELONS:
+        wanted.setdefault((TAG[c], b), []).append("Battalion")
+    for c, b, e in BRANCH_ECHELONS6:
+        wanted.setdefault((TAG[c], b), []).append(e)
+    found = set()
     for i, line in enumerate(lines):
         if not line or line.startswith("#"):
             continue
         cells = nd.rows_of(line)[0]
         if (cells[0], cells[2]) in wanted:
+            found.add((cells[0], cells[2]))
             parts = cells[col].split(";")
-            if "Battalion" not in parts:
-                parts.append("Battalion")
+            for e in wanted[(cells[0], cells[2])]:
+                if e not in parts:
+                    parts.append(e)
+            if ";".join(parts) != cells[col]:
                 cells[col] = ";".join(parts)
                 lines[i] = nd.to_line(cells)
+    assert {(TAG[c], b) for c, b, e in BRANCH_ECHELONS6} <= found
     path.write_bytes(nl.join(lines).encode("utf-8"))
 
 
 def org_line(header, entry):
-    oid, code, template, name, short, catalog, replace = entry
+    oid, code, template, name, short, catalog, replace = entry[:7]
     row = {h: "" for h in header}
     row.update(id=oid, nation=TAG[code], type=template, designation=name, year="2022",
                source="eigene Ableitung aus der allgemeinen Gliederung (" + MARK + ")",
                note="Staerke und Gliederung allgemein - ungeprueft; " + MARK, replace=replace, short_name=short,
                catalog=str(catalog), branch=AD if code in ARMY_LRAD else BRANCH.get(template, AD))
+    if len(entry) > 7:  # NV-M6: Gattung ausdruecklich ("" = Gattung der Vorlage)
+        row["branch"] = entry[7]
     return nd.to_line([row[h] for h in header])
 
 
@@ -806,8 +875,9 @@ def organizations():
     kept += [org_line(header, e) for e in ORGS]
     kept += [moved[k] for k in ORG_PATCH]  # Staffeln mit nationaler Feuerleitung (ohne Kennzeichen NV: Zeilen gehoeren den Staaten)
     kept += [org_line(header, e) for e in ORGS_LATE]
+    kept += [org_line(header, e) for e in ORGS6]
     path.write_bytes((nl.join(kept) + nl).encode("utf-8"))
-    return len(ORGS) + len(ORGS_LATE)
+    return len(ORGS) + len(ORGS_LATE) + len(ORGS6)
 
 
 def credits():

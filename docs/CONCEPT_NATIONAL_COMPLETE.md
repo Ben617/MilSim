@@ -242,3 +242,50 @@ Die offenen Fragen aus §6 gelten mit den Vorschlägen: keine Raketenabwehr, Gep
 - Zoopark-1M und MAMBA fahren real auf Ketten, hier auf der Lkw-Familie.
 - Das Modell des Wiesel-2-Mörsers ist die Wiesel-Familie mit Waffenstation; das Mörserrohr ist nur angedeutet.
 - Der Radaranhänger (Luftraumbeobachtung, `RadarTrailer`) bleibt allgemein: kein belegtes nationales Anhängerradar.
+
+### NV-M6 Fehlende Gliederungen (2026-12-07)
+
+**Ergebnis:**
+- Sechs allgemeine Vorlagen aus `Scripts/Python/add_nv6_orgs.py` (eigene Ableitung, ungeprüft):
+  - `DA_Org_LeArtBttr`: leichte Artilleriebatterie mit Führung und 6 gezogenen Geschützen.
+  - `DA_Org_FschJgBtl`: Luftlandebataillon mit Stabskompanie, 3 Kompanien und Mörserzug.
+  - `DA_Org_FschJgBrig`: Luftlandebrigade mit 3 Bataillonen, Aufklärung, Pionieren, leichter Artillerie und Versorgung.
+  - `DA_Org_PzRgt`: Panzerregiment nach östlichem Muster mit 3 Panzerbataillonen, 1 Mot-Schützenbataillon, Artillerie,
+    Flugabwehr, Aufklärung, Pionieren und Versorgung.
+  - `DA_Org_KHubZg`: Kampfhubschrauberzug mit 4 Maschinen.
+  - `DA_Org_KHubStaffel`: Kampfhubschrauberstaffel mit 2 Zügen, also 8 Maschinen.
+- 26 nationale Gliederungen aus `Scripts/make_nv_data.py` (`ORGS6`). Das achte Feld setzt die Gattung; bei Russland
+  ist das `AirForceAviation`.
+
+  | Gliederung | DEU | USA | RUS | GBR | CHN | FRA |
+  |---|---|---|---|---|---|---|
+  | Panzerbrigade bzw. -regiment | (vorh.) | ABCT (Tank) | Tankovy polk | Armoured Bde | Schwere komb. Brigade | Brigade blindée |
+  | Luftlandebataillon | – (Regimenter) | Airborne Inf Bn | PDB (VDV) | Para Bn | LL-Bataillon | RPIMa |
+  | Luftlandebrigade | – | Airborne BCT | (Regiment vorh.) | 16 AA Bde | LL-Brigade | 11e BP |
+  | Kampfhubschrauber Zug/Staffel | Tiger | AH-64E | Ka-52 (VKS) | Apache | Z-10 | Tigre |
+
+- Gattungstabelle: Großbritannien, China und Frankreich erhalten bei der Panzertruppe die Brigade
+  (`BRANCH_ECHELONS6`).
+- `ForceSelectPurity` prüft die neuen Gliederungen je Staat mit.
+
+**Grenzen:**
+- Die Stärken sind allgemein abgeleitet und nicht geprüft. Die Brigaden heißen deshalb „vereinfacht“.
+- Die Luftlandebrigaden haben keine eigenen Fallschirmfahrzeuge, die Gruppen fahren die nationalen leichten Fahrzeuge.
+- Transporthubschrauber-Verbände gibt es nur als Luftlandegruppe (`SquadAir`); eine eigene Transportstaffel ist nicht gebaut.
+
+### NV-M7 Abschluss (2026-12-07)
+
+- **Allgemeine Fahrzeuge in Staatengliederungen** (Auswertung aus `Saved/Reports/ForceCatalog.md`):
+  - Radaranhänger (`RadarTrailer`) in den Brigaden und Regimentern aller Staaten. Begründung: Es gibt kein belegtes
+    nationales Anhängerradar.
+  - Gezogenes Geschütz (`FieldGun`) einmal in Deutschland. Begründung: Die Bundeswehr hat keins.
+  - Sonst keine allgemeinen Fahrzeuge und keine allgemeinen Soldaten.
+- **Modelle:** 326/326. Seit NV-M5 sind keine Modelle dazugekommen.
+- **Lastfälle (Stichprobe):**
+  - `Stress.Fight_5000`: 6,07 / p99 9,70 ms.
+  - `World.Mech_5000`: 8,34 / p99 13,98 ms.
+  - Beide liegen im Budget.
+- **Offen:**
+  - `CrossingFormation.Defile` schwankt im vollen Lauf; im Abschlusslauf war er grün (560/560, siehe `docs/STATUS.md`).
+  - Sichttest der neuen Modelle.
+  - Werte aus NV-M5 noch per Websuche belegen.

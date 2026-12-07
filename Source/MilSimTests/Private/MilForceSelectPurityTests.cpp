@@ -223,6 +223,35 @@ bool FMilForceSelectPurityTest::RunTest(const FString& Parameters)
 				FGameplayTag::RequestGameplayTag(TEXT("MilSim.Service.MarineCorps")));
 		}
 	}
+	// NV-M6: fehlende Gliederungen - Panzerbrigade, Luftlandebataillon/-brigade, Panzerregiment, Kampfhubschrauberstaffel
+	auto HasNation = [Catalog](const TCHAR* Nation, const TCHAR* Branch, const TCHAR* Echelon)
+	{
+		return Catalog->RealEntries.ContainsByPredicate([&](const UMilOrgTemplate* T)
+		{
+			return T && T->Real.Nation == FGameplayTag::RequestGameplayTag(Nation)
+				&& T->Branch == FGameplayTag::RequestGameplayTag(Branch) && T->Echelon == FGameplayTag::RequestGameplayTag(Echelon);
+		});
+	};
+	const TCHAR* Nv6Expected[][3] = {
+		{ TEXT("MilSim.Nation.USA"), TEXT("MilSim.Branch.Armor"), TEXT("MilSim.Echelon.Brigade") },
+		{ TEXT("MilSim.Nation.UnitedKingdom"), TEXT("MilSim.Branch.Armor"), TEXT("MilSim.Echelon.Brigade") },
+		{ TEXT("MilSim.Nation.China"), TEXT("MilSim.Branch.Armor"), TEXT("MilSim.Echelon.Brigade") },
+		{ TEXT("MilSim.Nation.France"), TEXT("MilSim.Branch.Armor"), TEXT("MilSim.Echelon.Brigade") },
+		{ TEXT("MilSim.Nation.Russia"), TEXT("MilSim.Branch.Armor"), TEXT("MilSim.Echelon.Regiment") },
+		{ TEXT("MilSim.Nation.Russia"), TEXT("MilSim.Branch.Airborne"), TEXT("MilSim.Echelon.Battalion") },
+		{ TEXT("MilSim.Nation.Russia"), TEXT("MilSim.Branch.AirForceAviation"), TEXT("MilSim.Echelon.Company") },
+		{ TEXT("MilSim.Nation.Germany"), TEXT("MilSim.Branch.Aviation"), TEXT("MilSim.Echelon.Company") },
+	};
+	for (const auto& Expected : Nv6Expected)
+	{
+		TestTrue(FString::Printf(TEXT("NV-M6 %s %s / %s"), Expected[0], Expected[1], Expected[2]), HasNation(Expected[0], Expected[1], Expected[2]));
+	}
+	for (const TCHAR* Nation : { TEXT("MilSim.Nation.USA"), TEXT("MilSim.Nation.UnitedKingdom"), TEXT("MilSim.Nation.China"), TEXT("MilSim.Nation.France") })
+	{
+		TestTrue(FString::Printf(TEXT("NV-M6 %s Luftlandebataillon"), Nation), HasNation(Nation, TEXT("MilSim.Branch.Airborne"), TEXT("MilSim.Echelon.Battalion")));
+		TestTrue(FString::Printf(TEXT("NV-M6 %s Luftlandebrigade"), Nation), HasNation(Nation, TEXT("MilSim.Branch.Airborne"), TEXT("MilSim.Echelon.Brigade")));
+		TestTrue(FString::Printf(TEXT("NV-M6 %s Kampfhubschrauberstaffel"), Nation), HasNation(Nation, TEXT("MilSim.Branch.Aviation"), TEXT("MilSim.Echelon.Company")));
+	}
 	Lines.Sort();
 	Lines.Insert(TEXT("| Staat | Gattung | Groesse | Eintrag | allg. Soldaten | allg. Fahrzeuge | fremd |\n|---|---|---|---|---|---|---|"), 0);
 	Lines.Insert(TEXT("# Kraeftekatalog je Staat (MilSim.Game.ForceSelectPurity)\n"), 0);
