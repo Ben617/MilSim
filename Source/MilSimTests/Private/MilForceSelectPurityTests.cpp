@@ -106,15 +106,16 @@ bool FMilForceSelectPurityTest::RunTest(const FString& Parameters)
 		{
 			AddError(FString::Printf(TEXT("%s: %d allgemeine Soldaten trotz Ersetzung durch alle Ebenen"), *Template->GetName(), Found.GenericSoldiers));
 		}
-		// NV-M3: Fuehrung, Fernmelde, EloKa und Kleindrohnen sind in jedem Staat national (nation_replace.csv)
+		// NV-M3/NV-M4: Fuehrung, Fernmelde, EloKa, Kleindrohnen und Pioniere sind in jedem Staat national (nation_replace.csv)
 		if (Template->Real.Nation.IsValid())
 		{
 			for (const TCHAR* Role : { TEXT("DA_Vehicle_CommandTruck"), TEXT("DA_Vehicle_CommsMast"), TEXT("DA_Vehicle_Satcom"),
-				TEXT("DA_Vehicle_EW"), TEXT("DA_Vehicle_SmallUAV") })
+				TEXT("DA_Vehicle_EW"), TEXT("DA_Vehicle_SmallUAV"), TEXT("DA_Vehicle_BridgeLayer"), TEXT("DA_Vehicle_EngineerTank"),
+				TEXT("DA_Vehicle_MineClearer"), TEXT("DA_Vehicle_EngineerTruck") })
 			{
 				if (const int32* Count = Found.GenericVehicles.Find(Role))
 				{
-					AddError(FString::Printf(TEXT("%s: %dx allgemeines %s (NV-M3)"), *Template->GetName(), *Count, Role));
+					AddError(FString::Printf(TEXT("%s: %dx allgemeines %s (NV-M3/NV-M4)"), *Template->GetName(), *Count, Role));
 				}
 			}
 		}

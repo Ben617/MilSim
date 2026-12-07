@@ -302,6 +302,83 @@ REPLACE_M3 += [(c, UAV, "DA_Vehicle_{}_{}".format(c, k)) for c, k in
                (("DEU", "Aladin"), ("USA", "Puma"), ("RUS", "Orlan10"), ("GBR", "DesertHawk"), ("CHN", "CH802"), ("FRA", "SpyRanger"))]
 
 
+# ------------------------------------------------------------------ NV-M4 Pioniere (2026-12-07)
+BL, ET, MC, ETR = "DA_Vehicle_BridgeLayer", "DA_Vehicle_EngineerTank", "DA_Vehicle_MineClearer", "DA_Vehicle_EngineerTruck"
+_R4 = {"BL": (BL, "bg2"), "ET": (ET, "bg2"), "MC": (MC, "bg2")}
+# (Staat, Rolle, Kennung, Bezeichnung, t, PS, km/h, km, L, B, H, Laufrollen, Panzerung front/seite/heck/dach, Quelle, Notiz)
+ENG4 = [
+    ("DEU", "BL", "Leguan", "Panzerschnellbruecke Leguan (Leopard 2)", 62, 1500, 68, 450, 11.40, 4.00, 4.00, 7, (300, 80, 40, 30),
+     "bundeswehr.de (Superlative Landfahrzeuge)" + A3, "Hoehe 4 m belegt; Masse 62-72 t je Quelle, hier 62 t; Laenge Gedaechtnis"),
+    ("DEU", "ET", "Kodiak", "Pionierpanzer 3 Kodiak", 62, 1500, 68, 450, 10.20, 3.50, 2.60, 7, (300, 80, 40, 30),
+     "rheinmetall.com (Kodiak); esut.de" + A3, "10,2 x 3,5 x 2,6 m, MTU MB 873 (1100 kW), 68 km/h belegt; Masse Schaetzung"),
+    ("DEU", "MC", "Keiler", "Minenraeumpanzer Keiler", 54.6, 1100, 48, 350, 8.70, 3.76, 3.80, 6, (200, 60, 40, 25),
+     "bundeswehr.de (Minenraeumpanzer Keiler)" + A3, "54,6 t, rund 1100 PS, 8,7 m, 3,8 m belegt; Breite Gedaechtnis"),
+    ("USA", "BL", "JABS", "M1074 Joint Assault Bridge", 62.3, 1500, 68, 400, 9.83, 3.66, 4.00, 7, (300, 80, 40, 30),
+     "en.wikipedia.org (M1074 Joint Assault Bridge)" + A3, "62,3 t, 9,83 x 3,66 m belegt; Hoehe Schaetzung"),
+    ("USA", "ET", "M9ACE", "M9 Armored Combat Earthmover", 24.4, 295, 48, 320, 7.80, 3.20, 2.70, 6, (30, 20, 15, 10),
+     "en.wikipedia.org (M9 ACE)" + A3, "24,4 t, 6,25 x 3,2 x 2,7 m belegt (Laenge hier 7,8 m mit Planierschild); Leistung/Fahrwerte Gedaechtnis"),
+    ("USA", "MC", "M1150", "M1150 Assault Breacher Vehicle", 50, 1500, 68, 400, 7.90, 3.60, 2.40, 7, (300, 80, 40, 30),
+     "army-technology.com (M1150 ABV); armsnet" + A3, "7,9 x 3,6 x 2,4 m und 50 t laut Datenbank; Pflug nicht mitgerechnet"),
+    ("RUS", "BL", "MTU72", "MTU-72 Brueckenleger", 40, 840, 60, 500, 11.64, 3.46, 3.38, 6, (200, 70, 40, 20),
+     "armsnet (MTU-72)" + A3, "40 t, 11,64 x 3,46 x 3,38 m, V-84 840 PS belegt (Datenbank)"),
+    ("RUS", "ET", "IMR3M", "IMR-3M Pionierpanzer", 44.3, 840, 60, 500, 9.55, 4.35, 3.68, 6, (200, 70, 40, 20),
+     "roe.ru (IMR-3M); armsnet" + A3, "44,3 t, 9,55 x 4,35 x 3,68 m, 60 km/h, 500 km belegt"),
+    ("RUS", "MC", "BMR3M", "BMR-3M Minenraeumpanzer (T-90)", 48, 1130, 60, 500, 7.20, 3.78, 2.60, 6, (300, 80, 40, 20),
+     nd.MEMORY, "Muster Gedaechtnis (die UR-77 mit 15,5 t waere als Minenraeumer ein Drittel so stark); Werte Schaetzung"),
+    ("GBR", "BL", "Titan", "Titan Armoured Bridge Launcher", 62.5, 1200, 59, 450, 13.00, 4.00, 3.90, 6, (300, 80, 40, 30),
+     "army.mod.uk (Titan)" + A3, "62,5 t, 59 km/h belegt; Abmessungen Schaetzung"),
+    ("GBR", "ET", "Terrier", "Terrier Armoured Digger", 32, 700, 70, 600, 8.10, 3.60, 2.90, 5, (40, 25, 15, 10),
+     "army.mod.uk (Terrier)" + A3, "Masse, Leistung und Abmessungen Gedaechtnis"),
+    ("GBR", "MC", "Trojan", "Trojan Armoured Engineer Vehicle", 62.5, 1200, 59, 450, 8.30, 3.50, 2.50, 6, (300, 80, 40, 30),
+     "army.mod.uk (Trojan); army-technology.com" + A3, "62,5 t, 8,3 x 3,5 x 2,5 m belegt; Minenpflug"),
+    ("CHN", "BL", "Type84", "Typ 84 Panzerschnellbruecke", 38, 580, 50, 400, 10.30, 3.50, 3.70, 5, (150, 50, 30, 20),
+     nd.MEMORY, "Muster und Werte Gedaechtnis (die GQL-111 ist ein 8x8-Lkw)"),
+    ("CHN", "ET", "EngTank", "Pionierpanzer (ZTZ-96-Fahrgestell)", 42, 1000, 60, 400, 9.00, 3.50, 2.80, 6, (250, 70, 40, 20),
+     nd.MEMORY, "Typenbezeichnung nicht belegt; Werte Schaetzung"),
+    ("CHN", "MC", "MineTank", "Minenraeumpanzer (ZTZ-96-Fahrgestell)", 45, 1000, 60, 400, 8.80, 3.50, 2.70, 6, (250, 70, 40, 20),
+     nd.MEMORY, "Typenbezeichnung nicht belegt; Werte Schaetzung"),
+    ("FRA", "BL", "PTA", "PTA Panzerschnellbruecke (Leclerc)", 55, 1500, 71, 450, 11.00, 4.00, 3.90, 6, (300, 80, 40, 30),
+     "cnim-systemes-industriels.com (PTA)" + A3, "Muster belegt; Werte Schaetzung (Leclerc-Fahrgestell)"),
+    ("FRA", "ET", "EBGVAL", "EBG VAL Pionierpanzer", 38, 700, 65, 500, 7.90, 3.50, 2.90, 5, (80, 40, 25, 15),
+     "defense.gouv.fr (EBG)" + A3, "AMX-30-Fahrgestell belegt; Werte Gedaechtnis"),
+    ("FRA", "MC", "AMX30DT", "AMX-30 B2 DT Minenraeumpanzer", 36, 700, 65, 500, 7.40, 3.50, 2.90, 5, (80, 40, 25, 15),
+     nd.MEMORY, "Muster und Werte Gedaechtnis"),
+]
+TRUCK4 = {"DEU": ("HX2Pionier", "HX 2 Pionier-Lkw mit Kran"), "USA": ("M1157", "M1157 FMTV Pionier-Kipper"),
+          "RUS": ("KamAZPi", "KamAZ-43118 Pionier-Lkw mit Kran"), "GBR": ("MANSVPi", "MAN SV Pionier-Lkw mit Kran"),
+          "CHN": ("SXPionier", "Shaanxi Pionier-Lkw mit Kran"), "FRA": ("KeraxPi", "Kerax Pionier-Lkw mit Kran")}
+
+
+MODEL4 = {}  # Kennung -> (Modelllaenge, Modellbreite), falls abweichend
+
+
+def _m4_vehicles():
+    out = {c: [] for c in TAG}
+    for code, role, key, name, mass, hp, kmh, rng, l, w, h, wheels, ar, src, note in ENG4:
+        template, module = _R4[role]
+        # Modellmasse: die Pionierfamilie ist mindestens 3,74 m breit, das Planierschild verlaengert sie um rund 1,5 m;
+        # die Simulation behaelt die echten Masse
+        ml, mw = MODEL4.get(key, (l, max(w, 3.74) if role == "BL" else w))
+        out[code].append(V("DA_Vehicle_{}_{}".format(code, key), template, name, "vehicles",
+                           dict(mass_t=mass, power_hp=hp, speed_road_kmh=kmh, range_km=rng, gradient_pct=60, **arm(*ar),
+                                length_m=l, width_m=w, height_m=h),
+                           mdl("tracked", ml, mw, h, 0, wheels, 0.0, 0, "none"), (module, template, {}), note + "; NV-M4",
+                           src=None if src == nd.MEMORY else src))
+    for code, (key, name) in TRUCK4.items():
+        ch, mass, hp, kmh, rng, form, l, w, h = CHASSIS[code]
+        out[code].append(V("DA_Vehicle_{}_{}".format(code, key), ETR, name, "vehicles",
+                           dict(mass_t=mass, power_hp=hp, speed_road_kmh=kmh, range_km=rng, gradient_pct=60, **arm(0, 0, 0, 0)),
+                           mdl("wheeled", l, w, h, 3, 0, 0.0, 0, "none"), ("bg", ETR, dict(form)),
+                           "Fahrgestell " + ch + "; " + EST3 + "; NV-M4"))
+    return out
+
+
+for _code, _rows in _m4_vehicles().items():
+    VEHICLES[_code].extend(_rows)
+REPLACE_M4 = [(c, _R4[r][0], "DA_Vehicle_{}_{}".format(c, k)) for c, r, k, *_ in ENG4]
+REPLACE_M4 += [(c, ETR, "DA_Vehicle_{}_{}".format(c, k)) for c, (k, _) in TRUCK4.items()]
+
+
 # ------------------------------------------------------------------ Ersetzung allgemein -> national (alle Ebenen)
 REPLACE = [
     ("DEU", "DA_Vehicle_SAMCommand", "DA_Vehicle_DEU_TRML4D"),
@@ -312,7 +389,7 @@ REPLACE = [
     ("CHN", "DA_Vehicle_SAMCommand", "DA_Vehicle_CHN_HQ16Radar"),
     ("FRA", "DA_Vehicle_SAMCommand", "DA_Vehicle_FRA_GM200"),
 ]
-REPLACE += REPLACE_M3  # NV-M3
+REPLACE += REPLACE_M3 + REPLACE_M4  # NV-M3, NV-M4
 # Vorhandene Staatsersatz-Zeilen umstellen: allgemeines Startgeraet = System mittlerer Reichweite (das strategische
 # System steht ausdruecklich in seinen Gliederungen) - (Staat, allgemein) -> national
 REPLACE_PATCH = {
@@ -583,7 +660,7 @@ def replacements():
                     cells[3] = "; ".join(filter(None, [cells[3], "umgestellt NV-M1"]))
                 lines[i] = nd.to_line(cells)
     path.write_bytes(nl.join(lines).encode("utf-8"))
-    new = ["# " + MARK + " (NV-M1/NV-M3): Feuerleitung/Radar, Startgeraet mittlerer Reichweite, Fuehrung/Fernmelde/EloKa/Kleindrohne je Staat"]
+    new = ["# " + MARK + " (NV-M1/NV-M3): Feuerleitung/Radar, Startgeraet mittlerer Reichweite, Fuehrung/Fernmelde/EloKa/Kleindrohne, Pioniere je Staat"]
     new += [nd.to_line([TAG[c], g, n, MARK]) for c, g, n in REPLACE]
     nd.rewrite("nation_replace.csv", keep_not_nv, new, None)
 

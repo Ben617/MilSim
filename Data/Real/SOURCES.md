@@ -159,3 +159,15 @@ erst ab 2024; gov.uk).
 Gefechtsstand-, Richtfunk-, Satelliten- und EloKa-Fahrzeuge (nach dem nationalen Lkw bzw. Fuchs und Stryker); die
 Zuordnung der Muster (R-142NSA, R-419L1, R-441, Leer-3, WIN-T, Falcon, Reacher, Landseer, SATCOMBw, ASTRIDE, Syracuse)
 aus dem Gedaechtnis; chinesische und franzoesische Fahrzeuge ohne Typenbezeichnung.
+
+### NV-M4 Pioniere (Websuche, Abruf 2026-12-07)
+
+**Belegt:** Kodiak 10,2 x 3,5 x 2,6 m, 1100 kW, 68 km/h (rheinmetall.com, esut.de); Keiler 54,6 t, rund 1100 PS, 8,7 m
+lang, 3,8 m hoch, Leguan 4 m hoch (bundeswehr.de); M1074 JAB 62,3 t, 9,83 x 3,66 m; M9 ACE 24,4 t, 6,25 x 3,2 x 2,7 m;
+M1150 ABV 7,9 x 3,6 x 2,4 m, 50 t (Datenbank); MTU-72 40 t, 11,64 x 3,46 x 3,38 m, 840 PS; IMR-3M 44,3 t,
+9,55 x 4,35 x 3,68 m, 60 km/h, 500 km (Datenbanken armsnet, roe.ru); Titan
+und Trojan 62,5 t, Titan 59 km/h, Trojan 8,3 x 3,5 x 2,5 m (army.mod.uk, army-technology.com); PTA von CNIM, EBG auf
+AMX-30 (defense.gouv.fr).
+
+**Nicht belegt** (Gedaechtnis bzw. Schaetzung): Masse von Leguan (62-72 t je Quelle) und Kodiak, Terrier, alle
+chinesischen Pionierfahrzeuge (Muster und Werte), BMR-3M, PTA-, EBG-VAL- und AMX-30-B2-DT-Werte, Pionier-Lkw aller Staaten.

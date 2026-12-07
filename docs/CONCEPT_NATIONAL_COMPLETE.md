@@ -74,7 +74,7 @@ Gliederungen: Trupp → Zug → Batterie → Bataillon (Heer); Feuereinheit → 
 | Instandsetzung | (vorh.) | M1089 Werkstatt | KamAZ-Werkstatt | MAN SV Werkstatt | Shaanxi Werkstatt | Kerax Werkstatt |
 | Brückenleger | Leguan | M1074 JABS | MTU-72 | Titan | GQL-111 | PTA (Leclerc) |
 | Pionierpanzer | Kodiak | M1150 ABV | IMR-3M | Trojan | GCZ-110 | EBG |
-| Minenräumer | Keiler | M1150 ABV | UR-77 | Trojan (Pflug) | GZM-003 | Souvim |
+| Minenräumer | Keiler | M1150 ABV | BMR-3M | Trojan (Pflug) | GZM-003 | Souvim |
 | Pionier-Lkw | (vorh.) | M1083 | KamAZ | MAN SV | Shaanxi | Kerax |
 | Artillerieortung | COBRA | AN/TPQ-53 | Zoopark-1M | MAMBA | SLC-2 | COBRA |
 | gez. Geschütz | – | M777 | 2A65 Msta-B | L118 | PL-96 | TRF1 |
@@ -193,3 +193,29 @@ Die offenen Fragen aus §6 gelten mit den Vorschlägen: keine Raketenabwehr, Gep
 - Fuchs EloKa und TLS tragen die Waffenstation ihrer Fahrzeugfamilie im Modell; die Vorlage EloKa hat keine Waffe.
 - Die Kleindrohne fliegt weiter wie die Vorlage (Schwebeflug möglich), obwohl die nationalen Muster Flächenflugzeuge
   sind.
+
+### NV-M4 Pioniere (2026-12-07)
+
+**Ergebnis:**
+- 24 Fahrzeuge aus `Scripts/make_nv_data.py` (Abschnitt NV-M4), Modelle mit `build_vehicles11.py` auf den
+  Pionierfamilien:
+
+  | Rolle | DEU | USA | RUS | GBR | CHN | FRA |
+  |---|---|---|---|---|---|---|
+  | Brückenleger | Leguan | M1074 JAB | MTU-72 | Titan | Typ 84 | PTA |
+  | Pionierpanzer | Kodiak | M9 ACE | IMR-3M | Terrier | ZTZ-96-Fahrgestell | EBG VAL |
+  | Minenräumer | Keiler | M1150 ABV | BMR-3M | Trojan | ZTZ-96-Fahrgestell | AMX-30 B2 DT |
+  | Pionier-Lkw | HX 2 | M1157 FMTV | KamAZ-43118 | MAN SV | Shaanxi | Kerax |
+
+- Je Staat und Rolle eine Zeile in `nation_replace.csv`; `ForceSelectPurity` prüft auch die Pioniervorlagen.
+- Fähigkeiten (Brücke legen, Räumen, Bauen) kommen unverändert von der Vorlage.
+
+**Grenzen:**
+- Die chinesischen Pionierpanzer haben keine belegte Typenbezeichnung; Brückenleger Typ 84 statt der GQL-111 (Lkw), weil
+  die Brückenlegerfamilie Ketten hat.
+- Frankreichs SPRAT (Lkw) fehlt aus demselben Grund; der PTA steht für den Brückenleger.
+- Die Modelle sind die gattungstypische Pionierfamilie in den nationalen Maßen, nicht dem einzelnen Muster nachgebaut.
+  Die Familie ist mindestens 3,74 m breit: Die Modelle von MTU-72 und Typ 84 sind deshalb breiter als real; die
+  Simulation behält die echte Breite. Der M9 ist mit Planierschild 7,8 m lang (Modell und Simulation).
+- Russland: BMR-3M (T-90-Fahrgestell, Werte geschätzt) statt UR-77; die UR-77 wäre mit 15,5 t als Minenräumer nur ein
+  Drittel so stark wie die übrigen (Datenbericht).

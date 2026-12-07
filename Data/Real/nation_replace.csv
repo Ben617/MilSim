@@ -252,7 +252,7 @@ MilSim.Nation.France,DA_Vehicle_Destroyer,DA_Vehicle_FRA_Horizon,
 MilSim.Nation.France,DA_Vehicle_Frigate,DA_Vehicle_FRA_FREMM,
 MilSim.Nation.France,DA_Vehicle_Fighter,DA_Vehicle_FRA_Rafale,
 MilSim.Nation.France,DA_Vehicle_ATGMCarrier,DA_Vehicle_FRA_Jaguar,
-# Kapitel NV (NV-M1/NV-M3): Feuerleitung/Radar, Startgeraet mittlerer Reichweite, Fuehrung/Fernmelde/EloKa/Kleindrohne je Staat
+# Kapitel NV (NV-M1/NV-M3): Feuerleitung/Radar, Startgeraet mittlerer Reichweite, Fuehrung/Fernmelde/EloKa/Kleindrohne, Pioniere je Staat
 MilSim.Nation.Germany,DA_Vehicle_SAMCommand,DA_Vehicle_DEU_TRML4D,Kapitel NV
 MilSim.Nation.Germany,DA_Vehicle_SAMLauncher,DA_Vehicle_DEU_IRIST_SLM,Kapitel NV
 MilSim.Nation.USA,DA_Vehicle_SAMCommand,DA_Vehicle_USA_Sentinel,Kapitel NV
@@ -289,3 +289,27 @@ MilSim.Nation.Russia,DA_Vehicle_SmallUAV,DA_Vehicle_RUS_Orlan10,Kapitel NV
 MilSim.Nation.UnitedKingdom,DA_Vehicle_SmallUAV,DA_Vehicle_GBR_DesertHawk,Kapitel NV
 MilSim.Nation.China,DA_Vehicle_SmallUAV,DA_Vehicle_CHN_CH802,Kapitel NV
 MilSim.Nation.France,DA_Vehicle_SmallUAV,DA_Vehicle_FRA_SpyRanger,Kapitel NV
+MilSim.Nation.Germany,DA_Vehicle_BridgeLayer,DA_Vehicle_DEU_Leguan,Kapitel NV
+MilSim.Nation.Germany,DA_Vehicle_EngineerTank,DA_Vehicle_DEU_Kodiak,Kapitel NV
+MilSim.Nation.Germany,DA_Vehicle_MineClearer,DA_Vehicle_DEU_Keiler,Kapitel NV
+MilSim.Nation.USA,DA_Vehicle_BridgeLayer,DA_Vehicle_USA_JABS,Kapitel NV
+MilSim.Nation.USA,DA_Vehicle_EngineerTank,DA_Vehicle_USA_M9ACE,Kapitel NV
+MilSim.Nation.USA,DA_Vehicle_MineClearer,DA_Vehicle_USA_M1150,Kapitel NV
+MilSim.Nation.Russia,DA_Vehicle_BridgeLayer,DA_Vehicle_RUS_MTU72,Kapitel NV
+MilSim.Nation.Russia,DA_Vehicle_EngineerTank,DA_Vehicle_RUS_IMR3M,Kapitel NV
+MilSim.Nation.Russia,DA_Vehicle_MineClearer,DA_Vehicle_RUS_BMR3M,Kapitel NV
+MilSim.Nation.UnitedKingdom,DA_Vehicle_BridgeLayer,DA_Vehicle_GBR_Titan,Kapitel NV
+MilSim.Nation.UnitedKingdom,DA_Vehicle_EngineerTank,DA_Vehicle_GBR_Terrier,Kapitel NV
+MilSim.Nation.UnitedKingdom,DA_Vehicle_MineClearer,DA_Vehicle_GBR_Trojan,Kapitel NV
+MilSim.Nation.China,DA_Vehicle_BridgeLayer,DA_Vehicle_CHN_Type84,Kapitel NV
+MilSim.Nation.China,DA_Vehicle_EngineerTank,DA_Vehicle_CHN_EngTank,Kapitel NV
+MilSim.Nation.China,DA_Vehicle_MineClearer,DA_Vehicle_CHN_MineTank,Kapitel NV
+MilSim.Nation.France,DA_Vehicle_BridgeLayer,DA_Vehicle_FRA_PTA,Kapitel NV
+MilSim.Nation.France,DA_Vehicle_EngineerTank,DA_Vehicle_FRA_EBGVAL,Kapitel NV
+MilSim.Nation.France,DA_Vehicle_MineClearer,DA_Vehicle_FRA_AMX30DT,Kapitel NV
+MilSim.Nation.Germany,DA_Vehicle_EngineerTruck,DA_Vehicle_DEU_HX2Pionier,Kapitel NV
+MilSim.Nation.USA,DA_Vehicle_EngineerTruck,DA_Vehicle_USA_M1157,Kapitel NV
+MilSim.Nation.Russia,DA_Vehicle_EngineerTruck,DA_Vehicle_RUS_KamAZPi,Kapitel NV
+MilSim.Nation.UnitedKingdom,DA_Vehicle_EngineerTruck,DA_Vehicle_GBR_MANSVPi,Kapitel NV
+MilSim.Nation.China,DA_Vehicle_EngineerTruck,DA_Vehicle_CHN_SXPionier,Kapitel NV
+MilSim.Nation.France,DA_Vehicle_EngineerTruck,DA_Vehicle_FRA_KeraxPi,Kapitel NV
