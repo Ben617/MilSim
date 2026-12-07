@@ -167,7 +167,7 @@ Kein Multiplayer implementieren, aber nichts verbauen:
   Luftverteidigung aller sechs Staaten aus `Scripts/make_nv_data.py` (Zeilen „Kapitel NV“; danach `add_nv_orgs.py` einmal,
   dann `import_real_data.py`), Modelle `Scripts/Blender/build_vehicles11.py`. Startgeräte mit Zuweisung wirken bis zur
   Radarreichweite (`GetAirCoverageRange`). **`make_nation_data.py` nicht mehr ohne Abgleich ausführen** – es überschreibt
-  inzwischen von Hand bzw. per KG-S2 nachgetragene Werte; läuft es doch, danach `make_nv_data.py`. NV-M3 (2026-12-07): Führung, Fernmelde, EloKa, Kleindrohnen national (Drohnen in `aircraft.csv`). NV-M4: Pioniere national.
+  inzwischen von Hand bzw. per KG-S2 nachgetragene Werte; läuft es doch, danach `make_nv_data.py`. NV-M3 (2026-12-07): Führung, Fernmelde, EloKa, Kleindrohnen national (Drohnen in `aircraft.csv`). NV-M4: Pioniere national. NV-M5: Artillerieortung, Werkstatt, Geschütze, leichte Fahrzeuge national (Radaranhänger bleibt allgemein).
 - **Kapitel NE Großbritannien, China, Frankreich abgeschlossen** (`docs/CONCEPT_NATIONAL_GBR_CHN_FRA.md`: alle Daten
   der drei Staaten aus dem Generator `Scripts/make_nation_data.py` (danach `import_real_data.py`), Modelle
   `Scripts/Blender/build_vehicles10.py`; Gliederungen gespiegelt aus den US-Gliederungen). **Kapitel NR** (§6):

@@ -108,7 +108,9 @@ def field_gun(kit, mid, p):
     # Spreizlafette: zwei Holme nach hinten, Sporne am Ende
     for s in S:
         a = math.degrees(math.atan2(0.55, hl + ax - 0.3))
-        kit.box("Holm", ((ax - hl) * 0.5, s * 0.3, 0.38), (hl + ax, 0.14, 0.16), 0.01, rot=mk.rot("Z", s * a) @ mk.rot("Y", -6))
+        # NV-M5: Neigung so begrenzen, dass lange Holme (M777, Msta-B) nicht unter den Boden ragen; kurze bleiben bei 6 Grad
+        tilt = min(6.0, math.degrees(math.atan2(0.28, (hl + ax) * 0.5)))
+        kit.box("Holm", ((ax - hl) * 0.5, s * 0.3, 0.38), (hl + ax, 0.14, 0.16), 0.01, rot=mk.rot("Z", s * a) @ mk.rot("Y", -tilt))
         kit.box("Sporn", (-hl + 0.15, s * 0.58, 0.12), (0.3, 0.12, 0.24), 0.008)
     # Oberlafette, Wiege, Schild, Rohr
     kit.box("Oberlafette", (ax, 0, wr + 0.25), (0.8, 0.7, 0.35), 0.02)

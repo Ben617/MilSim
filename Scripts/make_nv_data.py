@@ -379,6 +379,85 @@ REPLACE_M4 = [(c, _R4[r][0], "DA_Vehicle_{}_{}".format(c, k)) for c, r, k, *_ in
 REPLACE_M4 += [(c, ETR, "DA_Vehicle_{}_{}".format(c, k)) for c, (k, _) in TRUCK4.items()]
 
 
+# ------------------------------------------------------------------ NV-M5 Artillerieortung, Werkstatt, Geschuetze, leichte Fahrzeuge, DEU-Luecken (2026-12-07)
+RT, WS, FG, JP, SF = "DA_Vehicle_RadarTruck", "DA_Vehicle_Workshop", "DA_Vehicle_FieldGun", "DA_Vehicle_Jeep", "DA_Vehicle_SpecialForces"
+TW = "Waffe von der Vorlage"
+# Lkw-Aufbauten auf dem nationalen Fahrgestell: (Staat, Vorlage, Kennung, Bezeichnung, Notiz)
+TRUCK5 = [
+    ("DEU", RT, "COBRA", "COBRA Artillerieortungsradar", "Muster belegt (Bundeswehr, Frankreich, Grossbritannien bis MAMBA); Fahrgestell hier HX 2"),
+    ("USA", RT, "TPQ53", "AN/TPQ-53 Artillerieortungsradar (FMTV)", "Muster Gedaechtnis"),
+    ("RUS", RT, "Zoopark1M", "1L219M Zoopark-1M", "real auf MT-LBu (Ketten), hier Lkw-Familie; Muster Gedaechtnis"),
+    ("GBR", RT, "MAMBA", "MAMBA Artillerieortungsradar", "real auf Bv206 (Ketten), hier Lkw-Familie; Muster Gedaechtnis"),
+    ("CHN", RT, "SLC2", "SLC-2 Artillerieortungsradar", "Muster Gedaechtnis"),
+    ("FRA", RT, "COBRA", "COBRA Artillerieortungsradar", "Muster belegt (gemeinsam mit Deutschland und Grossbritannien entwickelt); Fahrgestell hier Kerax"),
+    ("USA", WS, "FMTVWerk", "FMTV Werkstattwagen", "Muster Gedaechtnis"),
+    ("RUS", WS, "MTOAT", "MTO-AT-M1 Werkstattwagen (KamAZ)", "Muster Gedaechtnis"),
+    ("GBR", WS, "MANSVWerk", "MAN SV Werkstattwagen (REME)", "Muster Gedaechtnis"),
+    ("CHN", WS, "SXWerk", "Shaanxi Werkstattwagen", "Typenbezeichnung nicht belegt"),
+    ("FRA", WS, "KeraxWerk", "Kerax Werkstattwagen", "Typenbezeichnung nicht belegt"),
+]
+# Einzelmuster: (Staat, Vorlage, Kennung, Bezeichnung, t, PS, km/h, km, Modell, Stil, Panzerung, Notiz)
+ONE5 = [
+    ("USA", FG, "M777", "M777A2 155 mm", 4.2, 0, 0, 0, mdl("wheeled", 9.50, 2.77, 2.26, 1, 0, 5.10, 155, "none"), ("bg2", FG, {}),
+     (5, 5, 5, 0), "Masse 4,2 t, 155 mm Gedaechtnis; " + TW + " (Kaliber im Modell)"),
+    ("RUS", FG, "2A65", "2A65 Msta-B 152 mm", 7.0, 0, 0, 0, mdl("wheeled", 12.70, 2.34, 2.52, 1, 0, 7.20, 152, "none"), ("bg2", FG, {}),
+     (5, 5, 5, 0), "Masse 7 t Gedaechtnis; " + TW),
+    ("GBR", FG, "L118", "L118 Light Gun 105 mm", 1.86, 0, 0, 0, mdl("wheeled", 6.10, 1.78, 2.13, 1, 0, 3.20, 105, "none"), ("bg2", FG, {}),
+     (5, 5, 5, 0), "1,86 t, 105 mm Gedaechtnis; " + TW),
+    ("CHN", FG, "PL96", "PL-96 122 mm", 3.2, 0, 0, 0, mdl("wheeled", 5.40, 1.95, 1.66, 1, 0, 4.90, 122, "none"), ("bg2", FG, {}),
+     (5, 5, 5, 0), "Nachbau D-30; Werte Gedaechtnis; " + TW),
+    ("FRA", FG, "TRF1", "TR-F1 155 mm", 10.75, 0, 0, 0, mdl("wheeled", 10.00, 3.10, 2.10, 1, 0, 6.20, 155, "none"), ("bg2", FG, {}),
+     (5, 5, 5, 0), "Werte Gedaechtnis; " + TW),
+    ("USA", JP, "JLTV", "M1278A1 JLTV (Waffentraeger)", 6.4, 340, 110, 480, mdl("wheeled", 6.20, 2.50, 2.60, 2, 0, 0.0, 0, "station"),
+     ("bg", JP, {"roof": 2.20}), (25, 20, 15, 10), "Werte Gedaechtnis; " + TW),
+    ("RUS", JP, "UAZ469", "UAZ-469", 2.3, 75, 100, 750, mdl("wheeled", 4.03, 1.79, 2.05, 2, 0, 0.0, 0, "station"),
+     ("bg", JP, {"roof": 1.65}), (0, 0, 0, 0), "Werte Gedaechtnis; " + TW),
+    ("GBR", JP, "LRWolf", "Land Rover Wolf", 3.0, 111, 120, 500, mdl("wheeled", 4.60, 1.80, 2.00, 2, 0, 0.0, 0, "station"),
+     ("bg", JP, {}), (0, 0, 0, 0), "Werte Gedaechtnis; " + TW),
+    ("CHN", JP, "BJ2022", "BJ2022 Yongshi", 2.3, 150, 140, 600, mdl("wheeled", 4.75, 1.92, 1.95, 2, 0, 0.0, 0, "station"),
+     ("bg", JP, {}), (0, 0, 0, 0), "Werte Gedaechtnis; " + TW),
+    ("FRA", JP, "VLTPNP", "VLTP-NP (Ford Ranger)", 2.5, 160, 150, 800, mdl("wheeled", 5.36, 1.85, 1.82, 2, 0, 0.0, 0, "station"),
+     ("bg", JP, {}), (0, 0, 0, 0), "Nachfolger des P4; Werte Gedaechtnis; " + TW),
+    ("GBR", SF, "RWMIK", "Land Rover RWMIK (Waffentraeger)", 3.5, 111, 110, 500, mdl("wheeled", 4.70, 1.85, 2.10, 2, 0, 0.0, 0, "station"),
+     ("bg2", SF, {}), (5, 5, 5, 0), "Werte Gedaechtnis; " + TW),
+    ("CHN", SF, "MengshiSF", "Mengshi EQ2050 (Spezialkraefte)", 4.5, 190, 125, 600, mdl("wheeled", 4.90, 2.20, 2.00, 2, 0, 0.0, 0, "station"),
+     ("bg2", SF, {}), (5, 5, 5, 0), "Typenzuordnung Gedaechtnis; " + TW),
+    ("FRA", SF, "VPS2", "VPS 2 (Arquus)", 6.0, 215, 110, 800, mdl("wheeled", 5.20, 2.20, 2.00, 2, 0, 0.0, 0, "station"),
+     ("bg2", SF, {}), (5, 5, 5, 0), "Werte Gedaechtnis; " + TW),
+    ("DEU", "DA_Vehicle_MLRS", "MARS2", "Mittleres Artillerieraketensystem MARS II", 26, 600, 64, 480,
+     mdl("tracked", 6.97, 2.97, 2.62, 0, 6, 0.0, 0, "station"), ("bg", "DA_Vehicle_MLRS", {}), (15, 12, 10, 8),
+     "M270-Fahrgestell wie das britische M270A2; Werte Gedaechtnis; " + TW),
+    ("DEU", "DA_Vehicle_MortarCarrier", "Wiesel2Mrs", "Wiesel 2 leichter Panzermoerser 120 mm", 4.5, 110, 70, 550,
+     mdl("tracked", 4.80, 1.90, 2.20, 0, 4, 1.6, 120, "station"), ("bv4", "DA_Vehicle_DEU_Wiesel1TOW", {"seats": 4}), (10, 8, 6, 5),
+     "Wiesel-2-Familie; Werte Gedaechtnis; " + TW),
+    ("GBR", "DA_Vehicle_ATGMCarrier", "PantherCLV", "Panther CLV (Waffentraeger)", 7.0, 190, 130, 500,
+     mdl("wheeled", 5.50, 2.20, 2.00, 2, 0, 0.0, 0, "station"), ("bg", "DA_Vehicle_ATGMCarrier", {"roof": 1.50}), (20, 15, 10, 8),
+     "Iveco LMV; Werte Gedaechtnis; " + TW),
+]
+
+
+def _m5_vehicles():
+    out = {c: [] for c in TAG}
+    for code, template, key, name, note in TRUCK5:
+        ch, mass, hp, kmh, rng, form, l, w, h = CHASSIS[code]
+        module = "bg2"
+        out[code].append(V("DA_Vehicle_{}_{}".format(code, key), template, name, "vehicles",
+                           dict(mass_t=mass, power_hp=hp, speed_road_kmh=kmh, range_km=rng, gradient_pct=60, **arm(0, 0, 0, 0)),
+                           mdl("wheeled", l, w, h, 3, 0, 0.0, 0, "none"), (module, template, dict(form)),
+                           "Fahrgestell " + ch + "; " + note + "; " + EST3 + "; NV-M5"))
+    for code, template, key, name, mass, hp, kmh, rng, model, style, ar, note in ONE5:
+        data = dict(mass_t=mass, **arm(*ar))
+        if hp:
+            data.update(power_hp=hp, speed_road_kmh=kmh, range_km=rng, gradient_pct=60)
+        out[code].append(V("DA_Vehicle_{}_{}".format(code, key), template, name, "vehicles", data, model, style, note + "; NV-M5"))
+    return out
+
+
+for _code, _rows in _m5_vehicles().items():
+    VEHICLES[_code].extend(_rows)
+REPLACE_M5 = [(c, t, "DA_Vehicle_{}_{}".format(c, k)) for c, t, k, *_ in TRUCK5] + [(c, t, "DA_Vehicle_{}_{}".format(c, k)) for c, t, k, *_ in ONE5]
+
+
 # ------------------------------------------------------------------ Ersetzung allgemein -> national (alle Ebenen)
 REPLACE = [
     ("DEU", "DA_Vehicle_SAMCommand", "DA_Vehicle_DEU_TRML4D"),
@@ -389,7 +468,7 @@ REPLACE = [
     ("CHN", "DA_Vehicle_SAMCommand", "DA_Vehicle_CHN_HQ16Radar"),
     ("FRA", "DA_Vehicle_SAMCommand", "DA_Vehicle_FRA_GM200"),
 ]
-REPLACE += REPLACE_M3 + REPLACE_M4  # NV-M3, NV-M4
+REPLACE += REPLACE_M3 + REPLACE_M4 + REPLACE_M5  # NV-M3 bis NV-M5
 # Vorhandene Staatsersatz-Zeilen umstellen: allgemeines Startgeraet = System mittlerer Reichweite (das strategische
 # System steht ausdruecklich in seinen Gliederungen) - (Staat, allgemein) -> national
 REPLACE_PATCH = {
@@ -660,7 +739,7 @@ def replacements():
                     cells[3] = "; ".join(filter(None, [cells[3], "umgestellt NV-M1"]))
                 lines[i] = nd.to_line(cells)
     path.write_bytes(nl.join(lines).encode("utf-8"))
-    new = ["# " + MARK + " (NV-M1/NV-M3): Feuerleitung/Radar, Startgeraet mittlerer Reichweite, Fuehrung/Fernmelde/EloKa/Kleindrohne, Pioniere je Staat"]
+    new = ["# " + MARK + " (NV-M1/NV-M3): Feuerleitung/Radar, Startgeraet mittlerer Reichweite, Fuehrung/Fernmelde/EloKa/Kleindrohne, Pioniere, Artillerieortung/Werkstatt/Geschuetze/leichte Fahrzeuge je Staat"]
     new += [nd.to_line([TAG[c], g, n, MARK]) for c, g, n in REPLACE]
     nd.rewrite("nation_replace.csv", keep_not_nv, new, None)
 

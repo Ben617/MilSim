@@ -21,6 +21,8 @@ import make_nv_data as nv  # noqa: E402
 # Zusaetzliche Sockets (nur Lagepunkte): Pantsir auf der Tor-Familie hat einen Sitz weniger als die Vorlage Flakpanzer
 b10.EXTRA_SOCKETS.update({
     "DA_Vehicle_RUS_PantsirS1": {"Seat_2": (None, (2.5, -0.6, 2.2))},
+    # NV-M5: Wiesel-2-Moerser - Vorlage Moertraeger mit zwei Stationen (Moerser, MG) auf der Wiesel-Familie mit einer
+    "DA_Vehicle_DEU_Wiesel2Mrs": {"Gun_1": ("Gun_0", (-0.3, 0.35, 0.2)), "Muzzle_1": ("Muzzle_0", (-0.3, 0.35, 0.2))},
 })
 
 

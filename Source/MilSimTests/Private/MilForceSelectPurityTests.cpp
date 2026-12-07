@@ -106,16 +106,24 @@ bool FMilForceSelectPurityTest::RunTest(const FString& Parameters)
 		{
 			AddError(FString::Printf(TEXT("%s: %d allgemeine Soldaten trotz Ersetzung durch alle Ebenen"), *Template->GetName(), Found.GenericSoldiers));
 		}
-		// NV-M3/NV-M4: Fuehrung, Fernmelde, EloKa, Kleindrohnen und Pioniere sind in jedem Staat national (nation_replace.csv)
+		// NV-M3 bis NV-M5: Fuehrung, Fernmelde, EloKa, Kleindrohnen, Pioniere, Artillerieortung, Werkstatt, leichte Fahrzeuge sind in jedem Staat national (nation_replace.csv)
 		if (Template->Real.Nation.IsValid())
 		{
 			for (const TCHAR* Role : { TEXT("DA_Vehicle_CommandTruck"), TEXT("DA_Vehicle_CommsMast"), TEXT("DA_Vehicle_Satcom"),
 				TEXT("DA_Vehicle_EW"), TEXT("DA_Vehicle_SmallUAV"), TEXT("DA_Vehicle_BridgeLayer"), TEXT("DA_Vehicle_EngineerTank"),
-				TEXT("DA_Vehicle_MineClearer"), TEXT("DA_Vehicle_EngineerTruck") })
+				TEXT("DA_Vehicle_MineClearer"), TEXT("DA_Vehicle_EngineerTruck"), TEXT("DA_Vehicle_RadarTruck"),
+				TEXT("DA_Vehicle_Workshop"), TEXT("DA_Vehicle_Jeep"), TEXT("DA_Vehicle_SpecialForces"), TEXT("DA_Vehicle_MLRS"),
+				TEXT("DA_Vehicle_MortarCarrier"), TEXT("DA_Vehicle_ATGMCarrier"), TEXT("DA_Vehicle_FieldGun") })
 			{
+				// NV-M5: die Bundeswehr hat kein gezogenes Geschuetz (allgemeine Vorlage begruendet)
+				if (FCString::Strcmp(Role, TEXT("DA_Vehicle_FieldGun")) == 0
+					&& Template->Real.Nation == FGameplayTag::RequestGameplayTag(TEXT("MilSim.Nation.Germany")))
+				{
+					continue;
+				}
 				if (const int32* Count = Found.GenericVehicles.Find(Role))
 				{
-					AddError(FString::Printf(TEXT("%s: %dx allgemeines %s (NV-M3/NV-M4)"), *Template->GetName(), *Count, Role));
+					AddError(FString::Printf(TEXT("%s: %dx allgemeines %s (Kapitel NV)"), *Template->GetName(), *Count, Role));
 				}
 			}
 		}

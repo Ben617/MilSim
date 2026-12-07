@@ -171,3 +171,9 @@ AMX-30 (defense.gouv.fr).
 
 **Nicht belegt** (Gedaechtnis bzw. Schaetzung): Masse von Leguan (62-72 t je Quelle) und Kodiak, Terrier, alle
 chinesischen Pionierfahrzeuge (Muster und Werte), BMR-3M, PTA-, EBG-VAL- und AMX-30-B2-DT-Werte, Pionier-Lkw aller Staaten.
+
+### NV-M5 Artillerieortung, Werkstatt, Geschuetze, leichte Fahrzeuge (2026-12-07)
+
+Ohne eigene Websuche: Muster und Werte aus dem Gedaechtnis (in jeder Zeile als "Gedaechtnis" gekennzeichnet). COBRA als
+gemeinsames Muster von Deutschland und Frankreich ist allgemein bekannt; alle Massen, Leistungen und Abmessungen sind
+ungeprueft. Waffen kommen von der Vorlage (z. B. gezogene Geschuetze mit der Kanone der Vorlage, Kaliber nur im Modell).

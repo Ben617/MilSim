@@ -252,7 +252,7 @@ MilSim.Nation.France,DA_Vehicle_Destroyer,DA_Vehicle_FRA_Horizon,
 MilSim.Nation.France,DA_Vehicle_Frigate,DA_Vehicle_FRA_FREMM,
 MilSim.Nation.France,DA_Vehicle_Fighter,DA_Vehicle_FRA_Rafale,
 MilSim.Nation.France,DA_Vehicle_ATGMCarrier,DA_Vehicle_FRA_Jaguar,
-# Kapitel NV (NV-M1/NV-M3): Feuerleitung/Radar, Startgeraet mittlerer Reichweite, Fuehrung/Fernmelde/EloKa/Kleindrohne, Pioniere je Staat
+# Kapitel NV (NV-M1/NV-M3): Feuerleitung/Radar, Startgeraet mittlerer Reichweite, Fuehrung/Fernmelde/EloKa/Kleindrohne, Pioniere, Artillerieortung/Werkstatt/Geschuetze/leichte Fahrzeuge je Staat
 MilSim.Nation.Germany,DA_Vehicle_SAMCommand,DA_Vehicle_DEU_TRML4D,Kapitel NV
 MilSim.Nation.Germany,DA_Vehicle_SAMLauncher,DA_Vehicle_DEU_IRIST_SLM,Kapitel NV
 MilSim.Nation.USA,DA_Vehicle_SAMCommand,DA_Vehicle_USA_Sentinel,Kapitel NV
@@ -313,3 +313,30 @@ MilSim.Nation.Russia,DA_Vehicle_EngineerTruck,DA_Vehicle_RUS_KamAZPi,Kapitel NV
 MilSim.Nation.UnitedKingdom,DA_Vehicle_EngineerTruck,DA_Vehicle_GBR_MANSVPi,Kapitel NV
 MilSim.Nation.China,DA_Vehicle_EngineerTruck,DA_Vehicle_CHN_SXPionier,Kapitel NV
 MilSim.Nation.France,DA_Vehicle_EngineerTruck,DA_Vehicle_FRA_KeraxPi,Kapitel NV
+MilSim.Nation.Germany,DA_Vehicle_RadarTruck,DA_Vehicle_DEU_COBRA,Kapitel NV
+MilSim.Nation.USA,DA_Vehicle_RadarTruck,DA_Vehicle_USA_TPQ53,Kapitel NV
+MilSim.Nation.Russia,DA_Vehicle_RadarTruck,DA_Vehicle_RUS_Zoopark1M,Kapitel NV
+MilSim.Nation.UnitedKingdom,DA_Vehicle_RadarTruck,DA_Vehicle_GBR_MAMBA,Kapitel NV
+MilSim.Nation.China,DA_Vehicle_RadarTruck,DA_Vehicle_CHN_SLC2,Kapitel NV
+MilSim.Nation.France,DA_Vehicle_RadarTruck,DA_Vehicle_FRA_COBRA,Kapitel NV
+MilSim.Nation.USA,DA_Vehicle_Workshop,DA_Vehicle_USA_FMTVWerk,Kapitel NV
+MilSim.Nation.Russia,DA_Vehicle_Workshop,DA_Vehicle_RUS_MTOAT,Kapitel NV
+MilSim.Nation.UnitedKingdom,DA_Vehicle_Workshop,DA_Vehicle_GBR_MANSVWerk,Kapitel NV
+MilSim.Nation.China,DA_Vehicle_Workshop,DA_Vehicle_CHN_SXWerk,Kapitel NV
+MilSim.Nation.France,DA_Vehicle_Workshop,DA_Vehicle_FRA_KeraxWerk,Kapitel NV
+MilSim.Nation.USA,DA_Vehicle_FieldGun,DA_Vehicle_USA_M777,Kapitel NV
+MilSim.Nation.Russia,DA_Vehicle_FieldGun,DA_Vehicle_RUS_2A65,Kapitel NV
+MilSim.Nation.UnitedKingdom,DA_Vehicle_FieldGun,DA_Vehicle_GBR_L118,Kapitel NV
+MilSim.Nation.China,DA_Vehicle_FieldGun,DA_Vehicle_CHN_PL96,Kapitel NV
+MilSim.Nation.France,DA_Vehicle_FieldGun,DA_Vehicle_FRA_TRF1,Kapitel NV
+MilSim.Nation.USA,DA_Vehicle_Jeep,DA_Vehicle_USA_JLTV,Kapitel NV
+MilSim.Nation.Russia,DA_Vehicle_Jeep,DA_Vehicle_RUS_UAZ469,Kapitel NV
+MilSim.Nation.UnitedKingdom,DA_Vehicle_Jeep,DA_Vehicle_GBR_LRWolf,Kapitel NV
+MilSim.Nation.China,DA_Vehicle_Jeep,DA_Vehicle_CHN_BJ2022,Kapitel NV
+MilSim.Nation.France,DA_Vehicle_Jeep,DA_Vehicle_FRA_VLTPNP,Kapitel NV
+MilSim.Nation.UnitedKingdom,DA_Vehicle_SpecialForces,DA_Vehicle_GBR_RWMIK,Kapitel NV
+MilSim.Nation.China,DA_Vehicle_SpecialForces,DA_Vehicle_CHN_MengshiSF,Kapitel NV
+MilSim.Nation.France,DA_Vehicle_SpecialForces,DA_Vehicle_FRA_VPS2,Kapitel NV
+MilSim.Nation.Germany,DA_Vehicle_MLRS,DA_Vehicle_DEU_MARS2,Kapitel NV
+MilSim.Nation.Germany,DA_Vehicle_MortarCarrier,DA_Vehicle_DEU_Wiesel2Mrs,Kapitel NV
+MilSim.Nation.UnitedKingdom,DA_Vehicle_ATGMCarrier,DA_Vehicle_GBR_PantherCLV,Kapitel NV

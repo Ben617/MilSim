@@ -219,3 +219,26 @@ Die offenen Fragen aus §6 gelten mit den Vorschlägen: keine Raketenabwehr, Gep
   Simulation behält die echte Breite. Der M9 ist mit Planierschild 7,8 m lang (Modell und Simulation).
 - Russland: BMR-3M (T-90-Fahrgestell, Werte geschätzt) statt UR-77; die UR-77 wäre mit 15,5 t als Minenräumer nur ein
   Drittel so stark wie die übrigen (Datenbericht).
+
+### NV-M5 Artillerieortung, Werkstatt, Geschütze, leichte Fahrzeuge (2026-12-07)
+
+**Ergebnis:**
+- 27 Fahrzeuge aus `Scripts/make_nv_data.py` (Abschnitt NV-M5):
+
+  | Rolle | DEU | USA | RUS | GBR | CHN | FRA |
+  |---|---|---|---|---|---|---|
+  | Artillerieortung | COBRA | AN/TPQ-53 | Zoopark-1M | MAMBA | SLC-2 | COBRA |
+  | Werkstatt | (vorh.) | FMTV | MTO-AT-M1 | MAN SV | Shaanxi | Kerax |
+  | gez. Geschütz | – | M777A2 | 2A65 Msta-B | L118 | PL-96 | TR-F1 |
+  | Geländewagen | (vorh.) | JLTV | UAZ-469 | Land Rover Wolf | BJ2022 | VLTP-NP |
+  | Spezialkräfte | – | – | – | RWMIK | Mengshi | VPS 2 |
+  | Sonstiges | MARS II, Wiesel 2 Mörser | | | Panther CLV (Panzerabwehr) | | |
+
+- `ForceSelectPurity` prüft diese Vorlagen mit; Ausnahme: das gezogene Geschütz in Deutschland (die Bundeswehr hat keins).
+
+**Grenzen:**
+- Ohne eigene Websuche: Muster und Werte sind Gedächtnis und in den Zeilen so gekennzeichnet.
+- Waffen kommen von der Vorlage. Die Geschütze schießen mit der Kanone der Vorlage, das Kaliber steht nur im Modell.
+- Zoopark-1M und MAMBA fahren real auf Ketten, hier auf der Lkw-Familie.
+- Das Modell des Wiesel-2-Mörsers ist die Wiesel-Familie mit Waffenstation; das Mörserrohr ist nur angedeutet.
+- Der Radaranhänger (Luftraumbeobachtung, `RadarTrailer`) bleibt allgemein: kein belegtes nationales Anhängerradar.
