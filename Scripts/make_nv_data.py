@@ -207,6 +207,101 @@ VEHICLES = {
     ],
 }
 
+# ------------------------------------------------------------------ NV-M3 Fuehrung, Fernmelde, EloKa, Kleindrohnen (2026-12-07)
+A3 = " (Abruf 2026-12-07)"
+CT, CM, SC, EWT, UAV = "DA_Vehicle_CommandTruck", "DA_Vehicle_CommsMast", "DA_Vehicle_Satcom", "DA_Vehicle_EW", "DA_Vehicle_SmallUAV"
+EST3 = "Fahrgestellwerte nach dem nationalen Lkw (Gedaechtnis); Aufbau gattungstypisch"
+# Fahrgestell je Staat: (Bezeichnung, Masse t, PS, km/h, Reichweite km, Formwerte des nationalen Lkw fuer das Modell, L, B, H)
+CHASSIS = {
+    "DEU": ("HX 2", 15.0, 440, 90, 700, dict(wheel_r=0.62, axles=(3.10, -1.50, -3.00), cab=2.2, cab_h=3.0), 8.70, 2.55, 3.50),
+    "USA": ("FMTV M1087", 13.0, 330, 94, 640, dict(axles=(2.50, -1.30, -2.65), cab=1.9, cab_h=2.75), 9.10, 2.44, 3.40),
+    "RUS": ("KamAZ-43118", 12.0, 260, 90, 900, dict(wheel_r=0.60, axles=(2.85, -1.35, -2.75), cab=2.0), 8.40, 2.50, 3.40),
+    "GBR": ("MAN SV 6x6", 12.5, 330, 90, 800, dict(wheel_r=0.62, axles=(3.10, -1.50, -3.00), cab=2.2, cab_h=3.0), 8.70, 2.55, 3.40),
+    "CHN": ("Shaanxi SX2190", 12.0, 300, 85, 700, dict(wheel_r=0.62, axles=(3.10, -1.50, -3.00), cab=2.1, cab_h=2.9), 8.70, 2.55, 3.40),
+    "FRA": ("Kerax 6x6", 13.0, 380, 90, 800, dict(wheel_r=0.62, axles=(3.10, -1.50, -3.00), cab=2.1, cab_h=2.9), 8.70, 2.55, 3.40),
+}
+ROLE3 = {  # Rolle -> (Vorlage, Modellmodul, Kennung, Aufbau)
+    "CT": (CT, "bg", "Gefechtsstand", "mit Gefechtsstandkabine"),
+    "CM": (CM, "bg2", "Richtfunk", "mit Richtfunkmast"),
+    "SC": (SC, "bg2", "Satcom", "mit Satellitenfunkstelle"),
+    "EW": (EWT, "bg2", "EloKa", "mit EloKa-Kabine"),
+}
+NAMES3 = {  # (Staat, Rolle) -> (Kennung im id, Bezeichnung, Quelle/Notiz)
+    ("USA", "CT"): ("CPTruck", "M1087 FMTV Gefechtsstand (Expansible Van)", ""),
+    ("RUS", "CT"): ("R142", "R-142NSA Kommandostelle (KamAZ)", ""),
+    ("GBR", "CT"): ("MANSVCP", "MAN SV Gefechtsstand", ""),
+    ("CHN", "CT"): ("CPTruck", "Shaanxi Fuehrungsfahrzeug", ""),
+    ("FRA", "CT"): ("PCTruck", "Kerax Poste de commandement", ""),
+    ("DEU", "CM"): ("HXRiFu", "HX 2 Richtfunk (Mobiles Kommunikationssystem)", ""),
+    ("USA", "CM"): ("WINT_TCN", "WIN-T Tactical Communications Node (FMTV)", ""),
+    ("RUS", "CM"): ("R419", "R-419L1 Richtfunkstation (KamAZ)", ""),
+    ("GBR", "CM"): ("Falcon", "Falcon Richtfunk (MAN SV)", ""),
+    ("CHN", "CM"): ("RelayTruck", "Richtfunk Shaanxi", ""),
+    ("FRA", "CM"): ("Rita", "Richtfunk ASTRIDE (Kerax)", ""),
+    ("DEU", "SC"): ("SATCOMBw", "HX 2 SATCOMBw-Bodenstation", ""),
+    ("USA", "SC"): ("WINT_STT", "WIN-T Satellite Transportable Terminal", ""),
+    ("RUS", "SC"): ("R441", "R-441 Satellitenstation (KamAZ)", ""),
+    ("GBR", "SC"): ("Reacher", "Reacher Satellitenstelle (MAN SV)", ""),
+    ("CHN", "SC"): ("SatTruck", "Satellitenstation Shaanxi", ""),
+    ("FRA", "SC"): ("Syracuse", "Syracuse-Station (Kerax)", ""),
+    ("RUS", "EW"): ("Leer3", "RB-341V Leer-3 (KamAZ)", ""),
+    ("GBR", "EW"): ("Landseer", "Landseer EloKa (MAN SV)", ""),
+    ("CHN", "EW"): ("EWTruck", "EloKa-Fahrzeug Shaanxi", ""),
+    ("FRA", "EW"): ("EWTruck", "EloKa-Fahrzeug Kerax (Nachfolge VAB ELOKA)", ""),
+}
+
+
+def _m3_vehicles():
+    out = {c: [] for c in TAG}
+    for (code, role), (key, name, _) in NAMES3.items():
+        template, module, _, _ = ROLE3[role]
+        ch, mass, hp, kmh, rng, form, l, w, h = CHASSIS[code]
+        style_base = {"CT": CT, "CM": CM, "SC": SC, "EW": EWT}[role]
+        out[code].append(V("DA_Vehicle_{}_{}".format(code, key), template, name, "vehicles",
+                           dict(mass_t=mass, power_hp=hp, speed_road_kmh=kmh, range_km=rng, gradient_pct=60, **arm(0, 0, 0, 0)),
+                           mdl("wheeled", l, w, h, 3, 0, 0.0, 0, "none"), (module, style_base, dict(form)),
+                           "Fahrgestell " + ch + "; " + EST3 + "; NV-M3"))
+    # EloKa auf Radpanzern (DEU Fuchs, USA Stryker)
+    out["DEU"].append(V("DA_Vehicle_DEU_FuchsEloKa", EWT, "Fuchs 1A8 EloKa", "vehicles",
+                        dict(mass_t=19.0, power_hp=320, speed_road_kmh=96, range_km=800, gradient_pct=70, **arm(20, 15, 10, 8)),
+                        mdl("wheeled", 6.83, 2.98, 2.26, 3, 0, 0.0, 0, "none"), ("bv3", "DA_Vehicle_DEU_Fuchs1A8", {}),
+                        "Fuchs-Familie (EloKa-Varianten Hummel/KAI); Werte des Fuchs 1A8 (Gedaechtnis); NV-M3"))
+    out["USA"].append(V("DA_Vehicle_USA_TLS", EWT, "Terrestrial Layer System (Stryker)", "vehicles",
+                        dict(mass_t=18.0, power_hp=350, speed_road_kmh=97, range_km=500, gradient_pct=60, **arm(20, 15, 10, 8)),
+                        mdl("wheeled", 6.95, 2.72, 2.64, 4, 0, 0.0, 0, "none"), ("bv5", "DA_Vehicle_USA_M1127", {}),
+                        "TLS-BCT auf Stryker (Einfuehrung ab 2023); Werte des Stryker (Gedaechtnis); NV-M3"))
+    # Kleindrohnen (aircraft.csv, Vorlage SmallUAV: Zielgroesse und Flugverhalten bleiben)
+    uav = [
+        ("DEU", "Aladin", "EMT Aladin", 0.0035, 90, 15, 1.53, 1.46, 0.36, "en.wikipedia.org (EMT Aladin); bundeswehr.de (Drohne Aladin)" + A3,
+         "Spannweite 1,46 m, Laenge 1,53 m, rund 3,5 kg belegt; Nachfolger Twister ab 2026"),
+        ("USA", "Puma", "RQ-20B Puma AE", 0.0063, 83, 20, 1.40, 2.80, 0.30, "avinc.com (Puma AE Datenblatt)" + A3,
+         "Spannweite 2,8 m, Laenge 1,4 m, 6,3 kg belegt; Hoehe Schaetzung"),
+        ("RUS", "Orlan10", "Orlan-10", 0.0165, 150, 110, 1.80, 3.10, 0.40, "airforce-technology.com; en.wikipedia.org (Orlan-10)" + A3,
+         "Spannweite 3,1 m, 16,5 kg Hoechstmasse, 150 km/h belegt; Laenge 1,8-2,0 m je Quelle"),
+        ("GBR", "DesertHawk", "Desert Hawk III", 0.0037, 92, 15, 0.86, 1.50, 0.30, "gov.uk (TIQUILA, Nachfolger erst ab 2024)" + A3,
+         "2022 noch im Dienst (Nachfolger Indago 4/Stalker ab 2024 belegt); Masse/Abmessungen Gedaechtnis"),
+        ("CHN", "CH802", "CH-802", 0.0065, 80, 40, 1.80, 3.00, 0.35, "armsnet (CH-802)" + A3,
+         "Spannweite 3 m, Laenge 1,8 m, 6,5 kg belegt (Datenbank, nicht amtlich)"),
+        ("FRA", "SpyRanger", "Spy'Ranger 330 (SMDR)", 0.014, 90, 30, 1.80, 4.00, 0.40, "thalesgroup.com (Spy'Ranger 330); shephardmedia.com" + A3,
+         "Spannweite 4 m, Reichweite 30 km belegt; Masse 14 kg aelterer Stand; Laenge Schaetzung"),
+    ]
+    for code, key, name, mass, kmh, rng, l, w, h, src, note in uav:
+        out[code].append(V("DA_Vehicle_{}_{}".format(code, key), UAV, name, "aircraft",
+                           dict(mass_t=mass, speed_max_kmh=kmh, range_km=rng),
+                           mdl("plane", l, w, h, 0, 0, 0.0, 0, "none"),
+                           ("bn", "DA_Vehicle_ReconUAV", dict(root_chord=round(w * 0.12, 2), tip_chord=round(w * 0.07, 2), radius=round(l * 0.04, 2))),
+                           note + "; NV-M3", src=src))
+    return out
+
+
+for _code, _rows in _m3_vehicles().items():
+    VEHICLES[_code].extend(_rows)
+REPLACE_M3 = [(c, ROLE3[r][0], "DA_Vehicle_{}_{}".format(c, k)) for (c, r), (k, _, _) in NAMES3.items()]
+REPLACE_M3 += [("DEU", EWT, "DA_Vehicle_DEU_FuchsEloKa"), ("USA", EWT, "DA_Vehicle_USA_TLS")]
+REPLACE_M3 += [(c, UAV, "DA_Vehicle_{}_{}".format(c, k)) for c, k in
+               (("DEU", "Aladin"), ("USA", "Puma"), ("RUS", "Orlan10"), ("GBR", "DesertHawk"), ("CHN", "CH802"), ("FRA", "SpyRanger"))]
+
+
 # ------------------------------------------------------------------ Ersetzung allgemein -> national (alle Ebenen)
 REPLACE = [
     ("DEU", "DA_Vehicle_SAMCommand", "DA_Vehicle_DEU_TRML4D"),
@@ -217,6 +312,7 @@ REPLACE = [
     ("CHN", "DA_Vehicle_SAMCommand", "DA_Vehicle_CHN_HQ16Radar"),
     ("FRA", "DA_Vehicle_SAMCommand", "DA_Vehicle_FRA_GM200"),
 ]
+REPLACE += REPLACE_M3  # NV-M3
 # Vorhandene Staatsersatz-Zeilen umstellen: allgemeines Startgeraet = System mittlerer Reichweite (das strategische
 # System steht ausdruecklich in seinen Gliederungen) - (Staat, allgemein) -> national
 REPLACE_PATCH = {
@@ -411,21 +507,24 @@ def weapons():
 
 def vehicles():
     ensure_column("vehicles.csv", "radar_range_m")
-    header = header_of("vehicles.csv")
-    lines = []
-    for code, rows in VEHICLES.items():
-        for v in rows:
-            row = {h: "" for h in header}
-            row.update(id=v["id"], nation=TAG[code], type=v["type"], designation=v["designation"], year=v["year"],
-                       source=v["src"] if v["src"] != nd.MEMORY else "Gedaechtnis (Kapitel NV)",
-                       note="; ".join(filter(None, [v["note"], "Panzerung Schaetzung (Spielwert)", MARK])))
-            for k, val in v["data"].items():
-                assert k in row, k
-                row[k] = str(val)
-            for k in ("length_m", "width_m", "height_m"):  # Abmessungen der Simulation = Modellmasse
-                row[k] = row[k] or "{:.2f}".format(v["model"][k])
-            lines.append(nd.to_line([row[h] for h in header]))
-    nd.rewrite("vehicles.csv", keep_not_nv, lines, None)
+    for file in ("vehicles", "aircraft"):  # NV-M3: Kleindrohnen stehen in aircraft.csv
+        header = header_of(file + ".csv")
+        lines = []
+        for code, rows in VEHICLES.items():
+            for v in rows:
+                if v["file"] != file:
+                    continue
+                row = {h: "" for h in header}
+                row.update(id=v["id"], nation=TAG[code], type=v["type"], designation=v["designation"], year=v["year"],
+                           source=v["src"] if v["src"] != nd.MEMORY else "Gedaechtnis (Kapitel NV)",
+                           note="; ".join(filter(None, [v["note"], "Panzerung Schaetzung (Spielwert)" if file == "vehicles" else "", MARK])))
+                for k, val in v["data"].items():
+                    assert k in row, k
+                    row[k] = str(val)
+                for k in ("length_m", "width_m", "height_m"):  # Abmessungen der Simulation = Modellmasse
+                    row[k] = row[k] or "{:.2f}".format(v["model"][k])
+                lines.append(nd.to_line([row[h] for h in header]))
+        nd.rewrite(file + ".csv", keep_not_nv, lines, None)
     # Modellmasse
     path = ROOT / "Data" / "Art" / "Vehicles" / "models.csv"
     raw = path.read_bytes().decode("utf-8")
@@ -484,7 +583,7 @@ def replacements():
                     cells[3] = "; ".join(filter(None, [cells[3], "umgestellt NV-M1"]))
                 lines[i] = nd.to_line(cells)
     path.write_bytes(nl.join(lines).encode("utf-8"))
-    new = ["# " + MARK + " (NV-M1): Feuerleitung/Radar und Startgeraet mittlerer Reichweite je Staat"]
+    new = ["# " + MARK + " (NV-M1/NV-M3): Feuerleitung/Radar, Startgeraet mittlerer Reichweite, Fuehrung/Fernmelde/EloKa/Kleindrohne je Staat"]
     new += [nd.to_line([TAG[c], g, n, MARK]) for c, g, n in REPLACE]
     nd.rewrite("nation_replace.csv", keep_not_nv, new, None)
 

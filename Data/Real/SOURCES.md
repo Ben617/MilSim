@@ -146,3 +146,16 @@ Fluggeschwindigkeiten (`guided_speed_mps`), Massen und Fahrwerte der Radar- und 
 (keine Daten gefunden), Radarreichweiten von Sentinel, Kupol, HQ-16-Radar, GM200, Ground Fire 300, Pantsir und Buk.
 Schaden, Durchschlag und Magazin der Flugkoerper kommen von der allgemeinen Vorlage. Keine Abwehr ballistischer Raketen
 (THAAD, S-500, PAC-3), weil es keine ballistischen Ziele gibt.
+
+### NV-M3 Fuehrung, Fernmelde, EloKa, Kleindrohnen (Websuche, Abruf 2026-12-07)
+
+**Belegt:** Kleindrohnen Aladin (1,53 m lang, 1,46 m Spannweite, rund 3,5 kg; en.wikipedia.org, bundeswehr.de), RQ-20B
+Puma AE (1,4 m, 2,8 m, 6,3 kg; avinc.com Datenblatt), Orlan-10 (3,1 m Spannweite, 16,5 kg, 150 km/h;
+airforce-technology.com), CH-802 (1,8 m, 3 m, 6,5 kg; Datenbank, nicht amtlich), Spy'Ranger 330 (4 m Spannweite, 30 km;
+thalesgroup.com, shephardmedia.com); britische Kleindrohne 2022 noch Desert Hawk III (Nachfolger Indago 4 und Stalker
+erst ab 2024; gov.uk).
+
+**Nicht belegt** (Gedaechtnis bzw. Schaetzung): Masse und Abmessungen von Desert Hawk III; Fahrgestellwerte aller
+Gefechtsstand-, Richtfunk-, Satelliten- und EloKa-Fahrzeuge (nach dem nationalen Lkw bzw. Fuchs und Stryker); die
+Zuordnung der Muster (R-142NSA, R-419L1, R-441, Leer-3, WIN-T, Falcon, Reacher, Landseer, SATCOMBw, ASTRIDE, Syracuse)
+aus dem Gedaechtnis; chinesische und franzoesische Fahrzeuge ohne Typenbezeichnung.

@@ -164,3 +164,32 @@ Die offenen Fragen aus §6 gelten mit den Vorschlägen: keine Raketenabwehr, Gep
 - Die Startgeräte von Pantsir und Buk haben ihre Kanonen bzw. ihr Zusammenspiel mit dem Ladefahrzeug nicht.
 - **Achtung:** `Scripts/make_nation_data.py` überschreibt inzwischen von Hand nachgetragene Werte (z. B. Maße in
   `vehicles.csv`). Es soll nicht mehr ohne Abgleich laufen. Läuft es doch, muss danach `make_nv_data.py` folgen.
+
+### NV-M3 Führung, Fernmelde, EloKa, Kleindrohnen (2026-12-07)
+
+**Ergebnis:**
+- 23 Fahrzeuge und 6 Kleindrohnen aus `Scripts/make_nv_data.py` (Abschnitt NV-M3, Zeilen „Kapitel NV“), Modelle mit
+  `Scripts/Blender/build_vehicles11.py`:
+
+  | Rolle | DEU | USA | RUS | GBR | CHN | FRA |
+  |---|---|---|---|---|---|---|
+  | Gefechtsstand | Wolf (vorh.) | M1087 FMTV | R-142NSA | MAN SV | Shaanxi | Kerax |
+  | Richtfunk | HX 2 | WIN-T TCN | R-419L1 | Falcon | Shaanxi | ASTRIDE (Kerax) |
+  | Satellitenfunk | SATCOMBw (HX 2) | WIN-T STT | R-441 | Reacher | Shaanxi | Syracuse (Kerax) |
+  | EloKa | Fuchs EloKa | TLS (Stryker) | Leer-3 | Landseer | Shaanxi | Kerax |
+  | Kleindrohne | Aladin | RQ-20B Puma | Orlan-10 | Desert Hawk III | CH-802 | Spy'Ranger 330 |
+
+- Je Staat und Rolle eine Zeile in `nation_replace.csv`; damit führen alle Gliederungen der sechs Staaten auf allen
+  Ebenen die nationalen Muster. `MilSim.Game.ForceSelectPurity` prüft, dass keine nationale Gliederung mehr ein
+  allgemeines Führungs-, Fernmelde-, EloKa- oder Drohnenfahrzeug führt.
+- Kleindrohnen stehen in `aircraft.csv` und kopieren die Vorlage `SmallUAV`: Zielgröße (sehr klein), Flugverhalten und
+  Sensor bleiben, nur Masse, Geschwindigkeit, Reichweite und Maße sind national. Modelle sind Flächenflugzeuge statt des
+  allgemeinen Quadrokopters.
+- Modellprüfung 275/275.
+
+**Grenzen:**
+- Aufbauten (Kabine, Mast, Schüssel) sind gattungstypisch auf dem nationalen Lkw-Fahrgestell, nicht dem einzelnen Muster
+  nachgebaut. Chinesische und französische Fahrzeuge haben keine belegte Typenbezeichnung.
+- Fuchs EloKa und TLS tragen die Waffenstation ihrer Fahrzeugfamilie im Modell; die Vorlage EloKa hat keine Waffe.
+- Die Kleindrohne fliegt weiter wie die Vorlage (Schwebeflug möglich), obwohl die nationalen Muster Flächenflugzeuge
+  sind.

@@ -106,6 +106,18 @@ bool FMilForceSelectPurityTest::RunTest(const FString& Parameters)
 		{
 			AddError(FString::Printf(TEXT("%s: %d allgemeine Soldaten trotz Ersetzung durch alle Ebenen"), *Template->GetName(), Found.GenericSoldiers));
 		}
+		// NV-M3: Fuehrung, Fernmelde, EloKa und Kleindrohnen sind in jedem Staat national (nation_replace.csv)
+		if (Template->Real.Nation.IsValid())
+		{
+			for (const TCHAR* Role : { TEXT("DA_Vehicle_CommandTruck"), TEXT("DA_Vehicle_CommsMast"), TEXT("DA_Vehicle_Satcom"),
+				TEXT("DA_Vehicle_EW"), TEXT("DA_Vehicle_SmallUAV") })
+			{
+				if (const int32* Count = Found.GenericVehicles.Find(Role))
+				{
+					AddError(FString::Printf(TEXT("%s: %dx allgemeines %s (NV-M3)"), *Template->GetName(), *Count, Role));
+				}
+			}
+		}
 		for (const FString& Entry : Found.Foreign)
 		{
 			AddError(FString::Printf(TEXT("%s (%s): fremder Staat - %s"), *Template->DisplayName.ToString(), *Template->Real.Nation.ToString(), *Entry));
