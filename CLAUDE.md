@@ -163,6 +163,10 @@ Kein Multiplayer implementieren, aber nichts verbauen:
   Erfahrungsstufen ist 1,0). **Kapitel G** (§5): Körper wächst durch Fußmarsch (`PhysicalPoints`, Schwellen,
   `PhysicalGain`). Nach `create_training_content.py` immer `import_real_data.py` erneut ausführen – sonst
   verlieren die NE-Soldaten ihre Ausgangsstufen.
+- **Kapitel NP Ukraine und Polen begonnen** (`docs/CONCEPT_NATIONAL_UKR_POL.md`, Auftrag 2026-12-09): NP-M1
+  umgesetzt. Alle Daten kommen aus `Scripts/make_np_data.py` (Zeilen „Kapitel NP“). Danach erst `import_real_data.py`,
+  dann `import_vehicle_models.py`. Die Modelle baut `Scripts/Blender/build_vehicles12.py`. Der Generator nutzt
+  `make_nation_data.py` nur als Bibliothek und überschreibt keine NE-/NV-Zeilen.
 - **Kapitel NV Nationen vervollständigen abgeschlossen** (`docs/CONCEPT_NATIONAL_COMPLETE.md`, Auftrag 2026-12-06): NV-M1/NV-M2
   Luftverteidigung aller sechs Staaten aus `Scripts/make_nv_data.py` (Zeilen „Kapitel NV“; danach `add_nv_orgs.py` einmal,
   dann `import_real_data.py`), Modelle `Scripts/Blender/build_vehicles11.py`. Startgeräte mit Zuweisung wirken bis zur

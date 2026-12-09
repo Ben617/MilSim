@@ -252,6 +252,25 @@ bool FMilForceSelectPurityTest::RunTest(const FString& Parameters)
 		TestTrue(FString::Printf(TEXT("NV-M6 %s Luftlandebrigade"), Nation), HasNation(Nation, TEXT("MilSim.Branch.Airborne"), TEXT("MilSim.Echelon.Brigade")));
 		TestTrue(FString::Printf(TEXT("NV-M6 %s Kampfhubschrauberstaffel"), Nation), HasNation(Nation, TEXT("MilSim.Branch.Aviation"), TEXT("MilSim.Echelon.Company")));
 	}
+	// Kapitel NP: Ukraine und Polen vollstaendig - Kampftruppen bis zur Brigade, Flugabwehr kurz bis lang, Heeresflieger, Luftwaffe
+	for (const TCHAR* Nation : { TEXT("MilSim.Nation.Ukraine"), TEXT("MilSim.Nation.Poland") })
+	{
+		const TCHAR* NpExpected[][2] = {
+			{ TEXT("MilSim.Branch.Armor"), TEXT("MilSim.Echelon.Brigade") }, { TEXT("MilSim.Branch.Mechanized"), TEXT("MilSim.Echelon.Brigade") },
+			{ TEXT("MilSim.Branch.Infantry"), TEXT("MilSim.Echelon.Brigade") }, { TEXT("MilSim.Branch.Airborne"), TEXT("MilSim.Echelon.Brigade") },
+			{ TEXT("MilSim.Branch.Artillery"), TEXT("MilSim.Echelon.Battalion") }, { TEXT("MilSim.Branch.Recon"), TEXT("MilSim.Echelon.Battalion") },
+			{ TEXT("MilSim.Branch.Engineer"), TEXT("MilSim.Echelon.Battalion") }, { TEXT("MilSim.Branch.AirDefense"), TEXT("MilSim.Echelon.Battalion") },
+			{ TEXT("MilSim.Branch.AirForceAirDefense"), TEXT("MilSim.Echelon.Battalion") }, { TEXT("MilSim.Branch.Aviation"), TEXT("MilSim.Echelon.Company") },
+			{ TEXT("MilSim.Branch.Fighter"), TEXT("MilSim.Echelon.Company") }, { TEXT("MilSim.Branch.GroundAttack"), TEXT("MilSim.Echelon.Company") },
+			{ TEXT("MilSim.Branch.Logistics"), TEXT("MilSim.Echelon.Battalion") }, { TEXT("MilSim.Branch.SpecialForces"), TEXT("MilSim.Echelon.Company") },
+		};
+		for (const auto& Expected : NpExpected)
+		{
+			TestTrue(FString::Printf(TEXT("NP %s %s / %s"), Nation, Expected[0], Expected[1]), HasNation(Nation, Expected[0], Expected[1]));
+		}
+	}
+	TestTrue(TEXT("NP UKR Marineinfanteriebataillon"), HasNation(TEXT("MilSim.Nation.Ukraine"), TEXT("MilSim.Branch.MarineInfantry"), TEXT("MilSim.Echelon.Battalion")));
+	TestTrue(TEXT("NP POL Fregatte"), HasNation(TEXT("MilSim.Nation.Poland"), TEXT("MilSim.Branch.Frigate"), TEXT("MilSim.Echelon.Fireteam")));
 	Lines.Sort();
 	Lines.Insert(TEXT("| Staat | Gattung | Groesse | Eintrag | allg. Soldaten | allg. Fahrzeuge | fremd |\n|---|---|---|---|---|---|---|"), 0);
 	Lines.Insert(TEXT("# Kraeftekatalog je Staat (MilSim.Game.ForceSelectPurity)\n"), 0);

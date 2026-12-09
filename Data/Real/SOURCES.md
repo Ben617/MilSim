@@ -187,3 +187,12 @@ ungeprueft. Waffen kommen von der Vorlage (z. B. gezogene Geschuetze mit der Kan
 - **Namen:** allgemein bekannte Verbandsbezeichnungen, zum Beispiel ABCT, 16 Air Assault Brigade, 11e brigade
   parachutiste und Tankovy polk.
 - **Stärken:** nicht belegt.
+
+## Kapitel NP: Ukraine und Polen (2026-12-09)
+
+Erzeugt von `Scripts/make_np_data.py`. Die Zeilen tragen den Vermerk „Kapitel NP“. Die Werte stammen aus allgemein
+veröffentlichten Angaben aus dem Gedächtnis, Feld `source`: „nicht einzeln belegt“. Die Panzerung ist eine Schätzung
+(Spielwert). Die Gliederungen sind aus den US-Gliederungen gespiegelt; ihre Namen sind allgemein bekannte
+Bezeichnungen, ihre Stärken nicht belegt. Belegt werden die Werte in NP-M3 (`docs/CONCEPT_NATIONAL_UKR_POL.md`).
+
+**Nachtrag NV-M5 (Abruf 2026-12-09):** Quellen je Fahrzeug in `make_nv_data.py`, Tabelle `SRC5`.

@@ -288,4 +288,14 @@ Die offenen Fragen aus §6 gelten mit den Vorschlägen: keine Raketenabwehr, Gep
 - **Offen:**
   - `CrossingFormation.Defile` schwankt im vollen Lauf; im Abschlusslauf war er grün (560/560, siehe `docs/STATUS.md`).
   - Sichttest der neuen Modelle.
-  - Werte aus NV-M5 noch per Websuche belegen.
+  - Werte aus NV-M5 noch per Websuche belegen. **Nachtrag 2026-12-09:** Belegt per Websuche (Tabelle `SRC5` in
+    `make_nv_data.py`, Abruf 2026-12-09). Berichtigt wurden:
+    - UAZ-469: Reichweite 650 km.
+    - Land Rover Wolf: Reichweite 510 km.
+    - BJ2022: 140 PS.
+    - VLTP-NP: Ford Everest, 3,5 t, 150 PS.
+    - RWMIK: 4,7 t.
+    - MARS II: 500 PS.
+    - Wiesel 2 Mörser: 4,8 t.
+
+    Ungeprüft bleiben SLC-2 und die Werkstattwagen.

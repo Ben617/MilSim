@@ -382,13 +382,37 @@ REPLACE_M4 += [(c, ETR, "DA_Vehicle_{}_{}".format(c, k)) for c, (k, _) in TRUCK4
 # ------------------------------------------------------------------ NV-M5 Artillerieortung, Werkstatt, Geschuetze, leichte Fahrzeuge, DEU-Luecken (2026-12-07)
 RT, WS, FG, JP, SF = "DA_Vehicle_RadarTruck", "DA_Vehicle_Workshop", "DA_Vehicle_FieldGun", "DA_Vehicle_Jeep", "DA_Vehicle_SpecialForces"
 TW = "Waffe von der Vorlage"
+A5 = " (Abruf 2026-12-09)"
+# Belege der Websuche vom 2026-12-09 (Nachtrag NV-M5); Kennung -> Quelle
+SRC5 = {
+    "COBRA": "en.wikipedia.org (COBRA (radar)); hensoldt.net; occar.int" + A5,
+    "TPQ53": "en.wikipedia.org (AN/TPQ-53); globalsecurity.org" + A5,
+    "Zoopark1M": "en.wikipedia.org (MT-LBu); tanks-encyclopedia.com" + A5,
+    "MAMBA": "en.wikipedia.org (MAMBA); defenseadvancement.com" + A5,
+    "M777": "en.wikipedia.org (M777 howitzer); armyrecognition.com" + A5,
+    "2A65": "en.wikipedia.org (2A65 Msta-B); army-guide.com" + A5,
+    "L118": "army.mod.uk (L118 Light Gun); paradata.org.uk" + A5,
+    "PL96": "militaryperiscope.com (Type 96); en.wikipedia.org (2A18 D-30)" + A5,
+    "TRF1": "en.wikipedia.org (TRF1); weaponsystems.net; army-guide.com" + A5,
+    "JLTV": "en.wikipedia.org (Joint Light Tactical Vehicle); militaryvehiclesdata.com" + A5,
+    "UAZ469": "en.wikipedia.org (UAZ-469); auto-data.net" + A5,
+    "LRWolf": "en.wikipedia.org (Land Rover Wolf)" + A5,
+    "BJ2022": "en.wikipedia.org (BJ2022)" + A5,
+    "VLTPNP": "assemblee-nationale.fr (Frage 80772); armyrecognition.com; theatrum-belli.com" + A5,
+    "RWMIK": "army.mod.uk (RWMIK Land Rover); eliteukforces.info" + A5,
+    "MengshiSF": "military-history.fandom.com (Dongfeng EQ2050); dongfeng.su" + A5,
+    "VPS2": "armyrecognition.com (VPS 2, 2019); joint-forces.com" + A5,
+    "MARS2": "knds.com (MARS II); bundeswehr.de; en.wikipedia.org (M270)" + A5,
+    "Wiesel2Mrs": "army-technology.com (Wiesel 2); bundeswehr.de; armyrecognition.com" + A5,
+    "PantherCLV": "en.wikipedia.org (Iveco LMV); thinkdefence.co.uk" + A5,
+}
 # Lkw-Aufbauten auf dem nationalen Fahrgestell: (Staat, Vorlage, Kennung, Bezeichnung, Notiz)
 TRUCK5 = [
-    ("DEU", RT, "COBRA", "COBRA Artillerieortungsradar", "Muster belegt (Bundeswehr, Frankreich, Grossbritannien bis MAMBA); Fahrgestell hier HX 2"),
-    ("USA", RT, "TPQ53", "AN/TPQ-53 Artillerieortungsradar (FMTV)", "Muster Gedaechtnis"),
-    ("RUS", RT, "Zoopark1M", "1L219M Zoopark-1M", "real auf MT-LBu (Ketten), hier Lkw-Familie; Muster Gedaechtnis"),
-    ("GBR", RT, "MAMBA", "MAMBA Artillerieortungsradar", "real auf Bv206 (Ketten), hier Lkw-Familie; Muster Gedaechtnis"),
-    ("CHN", RT, "SLC2", "SLC-2 Artillerieortungsradar", "Muster Gedaechtnis"),
+    ("DEU", RT, "COBRA", "COBRA Artillerieortungsradar", "Muster belegt (Deutschland, Frankreich, Grossbritannien; seit 2005); real auf MAN-Lkw, hier HX 2"),
+    ("USA", RT, "TPQ53", "AN/TPQ-53 Artillerieortungsradar (FMTV)", "Muster belegt; real auf zwei M1083 FMTV (Antenne/Generator und Bedienkabine), hier ein Fahrzeug"),
+    ("RUS", RT, "Zoopark1M", "1L219M Zoopark-1M", "Muster belegt; real auf MT-LBu (Ketten), hier Lkw-Familie"),
+    ("GBR", RT, "MAMBA", "MAMBA Artillerieortungsradar", "Muster belegt (ARTHUR); real auf Bv206 (Ketten, Fahrgestell nicht einzeln bestaetigt), hier Lkw-Familie"),
+    ("CHN", RT, "SLC2", "SLC-2 Artillerieortungsradar", "Muster nicht belegt (Websuche 2026-12-09 ohne Treffer)"),
     ("FRA", RT, "COBRA", "COBRA Artillerieortungsradar", "Muster belegt (gemeinsam mit Deutschland und Grossbritannien entwickelt); Fahrgestell hier Kerax"),
     ("USA", WS, "FMTVWerk", "FMTV Werkstattwagen", "Muster Gedaechtnis"),
     ("RUS", WS, "MTOAT", "MTO-AT-M1 Werkstattwagen (KamAZ)", "Muster Gedaechtnis"),
@@ -399,40 +423,40 @@ TRUCK5 = [
 # Einzelmuster: (Staat, Vorlage, Kennung, Bezeichnung, t, PS, km/h, km, Modell, Stil, Panzerung, Notiz)
 ONE5 = [
     ("USA", FG, "M777", "M777A2 155 mm", 4.2, 0, 0, 0, mdl("wheeled", 9.50, 2.77, 2.26, 1, 0, 5.10, 155, "none"), ("bg2", FG, {}),
-     (5, 5, 5, 0), "Masse 4,2 t, 155 mm Gedaechtnis; " + TW + " (Kaliber im Modell)"),
+     (5, 5, 5, 0), "Masse 4,2 t und Marschlaenge 9,5 m belegt (Quellen 4,1-4,57 t); Rohr 5,08 m; " + TW + " (Kaliber im Modell)"),
     ("RUS", FG, "2A65", "2A65 Msta-B 152 mm", 7.0, 0, 0, 0, mdl("wheeled", 12.70, 2.34, 2.52, 1, 0, 7.20, 152, "none"), ("bg2", FG, {}),
-     (5, 5, 5, 0), "Masse 7 t Gedaechtnis; " + TW),
+     (5, 5, 5, 0), "Masse 7,0 t (Marsch; Gefecht 6,8 t), Laenge 12,7 m und Rohr 7,2 m belegt; " + TW),
     ("GBR", FG, "L118", "L118 Light Gun 105 mm", 1.86, 0, 0, 0, mdl("wheeled", 6.10, 1.78, 2.13, 1, 0, 3.20, 105, "none"), ("bg2", FG, {}),
-     (5, 5, 5, 0), "1,86 t, 105 mm Gedaechtnis; " + TW),
+     (5, 5, 5, 0), "1858 kg, Breite 1,78 m, Hoehe 2,13 m belegt (MoD); Modelllaenge gekuerzt; " + TW),
     ("CHN", FG, "PL96", "PL-96 122 mm", 3.2, 0, 0, 0, mdl("wheeled", 5.40, 1.95, 1.66, 1, 0, 4.90, 122, "none"), ("bg2", FG, {}),
-     (5, 5, 5, 0), "Nachbau D-30; Werte Gedaechtnis; " + TW),
+     (5, 5, 5, 0), "Nachbau der D-30 belegt; Masse nach der D-30 (3,15-3,2 t); " + TW),
     ("FRA", FG, "TRF1", "TR-F1 155 mm", 10.75, 0, 0, 0, mdl("wheeled", 10.00, 3.10, 2.10, 1, 0, 6.20, 155, "none"), ("bg2", FG, {}),
-     (5, 5, 5, 0), "Werte Gedaechtnis; " + TW),
+     (5, 5, 5, 0), "10,75 t, Laenge 10 m (Feuerstellung), Rohr 6,2 m belegt; Hilfsantrieb nicht nachgebildet; " + TW),
     ("USA", JP, "JLTV", "M1278A1 JLTV (Waffentraeger)", 6.4, 340, 110, 480, mdl("wheeled", 6.20, 2.50, 2.60, 2, 0, 0.0, 0, "station"),
-     ("bg", JP, {"roof": 2.20}), (25, 20, 15, 10), "Werte Gedaechtnis; " + TW),
-    ("RUS", JP, "UAZ469", "UAZ-469", 2.3, 75, 100, 750, mdl("wheeled", 4.03, 1.79, 2.05, 2, 0, 0.0, 0, "station"),
-     ("bg", JP, {"roof": 1.65}), (0, 0, 0, 0), "Werte Gedaechtnis; " + TW),
-    ("GBR", JP, "LRWolf", "Land Rover Wolf", 3.0, 111, 120, 500, mdl("wheeled", 4.60, 1.80, 2.00, 2, 0, 0.0, 0, "station"),
-     ("bg", JP, {}), (0, 0, 0, 0), "Werte Gedaechtnis; " + TW),
-    ("CHN", JP, "BJ2022", "BJ2022 Yongshi", 2.3, 150, 140, 600, mdl("wheeled", 4.75, 1.92, 1.95, 2, 0, 0.0, 0, "station"),
-     ("bg", JP, {}), (0, 0, 0, 0), "Werte Gedaechtnis; " + TW),
-    ("FRA", JP, "VLTPNP", "VLTP-NP (Ford Ranger)", 2.5, 160, 150, 800, mdl("wheeled", 5.36, 1.85, 1.82, 2, 0, 0.0, 0, "station"),
-     ("bg", JP, {}), (0, 0, 0, 0), "Nachfolger des P4; Werte Gedaechtnis; " + TW),
-    ("GBR", SF, "RWMIK", "Land Rover RWMIK (Waffentraeger)", 3.5, 111, 110, 500, mdl("wheeled", 4.70, 1.85, 2.10, 2, 0, 0.0, 0, "station"),
-     ("bg2", SF, {}), (5, 5, 5, 0), "Werte Gedaechtnis; " + TW),
+     ("bg", JP, {"roof": 2.20}), (25, 20, 15, 10), "110 km/h und 480 km belegt; Leergewicht rund 6,1 t, Gesamt 10,2 t; Leistung 340-365 PS (Quellen uneinig); " + TW),
+    ("RUS", JP, "UAZ469", "UAZ-469", 2.3, 75, 100, 650, mdl("wheeled", 4.03, 1.79, 2.05, 2, 0, 0.0, 0, "station"),
+     ("bg", JP, {"roof": 1.65}), (0, 0, 0, 0), "75 PS, 100 km/h, Gesamtmasse 2,29 t belegt; Reichweite aus 78 l und 12 l/100 km abgeleitet; " + TW),
+    ("GBR", JP, "LRWolf", "Land Rover Wolf", 3.0, 111, 120, 510, mdl("wheeled", 4.60, 1.80, 2.00, 2, 0, 0.0, 0, "station"),
+     ("bg", JP, {}), (0, 0, 0, 0), "300Tdi 111 PS und 510 km belegt; Masse beladen (leer 1,6 t); Hoechstgeschwindigkeit Gedaechtnis (Quelle 160 km/h unplausibel); " + TW),
+    ("CHN", JP, "BJ2022", "BJ2022 Yongshi", 2.3, 140, 140, 600, mdl("wheeled", 4.75, 1.92, 1.95, 2, 0, 0.0, 0, "station"),
+     ("bg", JP, {}), (0, 0, 0, 0), "3,0-l-Diesel 140 PS belegt (seit 2007 bei der PLA); Masse/Geschwindigkeit Gedaechtnis; " + TW),
+    ("FRA", JP, "VLTPNP", "VLTP-NP (Ford Everest, ACMAT)", 3.5, 150, 150, 800, mdl("wheeled", 5.36, 1.85, 1.82, 2, 0, 0.0, 0, "station"),
+     ("bg", JP, {}), (0, 0, 0, 0), "Nachfolger des P4: Ford Everest von ACMAT (3700 Stueck), davor 1000 Ford Ranger; 150 PS und 3,5 t belegt; Geschwindigkeit/Reichweite Gedaechtnis; " + TW),
+    ("GBR", SF, "RWMIK", "Land Rover RWMIK (Waffentraeger)", 4.7, 111, 110, 500, mdl("wheeled", 4.70, 1.85, 2.10, 2, 0, 0.0, 0, "station"),
+     ("bg2", SF, {}), (5, 5, 5, 0), "Gefechtsmasse 4,7 t und 300Tdi 111 PS belegt; " + TW),
     ("CHN", SF, "MengshiSF", "Mengshi EQ2050 (Spezialkraefte)", 4.5, 190, 125, 600, mdl("wheeled", 4.90, 2.20, 2.00, 2, 0, 0.0, 0, "station"),
-     ("bg2", SF, {}), (5, 5, 5, 0), "Typenzuordnung Gedaechtnis; " + TW),
-    ("FRA", SF, "VPS2", "VPS 2 (Arquus)", 6.0, 215, 110, 800, mdl("wheeled", 5.20, 2.20, 2.00, 2, 0, 0.0, 0, "station"),
-     ("bg2", SF, {}), (5, 5, 5, 0), "Werte Gedaechtnis; " + TW),
-    ("DEU", "DA_Vehicle_MLRS", "MARS2", "Mittleres Artillerieraketensystem MARS II", 26, 600, 64, 480,
+     ("bg2", SF, {}), (5, 5, 5, 0), "Leergewicht 3,25 t, 115-135 km/h, rund 200 PS belegt; Masse beladen; Typenzuordnung Spezialkraefte Gedaechtnis; " + TW),
+    ("FRA", SF, "VPS2", "VPS 2 (Vehicule Patrouille Speciale 2)", 6.0, 215, 110, 800, mdl("wheeled", 5.20, 2.20, 2.00, 2, 0, 0.0, 0, "station"),
+     ("bg2", SF, {}), (5, 5, 5, 0), "Muster belegt (seit 2019, bis 6 Soldaten, Ersatz des VPS auf Mercedes G); Hersteller und Werte nicht belegt (Schaetzung); " + TW),
+    ("DEU", "DA_Vehicle_MLRS", "MARS2", "Mittleres Artillerieraketensystem MARS II", 26, 500, 64, 480,
      mdl("tracked", 6.97, 2.97, 2.62, 0, 6, 0.0, 0, "station"), ("bg", "DA_Vehicle_MLRS", {}), (15, 12, 10, 8),
-     "M270-Fahrgestell wie das britische M270A2; Werte Gedaechtnis; " + TW),
-    ("DEU", "DA_Vehicle_MortarCarrier", "Wiesel2Mrs", "Wiesel 2 leichter Panzermoerser 120 mm", 4.5, 110, 70, 550,
+     "M270-Fahrgestell; Motor 368 kW (500 PS) und 3 Mann belegt (KNDS); Masse 26 t, 64 km/h, 480 km nach M270A1; " + TW),
+    ("DEU", "DA_Vehicle_MortarCarrier", "Wiesel2Mrs", "Wiesel 2 leichter Panzermoerser 120 mm", 4.8, 110, 70, 550,
      mdl("tracked", 4.80, 1.90, 2.20, 0, 4, 1.6, 120, "station"), ("bv4", "DA_Vehicle_DEU_Wiesel1TOW", {"seats": 4}), (10, 8, 6, 5),
-     "Wiesel-2-Familie; Werte Gedaechtnis; " + TW),
+     "Wiesel 2 rund 4,8 t, 70 km/h, 3 Mann, Moerser 6 km belegt; Leistung 86-109 PS (Quellen uneinig); Reichweite Gedaechtnis; " + TW),
     ("GBR", "DA_Vehicle_ATGMCarrier", "PantherCLV", "Panther CLV (Waffentraeger)", 7.0, 190, 130, 500,
      mdl("wheeled", 5.50, 2.20, 2.00, 2, 0, 0.0, 0, "station"), ("bg", "DA_Vehicle_ATGMCarrier", {"roof": 1.50}), (20, 15, 10, 8),
-     "Iveco LMV; Werte Gedaechtnis; " + TW),
+     "Iveco LMV; 185-190 PS, 130 km/h, 500 km, 6,5-7 t belegt; " + TW),
 ]
 
 
@@ -444,12 +468,13 @@ def _m5_vehicles():
         out[code].append(V("DA_Vehicle_{}_{}".format(code, key), template, name, "vehicles",
                            dict(mass_t=mass, power_hp=hp, speed_road_kmh=kmh, range_km=rng, gradient_pct=60, **arm(0, 0, 0, 0)),
                            mdl("wheeled", l, w, h, 3, 0, 0.0, 0, "none"), (module, template, dict(form)),
-                           "Fahrgestell " + ch + "; " + note + "; " + EST3 + "; NV-M5"))
+                           "Fahrgestell " + ch + "; " + note + "; " + EST3 + "; NV-M5", src=SRC5.get(key)))
     for code, template, key, name, mass, hp, kmh, rng, model, style, ar, note in ONE5:
         data = dict(mass_t=mass, **arm(*ar))
         if hp:
             data.update(power_hp=hp, speed_road_kmh=kmh, range_km=rng, gradient_pct=60)
-        out[code].append(V("DA_Vehicle_{}_{}".format(code, key), template, name, "vehicles", data, model, style, note + "; NV-M5"))
+        out[code].append(V("DA_Vehicle_{}_{}".format(code, key), template, name, "vehicles", data, model, style, note + "; NV-M5",
+                           src=SRC5.get(key)))
     return out
 
 

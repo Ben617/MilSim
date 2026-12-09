@@ -321,8 +321,9 @@ Ursachen und Korrekturen (`AMilRoadActor::BuildRibbon`):
 **Grenzwerte im Test:** kein Belag mehr als 50 cm über dem Gelände, nirgends tiefer als 25 cm, höchstens 0,1 % der
 Messpunkte tiefer als 10 cm.
 
-**Noch offen:** S1 (Frage 2 unten – bisher unverändert nach der Empfehlung: Kolonne nur bei Marsch bzw. an der
-Engstelle), S2 und S3 nach dem Sichttest (`docs/SIGHT_TEST_2026-12.md` A3/A4), Bilder FK-1.
+**S1 entschieden (Benutzer 2026-12-09, „passt“):** Kolonne auf der Straße nur bei Marsch bzw. an der Engstelle; in
+Gefechtsgliederung bleibt der Verband im Gelände – so bereits umgesetzt, keine Änderung.
+**Noch offen:** keine Entscheidung mehr, S2 und S3 nach dem Sichttest (`docs/SIGHT_TEST_2026-12.md` A3/A4), Bilder FK-1.
 
 ## 6. Fragen an den Benutzer
 

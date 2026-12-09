@@ -195,7 +195,8 @@ bool FMilRealDataAssetsTest::RunTest(const FString& Parameters)
 	// Nationen: je Tag genau eine Definition
 	TArray<FAssetData> NationAssets;
 	Registry.GetAssetsByClass(UMilNationDefinition::StaticClass()->GetClassPathName(), NationAssets);
-	const TCHAR* Nations[] = { TEXT("MilSim.Nation.Germany"), TEXT("MilSim.Nation.USA"), TEXT("MilSim.Nation.Russia") };
+	const TCHAR* Nations[] = { TEXT("MilSim.Nation.Germany"), TEXT("MilSim.Nation.USA"), TEXT("MilSim.Nation.Russia"),
+		TEXT("MilSim.Nation.Ukraine"), TEXT("MilSim.Nation.Poland") };
 	for (const TCHAR* Tag : Nations)
 	{
 		int32 Found = 0;
@@ -211,7 +212,7 @@ bool FMilRealDataAssetsTest::RunTest(const FString& Parameters)
 	const UMilForceCatalog* Catalog = LoadObject<UMilForceCatalog>(nullptr, TEXT("/Game/MilSim/Data/DA_ForceCatalog.DA_ForceCatalog"));
 	TArray<const UMilNationDefinition*> NationDefs;
 	UMilForceCatalog::FindNations(NationDefs);
-	TestEqual(TEXT("sechs Nationen auffindbar (Kapitel NE: GB, China, Frankreich)"), NationDefs.Num(), 6);
+	TestEqual(TEXT("acht Nationen auffindbar (Kapitel NE: GB, China, Frankreich; Kapitel NP: Ukraine, Polen)"), NationDefs.Num(), 8);
 	if (TestNotNull(TEXT("Kraeftekatalog"), Catalog))
 	{
 		const FGameplayTag Blue = FGameplayTag::RequestGameplayTag(TEXT("MilSim.Faction.Blue"));
