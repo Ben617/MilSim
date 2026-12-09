@@ -1,6 +1,7 @@
 #include "Misc/AutomationTest.h"
 #include "Tests/AutomationCommon.h"
 #include "Tests/AutomationEditorCommon.h"
+#include "NavigationSystem.h"
 #include "MilCommandSubsystem.h"
 #include "MilFormationSubsystem.h"
 #include "MilEngineeringSubsystem.h"
@@ -171,16 +172,37 @@ bool FMilCrossingFormationTest::RunTest(const FString& Parameters)
 		Simulation->RunStepsImmediately(40);
 		return true;
 	}));
-	// Navmesh um den Zug entstehen lassen (echte Ticks)
+	// Navmesh fertig bauen lassen (echte Ticks). Die Simulation steht dabei still: Sonst liefe sie in den Frames der
+	// Wartezeit mit, und wie viele Schritte das sind, haengt von der Bildrate ab - im vollen Testlauf eine andere als
+	// im Teillauf. Danach geht es nur noch mit RunStepsImmediately weiter, also unabhaengig von der Rechnerlast.
 	{
 		const TSharedRef<double> Started = MakeShared<double>(0.0);
-		ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([Started]()
+		ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([this, Started]()
 		{
+			UWorld* W = AutomationCommon::GetAnyGameWorld();
+			UMilSimulationSubsystem* Simulation = W ? W->GetSubsystem<UMilSimulationSubsystem>() : nullptr;
 			if (*Started <= 0.0)
 			{
 				*Started = FPlatformTime::Seconds();
+				if (Simulation)
+				{
+					Simulation->SetTimeScale(0.f);
+				}
 			}
-			return FPlatformTime::Seconds() - *Started > 20.0;
+			UNavigationSystemV1* Navigation = W ? FNavigationSystem::GetCurrent<UNavigationSystemV1>(W) : nullptr;
+			const double Waited = FPlatformTime::Seconds() - *Started;
+			const bool bNavIdle = Navigation && !Navigation->IsNavigationBuildInProgress() && !Navigation->HasDirtyAreasQueued();
+			if (Waited < 2.0 || (!bNavIdle && Waited < 60.0))
+			{
+				return false;
+			}
+			if (Simulation)
+			{
+				AddInfo(FString::Printf(TEXT("Navmesh nach %.1f s fertig (%s), Simulation stand still (Schritt %lld)"), Waited,
+					bNavIdle ? TEXT("ja") : TEXT("nein"), static_cast<long long>(Simulation->GetClock().GetStepCount())));
+				Simulation->SetTimeScale(1.f);
+			}
+			return true;
 		}));
 	}
 	// 2) Gefechtsgliederung einnehmen, ueber die Bruecke befehlen und messen
@@ -210,12 +232,25 @@ bool FMilCrossingFormationTest::RunTest(const FString& Parameters)
 		};
 		Submit(MilSimTags::Command_SetFormation, FVector::ZeroVector, FGameplayTag::RequestGameplayTag(TEXT("MilSim.Formation.LineOfUnits")));
 		Simulation->RunStepsImmediately(200);
+		{
+			// Fingerabdruck der Aufstellung vor dem Marsch (gleiche Zahl = gleicher Ausgangszustand)
+			double Sum = 0.0;
+			for (int32 i = 0; i < Run->Units.Num(); ++i)
+			{
+				if (const FMilUnitTransform* T = Store.FindTransform(Run->Units[i]))
+				{
+					Sum += (i + 1) * (T->Location.X * 0.7 + T->Location.Y * 1.3);
+				}
+			}
+			AddInfo(FString::Printf(TEXT("Aufstellung vor dem Marsch: %.3f"), Sum));
+		}
 		Submit(MilSimTags::Command_Move, Run->Goal, FGameplayTag());
 
 		const FMilStructureState& Bridge = Engineering->GetStructures()[Run->Bridge];
 		const float StepSeconds = Simulation->GetClock().GetStepSeconds();
 		int32 MaxOnBridge = 0, StepsWithCrowd = 0, FirstOn = -1, LastOn = -1, StepsInDefile = 0;
 		float MinGapOnBridge = TNumericLimits<float>::Max();
+		FString ClosestPair;	// wer sich auf der Bruecke am naechsten kam (Befund)
 		TSet<FMilUnitId> Crossed;
 		const int32 MaxSteps = 20 * 360;	// 6 Minuten
 		int32 Step = 0;
@@ -224,6 +259,7 @@ bool FMilCrossingFormationTest::RunTest(const FString& Parameters)
 			Simulation->RunStepsImmediately(1);
 			StepsInDefile += Formations->NumActiveDefiles() > 0 ? 1 : 0;
 			TArray<FVector, TInlineAllocator<64>> On;
+			TArray<FMilUnitId, TInlineAllocator<64>> OnIds;
 			for (const FMilUnitId U : Run->Units)
 			{
 				const FMilUnitTransform* T = Store.FindTransform(U);
@@ -234,6 +270,7 @@ bool FMilCrossingFormationTest::RunTest(const FString& Parameters)
 				if (Engineering->FindCrossingAt(T->Location) == &Bridge)
 				{
 					On.Add(T->Location);
+					OnIds.Add(U);
 				}
 				if (FVector::DotProduct(T->Location - Bridge.Location, Run->Axis) > Bridge.Definition->HalfExtent.X)
 				{
@@ -251,7 +288,13 @@ bool FMilCrossingFormationTest::RunTest(const FString& Parameters)
 			{
 				for (int32 b = a + 1; b < On.Num(); ++b)
 				{
-					MinGapOnBridge = FMath::Min(MinGapOnBridge, static_cast<float>(FVector::Dist2D(On[a], On[b])));
+					const float Gap = static_cast<float>(FVector::Dist2D(On[a], On[b]));
+					if (Gap < MinGapOnBridge)
+					{
+						ClosestPair = FString::Printf(TEXT("%s und %s nach %.1f s bei %s"), *OnIds[a].ToString(), *OnIds[b].ToString(),
+							Step * StepSeconds, *On[a].ToCompactString());
+					}
+					MinGapOnBridge = FMath::Min(MinGapOnBridge, Gap);
 				}
 			}
 			// Nach der Querung: bis alle am Ziel sind (hoechstens 100 s nach dem Letzten auf der Bruecke)
@@ -279,6 +322,7 @@ bool FMilCrossingFormationTest::RunTest(const FString& Parameters)
 			MaxOnBridge, StepsWithCrowd * StepSeconds, MinGapOnBridge < 1e8f ? MinGapOnBridge / 100.f : -1.f));
 		AddInfo(FString::Printf(TEXT("FK-1: Querung von %.1f bis %.1f s (%.1f s), %d von %d jenseits der Bruecke, %d am Ziel, Ende nach %.1f s"),
 			FirstOn * StepSeconds, LastOn * StepSeconds, (LastOn - FirstOn) * StepSeconds, Crossed.Num(), Run->Units.Num(), AtGoal, Step * StepSeconds));
+		AddInfo(FString::Printf(TEXT("FK-1: am naechsten auf der Bruecke: %s"), *ClosestPair));
 		if (!bDefile)
 		{
 			return true; // Gegenprobe: nur Messwerte

@@ -1355,6 +1355,15 @@ bool UMilFormationSubsystem::IsUnitInDefile(FMilUnitId Unit) const
 	return DefileOfIndex.IsValidIndex(Index) && DefileOfIndex[Index] != INDEX_NONE;
 }
 
+namespace
+{
+	bool IsOnIntactCrossing(const UMilEngineeringSubsystem& Engineering, const FVector& Location)
+	{
+		const FMilStructureState* Crossing = Engineering.FindCrossingAt(Location);
+		return Crossing && Crossing->Definition && !Crossing->bDestroyed;
+	}
+}
+
 void UMilFormationSubsystem::UpdateFollowerRouting(float StepSeconds)
 {
 	UNavigationSystemV1* Navigation = FNavigationSystem::GetCurrent<UNavigationSystemV1>(GetWorld());
@@ -1365,6 +1374,7 @@ void UMilFormationSubsystem::UpdateFollowerRouting(float StepSeconds)
 	FMilUnitStore& Store = UnitSubsystem->GetStoreMutable();
 	int32 RouteBudget = MaxRouteRequestsPerStep;
 	int32 NumProjections = 0, NumRaycasts = 0;
+	const UMilEngineeringSubsystem* Engineering = Defiles.IsEmpty() ? nullptr : GetWorld()->GetSubsystem<UMilEngineeringSubsystem>();
 
 	const TConstArrayView<uint8> Frozen = CurrentFrozen;
 	for (int32 k = 0; k < FollowEntries.Num(); ++k)
@@ -1388,7 +1398,17 @@ void UMilFormationSubsystem::UpdateFollowerRouting(float StepSeconds)
 		{
 			RouteCheckTimers[k] += RouteCheckInterval;
 			FNavLocation Projected;
-			if (ClearanceSubsystem->IsPointClear(RawSlot))
+			const bool bDefileSlotOnCrossing = Engineering && DefileQueueOfIndex.IsValidIndex(Unit) && DefileQueueOfIndex[Unit] != INDEX_NONE
+				&& IsOnIntactCrossing(*Engineering, RawSlot);
+			if (bDefileSlotOnCrossing)
+			{
+				// FK-3: Platz in der Reihe auf einer Querung liegt schon in der nutzbaren Breite (FunnelToDefile). Das
+				// Navmesh auf dem schmalen Deck ist lueckenhaft; die Projektion fand dort oft nichts, und der Rueckfall
+				// zog den Platz bis kurz vor den Anker - Folger liefen 9 bis 12 m vor ihren Platz und kehrten auf der
+				// Bruecke gegen die Nachfolgenden um (CrossingFormation.Defile, 0,47 m). Darum hier keine Verschiebung.
+				SlotCorrections[k] = FVector::ZeroVector;
+			}
+			else if (ClearanceSubsystem->IsPointClear(RawSlot))
 			{
 				SlotCorrections[k] = FVector::ZeroVector; // Platz liegt frei auf dem Navmesh (P3-M6: keine Projektion noetig)
 			}
