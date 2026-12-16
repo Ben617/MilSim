@@ -139,6 +139,26 @@ Die Reihenfolge der Generatoren und Sonderfälle stehen in [`CLAUDE.md`](CLAUDE.
 
 Tags markieren abgeschlossene Kapitel (`phase-1` bis `phase-6`, `combat`, `sea2`, `world` und weitere).
 
+## Für die nächste KI (Weiterarbeit mit Claude Code oder einem anderen Assistenten)
+
+Das Projekt wird mit KI-Unterstützung entwickelt. Eine neue Sitzung, auch auf einem anderen Rechner, beginnt so:
+
+1. **Zuerst [`docs/HANDOVER.md`](docs/HANDOVER.md) lesen.** Dort stehen die Arbeitsregeln des Benutzers, die
+   Einrichtung eines neuen Rechners, der aktuelle Stand und ein fertiger Startprompt.
+2. Danach [`CLAUDE.md`](CLAUDE.md) (verbindliche Projektregeln), die obersten Absätze von
+   [`docs/STATUS.md`](docs/STATUS.md) und [`docs/ROADMAP.md`](docs/ROADMAP.md).
+3. **Pfade prüfen:** Die Skripte unter `Scripts/` erwarten `D:\MilSimClaude`, `D:\UE_5.7` und
+   `D:\Blender\blender.exe`. Auf einem anderen Rechner entweder dieselben Pfade verwenden oder die Pfade nach
+   `docs/HANDOVER.md` §2.3 anpassen, nach Rückfrage beim Benutzer.
+4. **Vor dem ersten Ändern:** bauen und die volle Testreihe laufen lassen (zuletzt 560/560 grün), damit klar ist,
+   dass der Rechner richtig eingerichtet ist.
+5. **Regeln in Kürze:**
+   - auf Deutsch antworten;
+   - Pläne vom Benutzer mit „ok“ freigeben lassen und bei echten Alternativen fragen;
+   - Sichttests macht der Benutzer, den Editor nie selbst schließen;
+   - nichts löschen und nicht pushen ohne Bestätigung;
+   - je Meilenstein bauen, testen, die Doku nachziehen und committen.
+
 ## Dokumentation
 
 - [`docs/VISION.md`](docs/VISION.md): was gebaut wird.

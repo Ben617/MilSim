@@ -2188,8 +2188,8 @@ Editor muss für Builds geschlossen sein (sonst „Unable to build while Live Co
 
 ## 7. Git
 
-- Lokales Repo, **kein Remote** (Benutzerwunsch). Branch `master`. Git LFS für `*.uasset`/`*.umap`.
-- Identität lokal: `Ben617 <benjamin.feyer@mailbox.org>` (seit P2-M1). Commits M0–M8 tragen noch `Benjamin Feyer <benjamin.feyer@unibw.de>` – **offen**, ob umgeschrieben wird (Benutzer: „wird später gelöst, vielleicht bleibt das auch“).
+- **Remote seit 2026-12-16:** `git@github.com:Ben617/MilSim.git` (GitHub, Git LFS; kostenloses Konto: 10 GB LFS-Speicher und 10 GB Download pro Monat). Gepusht sind `korrekturen-ortschaft-wasser`, `weltkarte` und alle Tags. `master` und `zusammenfuehrung` gibt es nur lokal. Übergabe für eine neue Sitzung oder einen neuen Rechner: `docs/HANDOVER.md`.
+- Identität: `Ben617 <benjamin.feyer@mailbox.org>`. Vor dem Push wurde die Historie umgeschrieben: Die Commits M0–M8 tragen jetzt dieselbe Adresse, und alte Zwischenstände großer Binärdateien wurden entfernt, damit das LFS-Kontingent reicht. In alten Commits fehlen deshalb Modelle und Texturen; die Spitzen sind vollständig. Die Sicherungen liegen nur lokal unter `refs/backup-vor-email/*` und `refs/backup-vor-lfs/*`.
 - Tags: `phase-1` … `phase-6`, `formations`, `tactics`, `closecombat`, `equipment`, `corrections`, `engineering`, `performance`, `deferred`, `structures`, `command`, `land`, `organizations`, `structures2`, `menu`, `air`. Commit je Meilenstein mit Präfix `Mx:`/`P2-Mx:` und Co-Authored-By-Zeile.
 
 ## 8j. Offene Punkte aus den Spieltests (2026-10-24) – vom Benutzer zurückgestellt

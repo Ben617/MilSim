@@ -138,6 +138,8 @@ Kein Multiplayer implementieren, aber nichts verbauen:
 
 ## Dokumentation
 
+- **Übergabe an eine neue Sitzung bzw. einen neuen Rechner (zuerst lesen): `docs/HANDOVER.md`** – Arbeitsregeln des
+  Benutzers, Einrichtung samt festen Pfaden in `Scripts/`, Branches/Remote, Startprompt.
 - Projektstand und Übergabe (bei jeder neuen Sitzung zuerst lesen): `docs/STATUS.md`
 - **Langfristige Spielvision und Versionsplan (Vorgabe des Benutzers 2026-10-24): `docs/VISION_LONGTERM.md`** – drei
   Ebenen (taktisch, operativ, strategisch) auf einem gemeinsamen Zustand, Weltkarte mit Staaten und realer
