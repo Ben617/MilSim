@@ -12,6 +12,7 @@
 #include "MilStructureSlot.h"
 #include "MilBuildingLayout.h"
 #include "MilTestHelpers.h"
+#include "MilTestNavWait.h"
 #include "MilUnitSubsystem.h"
 #include "MilWorldDescription.h"
 #include "MilWorldSubsystem.h"
@@ -114,18 +115,8 @@ bool FMilOccupyGeneratedTest::RunTest(const FString& Parameters)
 		return TestTrue(TEXT("die Gruppe steht"), Squad->Num() > 4);
 	}));
 
-	// Dem Navmesh Zeit geben (es entsteht um die Gruppe herum; echte Ticks noetig)
-	{
-		const TSharedRef<double> Started = MakeShared<double>(0.0);
-		ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([Started]()
-		{
-			if (*Started <= 0.0)
-			{
-				*Started = FPlatformTime::Seconds();
-			}
-			return FPlatformTime::Seconds() - *Started > 25.0;
-		}));
-	}
+	// Navmesh um die Gruppe entstehen lassen (echte Ticks); die Simulation steht dabei still (MilTestNavWait.h)
+	MilTest::AddNavigationWait(*this);
 
 	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([this, Building, Squad]()
 	{

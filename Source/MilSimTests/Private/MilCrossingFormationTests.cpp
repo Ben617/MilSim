@@ -1,7 +1,6 @@
 #include "Misc/AutomationTest.h"
 #include "Tests/AutomationCommon.h"
 #include "Tests/AutomationEditorCommon.h"
-#include "NavigationSystem.h"
 #include "MilCommandSubsystem.h"
 #include "MilFormationSubsystem.h"
 #include "MilEngineeringSubsystem.h"
@@ -11,6 +10,7 @@
 #include "MilSimulationSubsystem.h"
 #include "MilStructure.h"
 #include "MilTestHelpers.h"
+#include "MilTestNavWait.h"
 #include "MilUnitSubsystem.h"
 
 #include "MilDefileCrossing.h"
@@ -172,39 +172,8 @@ bool FMilCrossingFormationTest::RunTest(const FString& Parameters)
 		Simulation->RunStepsImmediately(40);
 		return true;
 	}));
-	// Navmesh fertig bauen lassen (echte Ticks). Die Simulation steht dabei still: Sonst liefe sie in den Frames der
-	// Wartezeit mit, und wie viele Schritte das sind, haengt von der Bildrate ab - im vollen Testlauf eine andere als
-	// im Teillauf. Danach geht es nur noch mit RunStepsImmediately weiter, also unabhaengig von der Rechnerlast.
-	{
-		const TSharedRef<double> Started = MakeShared<double>(0.0);
-		ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([this, Started]()
-		{
-			UWorld* W = AutomationCommon::GetAnyGameWorld();
-			UMilSimulationSubsystem* Simulation = W ? W->GetSubsystem<UMilSimulationSubsystem>() : nullptr;
-			if (*Started <= 0.0)
-			{
-				*Started = FPlatformTime::Seconds();
-				if (Simulation)
-				{
-					Simulation->SetTimeScale(0.f);
-				}
-			}
-			UNavigationSystemV1* Navigation = W ? FNavigationSystem::GetCurrent<UNavigationSystemV1>(W) : nullptr;
-			const double Waited = FPlatformTime::Seconds() - *Started;
-			const bool bNavIdle = Navigation && !Navigation->IsNavigationBuildInProgress() && !Navigation->HasDirtyAreasQueued();
-			if (Waited < 2.0 || (!bNavIdle && Waited < 60.0))
-			{
-				return false;
-			}
-			if (Simulation)
-			{
-				AddInfo(FString::Printf(TEXT("Navmesh nach %.1f s fertig (%s), Simulation stand still (Schritt %lld)"), Waited,
-					bNavIdle ? TEXT("ja") : TEXT("nein"), static_cast<long long>(Simulation->GetClock().GetStepCount())));
-				Simulation->SetTimeScale(1.f);
-			}
-			return true;
-		}));
-	}
+	// Navmesh fertig bauen lassen; die Simulation steht dabei still (MilTestNavWait.h)
+	MilTest::AddNavigationWait(*this);
 	// 2) Gefechtsgliederung einnehmen, ueber die Bruecke befehlen und messen
 	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([this, Run, Blue, bDefile]()
 	{

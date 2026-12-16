@@ -10,6 +10,7 @@
 #include "MilSimulationSubsystem.h"
 #include "MilSurfaceSubsystem.h"
 #include "MilTestHelpers.h"
+#include "MilTestNavWait.h"
 #include "MilWorldDescription.h"
 #include "MilWorldSubsystem.h"
 
@@ -185,18 +186,8 @@ bool FMilWaterDetourFarTest::RunTest(const FString& Parameters)
 		return true;
 	}));
 
-	// Dem Navmesh um die Gruppe Zeit geben (echte Ticks, darum eine eigene Stufe)
-	{
-		const TSharedRef<double> Started = MakeShared<double>(0.0);
-		ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([Started]()
-		{
-			if (*Started <= 0.0)
-			{
-				*Started = FPlatformTime::Seconds();
-			}
-			return FPlatformTime::Seconds() - *Started > 25.0;
-		}));
-	}
+	// Navmesh um die Gruppe entstehen lassen (echte Ticks, eigene Stufe); die Simulation steht dabei still (MilTestNavWait.h)
+	MilTest::AddNavigationWait(*this);
 
 	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([this, Far, Near, Goal, bFound]()
 	{

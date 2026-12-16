@@ -9,6 +9,7 @@
 #include "MilSimulationSubsystem.h"
 #include "MilStructure.h"
 #include "MilTestHelpers.h"
+#include "MilTestNavWait.h"
 #include "MilUnitSubsystem.h"
 #include "MilCrewSubsystem.h"
 #include "MilVehicleSubsystem.h"
@@ -129,18 +130,8 @@ bool FMilVehicleCrossingTest::RunTest(const FString& Parameters)
 		Simulation->RunStepsImmediately(40);
 		return true;
 	}));
-	// Navmesh um den Zug entstehen lassen (echte Ticks)
-	{
-		const TSharedRef<double> Started = MakeShared<double>(0.0);
-		ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([Started]()
-		{
-			if (*Started <= 0.0)
-			{
-				*Started = FPlatformTime::Seconds();
-			}
-			return FPlatformTime::Seconds() - *Started > 20.0;
-		}));
-	}
+	// Navmesh um den Verband entstehen lassen; die Simulation steht dabei still (MilTestNavWait.h)
+	MilTest::AddNavigationWait(*this);
 	// 2) Gefechtsgliederung einnehmen, ueber die Bruecke befehlen und messen
 	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([this, Run, Blue]()
 	{
@@ -330,17 +321,7 @@ bool FMilBridgeLoadTest::RunTest(const FString& Parameters)
 		Simulation->RunStepsImmediately(40);
 		return true;
 	}));
-	{
-		const TSharedRef<double> Started = MakeShared<double>(0.0);
-		ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([Started]()
-		{
-			if (*Started <= 0.0)
-			{
-				*Started = FPlatformTime::Seconds();
-			}
-			return FPlatformTime::Seconds() - *Started > 20.0;
-		}));
-	}
+	MilTest::AddNavigationWait(*this);
 	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([this, Run, Blue]()
 	{
 		UWorld* W = AutomationCommon::GetAnyGameWorld();
